@@ -1,0 +1,49 @@
+name: YouTube backfill
+
+# Uploads reels already on the box that YouTube does not have yet (no
+# <slug>.yt marker), oldest first, until YouTube's daily quota stops it.
+# New reels upload themselves from daily-reel.yml and wr-reel.yml; this only
+# drains what came before. Runs daily until the backlog is empty, then no-ops.
+on:
+  schedule:
+    - cron: "40 8 * * *"
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "Just these, space-separated (blank: the whole backlog)"
+        required: false
+
+concurrency:
+  group: youtube-backfill
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: appleboy/ssh-action@v1.0.3
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          SLUGS: ${{ inputs.slugs }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: YT_CLIENT_ID,YT_CLIENT_SECRET,YT_REFRESH_TOKEN,SLUGS
+          command_timeout: 110m
+          script: |
+            cd /home/ubuntu/website/drive/static/reels
+            # Dailies in number order, then everything else by when it was filmed.
+            [ -n "$SLUGS" ] || SLUGS="$(ls daily-*.mp4 | sort -t- -k2 -n; ls -tr *.mp4 | grep -v '^daily-')"
+            n=0
+            for s in $SLUGS; do
+              s=${s%.mp4}
+              [ -f "$s.yt" ] && continue
+              # The first failure is almost always the daily quota; tomorrow resumes here.
+              python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s" || { echo "stopped at $s after $n"; break; }
+              n=$((n+1))
+            done
+            echo "uploaded $n, $(ls *.mp4 | wc -l) reels, $(ls *.yt 2>/dev/null | wc -l) on youtube"
