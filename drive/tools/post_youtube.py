@@ -20,6 +20,7 @@ Stdlib only: the box's system python runs this, not a venv.
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -79,4 +80,7 @@ if __name__ == "__main__":
     assert metadata("a" * 200)["snippet"]["title"].endswith("… #Shorts")
     assert len(metadata("a" * 200)["snippet"]["title"]) == 100
     assert metadata("Daily #1 record\n\nmore")["snippet"]["title"] == "Daily #1 record #Shorts"
-    main()
+    try:
+        main()
+    except urllib.error.HTTPError as e:
+        raise SystemExit("  youtube said %d: %s" % (e.code, e.read().decode(errors="replace")[:500]))
