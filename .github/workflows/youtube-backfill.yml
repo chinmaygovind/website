@@ -1,7 +1,7 @@
 name: YouTube backfill
 
 # Uploads reels already on the box that YouTube does not have yet (no
-# <slug>.yt marker), oldest first, until YouTube's daily quota stops it.
+# <slug>.yt marker), oldest first, six a day.
 # New reels upload themselves from daily-reel.yml and wr-reel.yml; this only
 # drains what came before. Runs daily until the backlog is empty, then no-ops.
 on:
@@ -42,7 +42,10 @@ jobs:
             for s in $SLUGS; do
               s=${s%.mp4}
               [ -f "$s.yt" ] && continue
-              # The first failure is almost always the daily quota; tomorrow resumes here.
+              # The channel takes ~10 uploads a day (uploadLimitExceeded); leave
+              # room for the day's new reels, which upload themselves.
+              [ $n -ge 6 ] && break
+              # A failure is almost always the channel's upload limit; tomorrow resumes here.
               python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s" || { echo "stopped at $s after $n"; break; }
               n=$((n+1))
             done
