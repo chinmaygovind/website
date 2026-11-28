@@ -116,6 +116,23 @@ jobs:
               until [ -f "$R/$a.posted" ] || [ -f "$R/$a.failed" ]; do sleep 20; done
             done
             [ -f "$R/$NAME.posted" ] || python3 /home/ubuntu/website/drive/tools/post_reel.py "$NAME"
+      - name: Upload to YouTube
+        if: github.event_name == 'schedule' || inputs.post
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          SLUG: ${{ matrix.reel.name }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: YT_CLIENT_ID,YT_CLIENT_SECRET,YT_REFRESH_TOKEN,SLUG
+          command_timeout: 60m
+          script: |
+            for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s"; done
       - name: Let the reels after this one go
         if: failure()
         uses: appleboy/ssh-action@v1.0.3

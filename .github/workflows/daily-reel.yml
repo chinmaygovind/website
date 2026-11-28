@@ -1,7 +1,8 @@
 name: Daily reel
 
 # Films the next daily not yet posted (its record lap), puts the mp4 at
-# drive.cgovind.com/static/reels/<slug>.mp4 and posts it to Instagram.
+# drive.cgovind.com/static/reels/<slug>.mp4 and posts it to Instagram,
+# then YouTube (drive/tools/post_youtube.py).
 # See drive/tools/shoot_daily.py and drive/tools/post_reel.py.
 on:
   schedule:
@@ -123,3 +124,20 @@ jobs:
             F=/home/ubuntu/data/ig_token
             if [ ! -s "$F" ]; then (umask 077; printf %s "$IG_TOKEN" > "$F"); fi
             for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_reel.py "$s"; done
+      - name: Upload to YouTube
+        if: steps.got.outputs.slug != '' && (github.event_name == 'schedule' || inputs.post)
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          SLUG: ${{ steps.got.outputs.slug }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: YT_CLIENT_ID,YT_CLIENT_SECRET,YT_REFRESH_TOKEN,SLUG
+          command_timeout: 60m
+          script: |
+            for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s"; done
