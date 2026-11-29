@@ -32,7 +32,7 @@
 <div class="social">
 <div class="card">
   <h2>Instagram</h2>
-  {% call ad.lazy('instagram', '470px', '470px', '470px') %}
+  {% call ad.lazy('instagram', '463px') %}
   {% if ig.error %}{{ failed(ig.error) }}{% else %}{% set d = ig.data %}
   <div class="tiles">
     <div class="cell"><b>{{ d.followers|commas }}</b><span>followers</span></div>
@@ -47,7 +47,7 @@
 
 <div class="card">
   <h2>YouTube</h2>
-  {% call ad.lazy('youtube', '470px', '470px', '470px') %}
+  {% call ad.lazy('youtube', '463px') %}
   {% if yt.error %}{{ failed(yt.error) }}{% else %}{% set d = yt.data %}
   <div class="tiles">
     <div class="cell"><b>{{ d.subscribers|commas }}</b><span>subscribers</span></div>
@@ -62,7 +62,7 @@
 
 <div class="card">
   <h2>TikTok</h2>
-  {% call ad.lazy('tiktok', '470px', '143px', '143px') %}
+  {% call ad.lazy('tiktok', '143px') %}
   {% if tt.error %}{{ failed(tt.error) }}{% else %}{% set d = tt.data %}
   <div class="tiles">
     <div class="cell"><b>{{ d.followers|commas }}</b><span>followers</span></div>
