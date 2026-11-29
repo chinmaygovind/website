@@ -931,3 +931,162 @@ def chat_page(cid):
                            members=[people[u] for u in members if u in people],
                            msgs=[dict(m, when=_when(m["created_at"]),
                                       sender=people.get(m["sender_id"])) for m in msgs])
+
+
+# ---------------------------------------------------------------------------
+# Social: the Drive reel accounts on Instagram, YouTube and TikTok
+# ---------------------------------------------------------------------------
+#
+# The one page here that reads somebody else's servers rather than this box's
+# database, so each platform is its own lazy panel: a slow or broken platform
+# costs its own box, never the page or the other two. Nothing is cached - this
+# page is loaded by one person a few times a day, and YouTube's quota is
+# 10,000 units against the ~3 a load costs. A platform that is not configured
+# (a laptop, CI) says so in its box instead of calling out.
+#
+# Where each number comes from, because they are three different kinds of fact:
+# - Instagram: the Graph API, with the token `drive/tools/post_reel.py` renews
+#   in `/home/ubuntu/data/ig_token` (`IG_TOKEN_FILE`). Account insights are
+#   capped at a 30-day window by the API, so "28 days" is the honest label.
+# - YouTube: the Data API with a read-only key (`YT_API_KEY` in the box .env),
+#   from the "Drive Reels" Cloud project the uploads use.
+# - TikTok: there is no API this account can read (the app is unaudited), so
+#   it is the public profile page's own embedded numbers. It breaks the day
+#   TikTok renames a field, and then the box says so.
+
+SOCIAL_TIMEOUT = 8
+IG_API = "https://graph.instagram.com/v23.0"
+YT_API = "https://www.googleapis.com/youtube/v3"
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+
+
+class SocialError(Exception):
+    """What a platform's box shows instead of numbers."""
+
+
+def _fetch(url, as_json=True, **params):
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    if params:
+        url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})
+    try:
+        with urllib.request.urlopen(req, timeout=SOCIAL_TIMEOUT) as r:
+            raw = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise SocialError("%s answered %d" % (urllib.parse.urlparse(url).netloc, e.code))
+    except OSError as e:
+        raise SocialError("could not reach %s (%s)"
+                          % (urllib.parse.urlparse(url).netloc, e.__class__.__name__))
+    return json.loads(raw) if as_json else raw
+
+
+def _iso(value):
+    """ISO 8601 from either API (``Z`` or ``+0000``) to naive UTC, for ad.when."""
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    return dt.replace(tzinfo=None) - (dt.utcoffset() or timedelta(0))
+
+
+def _first_line(text, limit=70):
+    line = (text or "").strip().split("\n", 1)[0]
+    return line if len(line) <= limit else line[:limit - 1] + "…"
+
+
+def instagram_stats(recent=8):
+    path = current_app.config.get("IG_TOKEN_FILE", "/home/ubuntu/data/ig_token")
+    try:
+        with open(path) as f:
+            token = f.read().strip()
+    except OSError:
+        raise SocialError("no Instagram token on this machine")
+    me = _fetch(IG_API + "/me", fields="username,followers_count,media_count",
+                access_token=token)
+    now = datetime.utcnow()
+    since = int((now - timedelta(days=28)).timestamp())
+    got = _fetch(IG_API + "/me/insights", metric="views,reach,total_interactions",
+                 period="day", metric_type="total_value", since=since,
+                 until=int(now.timestamp()), access_token=token)
+    totals = {m["name"]: m.get("total_value", {}).get("value", 0) for m in got.get("data", [])}
+    media = _fetch(IG_API + "/me/media", limit=recent, access_token=token,
+                   fields="caption,permalink,timestamp,like_count,comments_count")
+    posts = []
+    for m in media.get("data", []):
+        try:
+            views = _fetch(IG_API + "/%s/insights" % m["id"], metric="views",
+                           access_token=token)["data"][0]["values"][0]["value"]
+        except (SocialError, KeyError, IndexError):
+            views = None
+        posts.append({"title": _first_line(m.get("caption")), "url": m.get("permalink"),
+                      "when": _iso(m.get("timestamp")), "views": views,
+                      "likes": m.get("like_count"), "comments": m.get("comments_count")})
+    return {"handle": me.get("username"), "followers": me.get("followers_count"),
+            "posts": me.get("media_count"), "views": totals.get("views"),
+            "reach": totals.get("reach"), "interactions": totals.get("total_interactions"),
+            "recent": posts}
+
+
+def youtube_stats(recent=8):
+    key = current_app.config.get("YT_API_KEY")
+    if not key:
+        raise SocialError("no YT_API_KEY on this machine")
+    channel = current_app.config.get("YT_CHANNEL_ID", "UCA8IwJ3BnVVjX9k4SrOyjdA")
+    ch = _fetch(YT_API + "/channels", part="snippet,statistics,contentDetails",
+                id=channel, key=key).get("items") or []
+    if not ch:
+        raise SocialError("YouTube does not know channel %s" % channel)
+    ch = ch[0]
+    uploads = ch["contentDetails"]["relatedPlaylists"]["uploads"]
+    ids = [i["contentDetails"]["videoId"] for i in _fetch(
+        YT_API + "/playlistItems", part="contentDetails", playlistId=uploads,
+        maxResults=recent, key=key).get("items", [])]
+    videos = _fetch(YT_API + "/videos", part="snippet,statistics", id=",".join(ids),
+                    key=key).get("items", []) if ids else []
+    stats = ch["statistics"]
+    return {"handle": ch["snippet"].get("customUrl"),
+            "subscribers": int(stats.get("subscriberCount", 0)),
+            "views": int(stats.get("viewCount", 0)),
+            "videos": int(stats.get("videoCount", 0)),
+            "recent": [{"title": _first_line(v["snippet"]["title"].replace(" #Shorts", "")),
+                        "url": "https://youtube.com/shorts/" + v["id"],
+                        "when": _iso(v["snippet"].get("publishedAt")),
+                        "views": int(v["statistics"].get("viewCount", 0)),
+                        "likes": int(v["statistics"].get("likeCount", 0)),
+                        "comments": int(v["statistics"].get("commentCount", 0))}
+                       for v in videos]}
+
+
+def tiktok_stats():
+    handle = current_app.config.get("TIKTOK_HANDLE", "drive.cgovind")
+    page = _fetch("https://www.tiktok.com/@" + handle, as_json=False)
+    found = {}
+    for field in ("followerCount", "heartCount", "videoCount", "followingCount"):
+        m = re.search(r'"%s":(\d+)' % field, page)
+        if m:
+            found[field] = int(m.group(1))
+    if "followerCount" not in found:
+        raise SocialError("TikTok's profile page no longer carries the numbers")
+    return {"handle": handle, "followers": found["followerCount"],
+            "likes": found.get("heartCount"), "videos": found.get("videoCount")}
+
+
+def _social(loader):
+    try:
+        return {"data": loader(), "error": None}
+    except SocialError as e:
+        return {"data": None, "error": str(e)}
+
+
+@bp.route("/social", strict_slashes=False)
+@bp.route("/social.json", endpoint="social_part")
+def social():
+    loaders = {
+        "instagram": lambda: {"ig": _social(instagram_stats)},
+        "youtube": lambda: {"yt": _social(youtube_stats)},
+        "tiktok": lambda: {"tt": _social(tiktok_stats)},
+    }
+    return _page("admin/social.html", "admin.social_part", loaders)

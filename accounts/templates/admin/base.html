@@ -21,6 +21,8 @@
      class="{{ 'on' if request.endpoint == 'admin.account_list' }}">Accounts</a>
   <a href="{{ url_for('admin.chat_list') }}"
      class="{{ 'on' if request.endpoint in ('admin.chat_list', 'admin.chat_page') }}">Chats</a>
+  <a href="{{ url_for('admin.social') }}"
+     class="{{ 'on' if request.endpoint == 'admin.social' }}">Social</a>
   <span class="spacer"></span>
   <span class="muted tiny">read-only</span>
 </div>

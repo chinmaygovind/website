@@ -655,8 +655,9 @@ input[type=file] { font: inherit; font-size: 1rem; max-width: 100%; }
 
 .adminbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.1rem;
+  gap: .4rem 1.1rem;
   margin-bottom: 1.4rem;
   padding-bottom: .8rem;
   border-bottom: 3px solid var(--charcoal);

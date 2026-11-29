@@ -574,3 +574,69 @@ def test_a_referrer_is_folded_to_the_host_that_is_not_us(url, expected):
 ])
 def test_a_length_of_time_is_written_in_whole_units(seconds, expected):
     assert admin._duration(seconds) == expected
+
+
+# ---------------------------------------------------------------------------
+# /admin/social
+# ---------------------------------------------------------------------------
+
+def test_social_renders_each_platform_from_its_api(client, as_admin, flask_app,
+                                                   monkeypatch, tmp_path):
+    """The three boxes, filled from canned answers - the suite never calls out."""
+    from accounts import admin
+    token = tmp_path / "ig_token"
+    token.write_text("t")
+    monkeypatch.setitem(flask_app.config, "IG_TOKEN_FILE", str(token))
+    monkeypatch.setitem(flask_app.config, "YT_API_KEY", "k")
+    reel = {"id": "1", "caption": "Daily #9 record: 0:30.000 by jpei\n\n#racinggame",
+            "permalink": "https://instagram.com/reel/x", "timestamp": "2026-11-28T14:00:00+0000",
+            "like_count": 12, "comments_count": 3}
+    answers = {
+        "graph.instagram.com/v23.0/me?": {"username": "drive.cgovind", "followers_count": 77,
+                                          "media_count": 215},
+        "/me/insights": {"data": [{"name": "views", "total_value": {"value": 414575}},
+                                  {"name": "reach", "total_value": {"value": 90210}}]},
+        "/me/media": {"data": [reel]},
+        "/1/insights": {"data": [{"values": [{"value": 5150}]}]},
+        "/channels": {"items": [{"snippet": {"customUrl": "@drive.cgovind"},
+                                 "statistics": {"subscriberCount": "4", "viewCount": "1234",
+                                                "videoCount": "10"},
+                                 "contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]},
+        "/playlistItems": {"items": [{"contentDetails": {"videoId": "abc"}}]},
+        "/videos": {"items": [{"id": "abc", "snippet": {"title": "Daily #1 record #Shorts",
+                                                        "publishedAt": "2026-11-28T23:40:00Z"},
+                               "statistics": {"viewCount": "321"}}]},
+        "tiktok.com/@": '..."stats":{"followerCount":5,"heartCount":40,"videoCount":3}...',
+    }
+
+    def fake_fetch(url, as_json=True, **params):
+        for needle, answer in answers.items():
+            if needle in url + "?":
+                return answer
+        raise AssertionError("unexpected call to " + url)
+
+    monkeypatch.setattr(admin, "_fetch", fake_fetch)
+    as_admin("chinmay")
+    assert "Social" in body(client.get("/admin/social"))
+    ig = client.get("/admin/social.json?part=instagram").get_json()["html"]
+    assert "414,575" in ig and "Daily #9 record: 0:30.000 by jpei" in ig and "5,150" in ig
+    yt = client.get("/admin/social.json?part=youtube").get_json()["html"]
+    assert "1,234" in yt and "youtube.com/shorts/abc" in yt and "#Shorts" not in yt
+    tt = client.get("/admin/social.json?part=tiktok").get_json()["html"]
+    assert ">5<" in tt and ">40<" in tt
+
+
+def test_social_says_what_is_missing_instead_of_failing(client, as_admin, flask_app,
+                                                        monkeypatch):
+    from accounts import admin
+    monkeypatch.setitem(flask_app.config, "IG_TOKEN_FILE", "/nonexistent")
+    monkeypatch.setitem(flask_app.config, "YT_API_KEY", "")
+
+    def down(url, as_json=True, **params):
+        raise admin.SocialError("could not reach www.tiktok.com (URLError)")
+
+    monkeypatch.setattr(admin, "_fetch", down)
+    as_admin("chinmay")
+    assert "no Instagram token" in client.get("/admin/social.json?part=instagram").get_json()["html"]
+    assert "no YT_API_KEY" in client.get("/admin/social.json?part=youtube").get_json()["html"]
+    assert "could not reach" in client.get("/admin/social.json?part=tiktok").get_json()["html"]

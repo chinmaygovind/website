@@ -234,7 +234,7 @@ mounts outside `/accounts` and because a blueprint is what lets one
   surface and no confirmation dialog to mis-wire; if the gate ever failed the
   worst case is a disclosure rather than a deleted account. A test walks the
   routing table and asserts every rule is GET-only.
-- **Four pages**: an overview (tiles, 30-day traffic, who is online, newest
+- **Four pages** (plus Chats and Social, below): an overview (tiles, 30-day traffic, who is online, newest
   accounts, recent sessions, recent games, top pages, referrers, Drive's
   flagged laps), the full session list (paginated, `?days=`, `?bots=1`), one
   session's clickpath, and every account. The clickpath is the reason for the
@@ -297,6 +297,22 @@ mounts outside `/accounts` and because a blueprint is what lets one
   "Gabant seen" and "PageBrowser". And nothing sorts on `.timestamp()`:
   `datetime.min.timestamp()` raises on macOS, which made `?sort=seen` a 500 for
   every account that had never been seen.
+
+### `/admin/social`
+
+The Drive reel accounts' numbers - Instagram, YouTube and TikTok - and **the
+one console page that reads somebody else's servers** instead of this box's
+database. Each platform is its own lazy box, so a slow or broken platform costs
+its own box and never the page; a platform with no credentials on this machine
+says so in its box rather than calling out, which is also why the tests (which
+stub `admin._fetch`) never touch the network. Instagram uses the token
+`drive/tools/post_reel.py` keeps renewed in `/home/ubuntu/data/ig_token`
+(`IG_TOKEN_FILE`); YouTube a read-only `YT_API_KEY` in the box `.env`, from the
+"Drive Reels" Cloud project; TikTok has no API this account can read, so it is
+the public profile page's embedded `followerCount`/`heartCount`/`videoCount` -
+when TikTok renames those, the box says so. Nothing is cached: one reader, a
+few loads a day, ~3 YouTube quota units each. Heights measured at 1500, 1000
+and 390 with eight full rows, per the rule above.
 
 ### Chat on these pages
 

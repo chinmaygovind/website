@@ -83,6 +83,10 @@ def init_app(app: Flask):
     # In config rather than read at import so a test can move it: the app is
     # built once per test session, long before any individual test runs.
     app.config["ADMIN_USERNAMES"] = os.environ.get("ADMIN_USERNAMES", "chinmay")
+    # /admin/social's two credentials. Both optional: without them the page
+    # says so in that platform's box. See the Social section of admin.py.
+    app.config["YT_API_KEY"] = os.environ.get("YT_API_KEY", "")
+    app.config["IG_TOKEN_FILE"] = os.environ.get("IG_TOKEN_FILE", "/home/ubuntu/data/ig_token")
 
     _configure_sqlite(app, database_url)
     db.init_app(app)
