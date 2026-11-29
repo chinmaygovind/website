@@ -2,26 +2,25 @@
 {% import "admin/_bits.html" as ad with context %}
 {% block heading %}Social{% endblock %}
 
-{# One lazy box per platform - see the Social section of admin.py. Every box
-   is the same shape (four tiles, then eight rows) so the three line up; the
-   heights were measured on the live page, in the real font, at 1500, 1000
-   and 390 - a fallback font measured 3px short. #}
+{# One lazy box per platform - see the Social section of admin.py - three
+   across above 1100px and stacked below. Each column is the same shape (four
+   tiles two by two, then up to eight reels) so the three line up, and the
+   cards stretch to one height so TikTok, which has no reel list, does not
+   leave a short column. Heights measured on the live page in the real font. #}
 
 {% macro recent(rows) %}
-<table class="tbl">
-  <thead><tr><th>Posted</th><th>Reel</th><th class="num">Views</th>
-    <th class="num">Likes</th><th class="num">Comments</th></tr></thead>
+<table class="tbl compact">
+  <thead><tr><th>Reel</th><th class="num">Views</th><th class="num">Likes</th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
-    <td>{{ ad.when(r.when) }}</td>
-    <td class="clip wide"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.title or '—' }}</a></td>
+    <td class="clip"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer"
+      title="{{ r.when.strftime('%b %-d') ~ ' | ' if r.when }}{{ r.title }}">{{ r.title or '—' }}</a></td>
     <td class="num">{{ r.views|commas if r.views is not none else '—' }}</td>
     <td class="num dim">{{ r.likes|commas if r.likes is not none else '—' }}</td>
-    <td class="num dim">{{ r.comments|commas if r.comments is not none else '—' }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="5" class="empty">Nothing posted yet.</td></tr>
+  <tr><td colspan="3" class="empty">Nothing posted yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -30,15 +29,16 @@
 {% macro failed(error) %}<p class="empty">Couldn't read it: {{ error }}.</p>{% endmacro %}
 
 {% block body %}
+<div class="social">
 <div class="card">
   <h2>Instagram</h2>
-  {% call ad.lazy('instagram', '468px', '542px', '557px') %}
+  {% call ad.lazy('instagram', '470px', '470px', '470px') %}
   {% if ig.error %}{{ failed(ig.error) }}{% else %}{% set d = ig.data %}
-  <div class="tiles four">
+  <div class="tiles">
     <div class="cell"><b>{{ d.followers|commas }}</b><span>followers</span></div>
-    <div class="cell"><b>{{ d.views|commas }}</b><span>views, last 28 days</span></div>
-    <div class="cell"><b>{{ d.reach|commas }}</b><span>accounts reached, 28 days</span></div>
     <div class="cell"><b>{{ d.posts|commas }}</b><span>posts</span></div>
+    <div class="cell"><b>{{ d.views|commas }}</b><span>views, 28 days</span></div>
+    <div class="cell"><b>{{ d.reach|commas }}</b><span>reached, 28 days</span></div>
   </div>
   {{ recent(d.recent) }}
   {% endif %}
@@ -47,12 +47,12 @@
 
 <div class="card">
   <h2>YouTube</h2>
-  {% call ad.lazy('youtube', '468px', '542px', '557px') %}
+  {% call ad.lazy('youtube', '470px', '470px', '470px') %}
   {% if yt.error %}{{ failed(yt.error) }}{% else %}{% set d = yt.data %}
-  <div class="tiles four">
+  <div class="tiles">
     <div class="cell"><b>{{ d.subscribers|commas }}</b><span>subscribers</span></div>
-    <div class="cell"><b>{{ d.views|commas }}</b><span>views, all time</span></div>
     <div class="cell"><b>{{ d.videos|commas }}</b><span>videos</span></div>
+    <div class="cell"><b>{{ d.views|commas }}</b><span>views, all time</span></div>
     <div class="cell"><b class="small">{{ d.handle or '—' }}</b><span>channel</span></div>
   </div>
   {{ recent(d.recent) }}
@@ -62,15 +62,16 @@
 
 <div class="card">
   <h2>TikTok</h2>
-  {% call ad.lazy('tiktok', '69px', '143px') %}
+  {% call ad.lazy('tiktok', '470px', '143px', '143px') %}
   {% if tt.error %}{{ failed(tt.error) }}{% else %}{% set d = tt.data %}
-  <div class="tiles four">
+  <div class="tiles">
     <div class="cell"><b>{{ d.followers|commas }}</b><span>followers</span></div>
-    <div class="cell"><b>{{ d.likes|commas }}</b><span>likes, all time</span></div>
     <div class="cell"><b>{{ d.videos|commas }}</b><span>videos</span></div>
+    <div class="cell"><b>{{ d.likes|commas }}</b><span>likes, all time</span></div>
     <div class="cell"><b class="small">@{{ d.handle }}</b><span>account</span></div>
   </div>
   {% endif %}
   {% endcall %}
+</div>
 </div>
 {% endblock %}

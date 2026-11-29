@@ -883,3 +883,15 @@ label.radio { display: flex; gap: .5rem; align-items: center; font-size: 1.1rem;
 @media (max-width: 1100px) { .lazy { height: var(--hn); } }
 @media (max-width: 640px) { .lazy { height: var(--hs); } }
 @media (prefers-reduced-motion: reduce) { .lazy:not(.ready) { animation: none; } }
+
+/* ---- /admin/social: three platforms side by side ------------------------- */
+
+.social { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; }
+.social .card { margin-bottom: 0; padding: 1.2rem 1.25rem; }
+.social .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.social .tbl { margin-top: .4rem; }
+.social .tbl td.clip { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) {
+  .social { grid-template-columns: minmax(0, 1fr); }
+  .social .card { margin-bottom: 0; }
+}

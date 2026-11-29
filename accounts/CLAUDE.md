@@ -311,8 +311,10 @@ stub `admin._fetch`) never touch the network. Instagram uses the token
 "Drive Reels" Cloud project; TikTok has no API this account can read, so it is
 the public profile page's embedded `followerCount`/`heartCount`/`videoCount` -
 when TikTok renames those, the box says so. Nothing is cached: one reader, a
-few loads a day, ~3 YouTube quota units each. Heights measured at 1500, 1000
-and 390 with eight full rows, per the rule above.
+few loads a day, ~3 YouTube quota units each. The three sit side by side above
+1100px and stack below it; heights are measured **on the live page**, in the
+real font, at 1500, 1000 and 390 - a local render in a fallback face came out
+3px short and showed an inner scrollbar.
 
 ### Chat on these pages
 
