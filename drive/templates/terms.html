@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Terms | Drive{% endblock %}
+
+{# Required by TikTok's developer app (the reel uploader) alongside /privacy.
+   Kept plain and short; the substance about data is on /privacy. #}
+
+{% block body %}
+{% include "_nav.html" %}
+<div class="wrap prose">
+  <h1>Terms</h1>
+  <p class="lede">Drive is a free browser game run by one person. By playing it
+    you agree to the following.</p>
+
+  <h2>Playing fair</h2>
+  <p>Drive with your own hands. Cheating, automating laps, tampering with the game
+    or its servers, or harassing other players can get your times removed and your
+    account closed.</p>
+
+  <h2>Your account and what you post</h2>
+  <p>Your username, lap times, ghosts and any track you publish are public. Keep
+    usernames, chat and published tracks free of anything hateful or illegal; they
+    may be removed. You can ask for your account to be deleted at any time.</p>
+
+  <h2>Clips of your laps</h2>
+  <p>Record laps and races may be filmed from their replays and posted to Drive's
+    own social accounts (Instagram, YouTube and TikTok @drive.cgovind), naming the
+    driver by username. Ask and a clip of yours is taken down.</p>
+
+  <h2>No warranty</h2>
+  <p>The game is provided as is, with no guarantee it will always be up or that
+    times and accounts will never be lost.</p>
+
+  <h2>Contact</h2>
+  <p><a href="mailto:chinmaygov@gmail.com">chinmaygov@gmail.com</a>, or the
+    <a href="https://discord.gg/BvPuJznswA" target="_blank" rel="noopener noreferrer">Discord</a>.
+    See also the <a href="/privacy">privacy notice</a>.</p>
+
+  <p class="muted" style="margin-top:2rem">Last updated 28 November 2026.</p>
+</div>
+{% endblock %}

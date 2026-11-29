@@ -907,7 +907,7 @@ def sitemap():
     which is not a thing this can know without a query per track, and a date
     that is wrong is worse than one that is absent.
     """
-    urls = ["/", "/solo", "/leaderboard", "/lobbies", "/privacy"]
+    urls = ["/", "/solo", "/leaderboard", "/lobbies", "/privacy", "/terms"]
     for t in tracks_mod.TRACKS:
         urls.append("/solo/%s" % t["slug"])
         urls.append("/track/%s" % t["slug"])
@@ -2013,6 +2013,13 @@ def privacy():
     nobody can find is not a policy.
     """
     return render_template("privacy.html", active_page="privacy")
+
+
+@app.route("/terms")
+def terms():
+    """Plain terms of use. TikTok's developer app (the reel uploader) needs a
+    terms URL beside the privacy one; this is it."""
+    return render_template("terms.html", active_page="terms")
 
 
 @app.route("/track/<slug>")

@@ -526,3 +526,11 @@ def test_the_sitelock_can_be_changed_without_a_deploy(plain_env, monkeypatch):
     assert portal.frame_ancestors() == "'self' https://poki.com"
     monkeypatch.delenv("FRAME_ANCESTORS")
     assert "crazygames" in portal.frame_ancestors()
+
+
+def test_the_terms_page_exists(plain_env):
+    """TikTok's developer app points at /terms; a 404 there fails its review."""
+    client = plain_env.app.test_client()
+    assert client.get("/terms").status_code == 200
+    assert "/terms" in client.get("/").get_data(as_text=True)
+    assert "/terms" in client.get("/sitemap.xml").get_data(as_text=True)
