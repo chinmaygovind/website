@@ -42,8 +42,12 @@ def metadata(caption):
     tag = " #Shorts"
     if len(title) + len(tag) > 100:
         title = title[:100 - len(tag) - 1].rstrip() + "…"
+    # Tags weigh little on YouTube (title and description do the work), but
+    # they are free: the caption's own hashtags plus what someone would search.
+    tags = [w[1:] for w in caption.split() if w.startswith("#") and w[1:2].isalpha()]
+    tags += ["racing game", "browser game", "free online racing game", "drive cgovind"]
     return {
-        "snippet": {"title": title + tag, "description": caption, "categoryId": "20"},
+        "snippet": {"title": title + tag, "description": caption, "categoryId": "20", "tags": tags},
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
     }
 
@@ -80,6 +84,7 @@ if __name__ == "__main__":
     assert metadata("a" * 200)["snippet"]["title"].endswith("… #Shorts")
     assert len(metadata("a" * 200)["snippet"]["title"]) == 100
     assert metadata("Daily #1 record\n\nmore")["snippet"]["title"] == "Daily #1 record #Shorts"
+    assert metadata("x\n\n#racinggame #gaming")["snippet"]["tags"][:2] == ["racinggame", "gaming"]
     try:
         main()
     except urllib.error.HTTPError as e:
