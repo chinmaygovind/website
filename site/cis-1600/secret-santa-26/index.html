@@ -367,9 +367,11 @@ a.button:hover { filter: brightness(.93); }
       $("doneTitle").textContent = "You're on the list, " + s.me + "!";
       $("wish").hidden = false; list($("wishes"), $("wishEmpty"), s.wishes, true);
       if (document.activeElement !== $("idea")) $("idea").value = s.idea || "";
+    } else if (!s.user) {
+      $("out").hidden = false; if (s.login) $("loginLink").href = s.login;
+      if (s.sent) $("out").querySelector(".who").textContent = "Names have been drawn! Log in to see who you got.";
     } else if (s.sent) { $("closed").hidden = false; }
-    else if (s.user) { $("form").hidden = false; $("whoName").textContent = s.user; }
-    else { $("out").hidden = false; if (s.login) $("loginLink").href = s.login; }
+    else { $("form").hidden = false; $("whoName").textContent = s.user; }
     if (s.giftee) {
       $("giftee").hidden = false;
       $("gifteeTitle").textContent = "You're Santa for " + s.giftee.name + "!";
