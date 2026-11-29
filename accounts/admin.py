@@ -1046,6 +1046,8 @@ def youtube_stats(recent=8):
         maxResults=recent, key=key).get("items", [])]
     videos = _fetch(YT_API + "/videos", part="snippet,statistics", id=",".join(ids),
                     key=key).get("items", []) if ids else []
+    # The uploads playlist is not reliably newest-first, so sort by date.
+    videos.sort(key=lambda v: v["snippet"].get("publishedAt", ""), reverse=True)
     stats = ch["statistics"]
     return {"handle": ch["snippet"].get("customUrl"),
             "subscribers": int(stats.get("subscriberCount", 0)),
