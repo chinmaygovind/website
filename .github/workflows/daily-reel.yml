@@ -2,7 +2,8 @@ name: Daily reel
 
 # Films the next daily not yet posted (its record lap), puts the mp4 at
 # drive.cgovind.com/static/reels/<slug>.mp4 and posts it to Instagram,
-# then YouTube (drive/tools/post_youtube.py).
+# then YouTube (drive/tools/post_youtube.py), then a TikTok inbox draft
+# (drive/tools/post_tiktok.py).
 # See drive/tools/shoot_daily.py and drive/tools/post_reel.py.
 on:
   schedule:
@@ -141,3 +142,19 @@ jobs:
           command_timeout: 60m
           script: |
             for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s"; done
+      - name: Send to the TikTok inbox
+        if: steps.got.outputs.slug != '' && (github.event_name == 'schedule' || inputs.post)
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          TT_CLIENT_KEY: ${{ secrets.TT_CLIENT_KEY }}
+          TT_CLIENT_SECRET: ${{ secrets.TT_CLIENT_SECRET }}
+          SLUG: ${{ steps.got.outputs.slug }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: TT_CLIENT_KEY,TT_CLIENT_SECRET,SLUG
+          command_timeout: 30m
+          script: |
+            for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_tiktok.py "$s"; done

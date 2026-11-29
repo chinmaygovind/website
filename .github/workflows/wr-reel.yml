@@ -133,6 +133,22 @@ jobs:
           command_timeout: 60m
           script: |
             for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s"; done
+      - name: Send to the TikTok inbox
+        if: github.event_name == 'schedule' || inputs.post
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          TT_CLIENT_KEY: ${{ secrets.TT_CLIENT_KEY }}
+          TT_CLIENT_SECRET: ${{ secrets.TT_CLIENT_SECRET }}
+          SLUG: ${{ matrix.reel.name }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: TT_CLIENT_KEY,TT_CLIENT_SECRET,SLUG
+          command_timeout: 30m
+          script: |
+            for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_tiktok.py "$s"; done
       - name: Let the reels after this one go
         if: failure()
         uses: appleboy/ssh-action@v1.0.3
