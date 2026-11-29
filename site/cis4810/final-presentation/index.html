@@ -291,13 +291,13 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   </section>
 
   <section class="slide" data-scene="live" data-steps="0" data-rail="all">
-    <h2 class="title">All of it, live</h2>
-    <div class="photo" style="left:96px;top:208px;width:1040px;height:585px">
+    <h2 class="title">Putting it all together</h2>
+    <div class="photo" style="left:96px;top:208px;width:960px;height:540px">
       <video id="v-live" src="clip.mp4" muted loop playsinline preload="auto" style="display:block;width:100%;height:100%;object-fit:cover"></video>
-      <canvas id="cv-live" width="2080" height="1170"></canvas>
+      <canvas id="cv-live" width="1920" height="1080"></canvas>
     </div>
-    <canvas id="cv-radar" width="640" height="1170" style="position:absolute;left:1184px;top:208px;width:320px;height:585px"></canvas>
-    <div class="notes" data-who="Jeffrey">Here is the clip from the start, with every stage running on it. Each box is the detector on that frame, each number is that cone's distance from the camera, and on the right is where each cone lands on the ground around the car. This is the same 5.3 milliseconds a frame we showed at the start.</div>
+    <canvas id="cv-radar" width="816" height="1080" style="position:absolute;left:1096px;top:208px;width:408px;height:540px"></canvas>
+    <div class="notes" data-who="Jeffrey">Here is the clip from the start, with every stage running on it. Each box is the detector on that frame, each number is that cone's distance from the camera, and on the right is the same frame from above: where each cone lands on the ground around the car, inside the camera's view. This is the same 5.3 milliseconds a frame we showed at the start.</div>
   </section>
 
   <section class="slide" data-scene="results" data-steps="0">
@@ -868,31 +868,41 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   } };
 
   scenes.live = { go() {
-    const v = playFrom0('v-live'), my = epoch, S = 1040 / 1280, byF = new Map();
+    const v = playFrom0('v-live'), my = epoch, S = 960 / 1280, byF = new Map();
     railCells.forEach(c => { c.classList.remove('done'); c.classList.add('cur'); });
     (DATA?.clip || []).forEach(r => { const f = Math.round(r[0] * 30); if (!byF.has(f)) byF.set(f, []); byF.get(f).push(r); });
-    const R = { x: 0, y: 0, w: 320, h: 585 }, rs = 18, ox = R.w / 2, oy = R.h - 70;
+    const R = { w: 408, h: 540 }, rs = 12, ox = R.w / 2, oy = R.h - 84, HF = Math.atan(CX / F);
+    const at = (side, ahead) => [ox + side * rs, oy - ahead * rs];
     const draw = () => {
       if (my !== epoch) return;
       const f = Math.round(v.currentTime * 30), dets = byF.get(f) || byF.get(f - 1) || [];
-      const g = document.getElementById('cv-live').getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 1040, 585);
-      const q = document.getElementById('cv-radar').getContext('2d'); q.setTransform(2, 0, 0, 2, 0, 0); q.clearRect(0, 0, 320, 585);
-      q.strokeStyle = '#1a1a1a'; q.lineWidth = 1;
-      for (let m = 5; m <= 25; m += 5) { const y = oy - m * rs; q.beginPath(); q.moveTo(0, y); q.lineTo(R.w, y); q.stroke(); label(q, m + ' M', 6, y - 6, { size: 11, color: K.faint, track: 0 }); }
-      q.strokeStyle = K.dim; q.strokeRect(.5, .5, R.w - 1, R.h - 1);
-      q.fillStyle = K.fg; q.beginPath(); q.moveTo(ox, oy - 14); q.lineTo(ox - 8, oy + 10); q.lineTo(ox + 8, oy + 10); q.closePath(); q.fill();
-      label(q, 'TOP VIEW', 12, R.h - 14, { size: 12 });
+      const g = document.getElementById('cv-live').getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 960, 540);
+      const q = document.getElementById('cv-radar').getContext('2d'); q.setTransform(2, 0, 0, 2, 0, 0); q.clearRect(0, 0, R.w, R.h);
+      q.save(); q.beginPath(); q.rect(0, 0, R.w, R.h - 40); q.clip();
+      const far = 60, [lx, ly] = at(-far * Math.tan(HF), far), [rx, ry] = at(far * Math.tan(HF), far);
+      const wg = q.createLinearGradient(0, oy, 0, oy - 38 * rs); wg.addColorStop(0, 'rgba(242,242,242,.06)'); wg.addColorStop(1, 'rgba(242,242,242,0)'); q.fillStyle = wg; q.beginPath(); q.moveTo(ox, oy); q.lineTo(lx, ly); q.lineTo(rx, ry); q.closePath(); q.fill();
+      q.strokeStyle = 'rgba(242,242,242,.18)'; q.setLineDash([4, 5]); q.beginPath(); q.moveTo(lx, ly); q.lineTo(ox, oy); q.lineTo(rx, ry); q.stroke(); q.setLineDash([]);
+      q.strokeStyle = '#202020'; q.lineWidth = 1; for (let m = 5; m <= 40; m += 5) { q.beginPath(); q.arc(ox, oy, m * rs, Math.PI, 2 * Math.PI); q.stroke(); }
+      q.fillStyle = rgba(K.green, .1); q.beginPath(); q.moveTo(ox, oy); q.arc(ox, oy, 6 * rs, Math.PI, 2 * Math.PI); q.closePath(); q.fill();
+      q.strokeStyle = rgba(K.green, .7); q.lineWidth = 1.5; q.beginPath(); q.arc(ox, oy, 6 * rs, Math.PI, 2 * Math.PI); q.stroke();
+      if (carTop.complete) { const sc = rs / 240; q.drawImage(carTop, ox - 203 * sc, oy + CAMZ * rs - 605 * sc, 406 * sc, 760 * sc); }
+      dets.map(([t, u, vv, h, c]) => ({ gp: ground({ u, v: vv }), c })).filter(o => o.gp.ahead > 0 && o.gp.ahead < 38).sort((a, b) => b.gp.ahead - a.gp.ahead).forEach(({ gp, c }) => {
+        const [X, Y] = at(gp.side, gp.ahead);
+        q.fillStyle = K.cone[c]; q.strokeStyle = '#070707'; q.lineWidth = 2;
+        q.beginPath(); q.moveTo(X, Y - 9); q.lineTo(X - 6, Y + 4); q.lineTo(X + 6, Y + 4); q.closePath(); q.stroke(); q.fill();
+        if (gp.ahead < 26) label(q, gp.ahead.toFixed(1), X + 10, Y + 4, { color: K.fg, size: 11, track: 0 }); });
+      q.restore();
+      for (let m = 10; m <= 30; m += 10) label(q, m + ' M', ox + 4, oy - m * rs - 4, { size: 10, color: K.faint, track: .5 });
+      q.strokeStyle = K.dim; q.lineWidth = 1; q.beginPath(); q.moveTo(0, R.h - 40); q.lineTo(R.w, R.h - 40); q.stroke();
+      [-15, -10, -5, 0, 5, 10, 15].forEach(m => { const X = ox + m * rs; q.beginPath(); q.moveTo(X, R.h - 40); q.lineTo(X, R.h - 34); q.stroke(); label(q, String(m), X, R.h - 20, { align: 'center', size: 11, track: 0 }); });
+      label(q, 'SIDE (M)', R.w, R.h - 2, { align: 'right', size: 11 }); label(q, 'TOP VIEW', 0, R.h - 2, { size: 11, color: K.fg });
       dets.forEach(([t, u, vv, h, c, sc]) => {
         const col = K.cone[c], bw = h * .8 * S, bh = h * 1.1 * S, x = u * S - bw / 2, y = vv * S - bh;
         g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(x, y, bw, bh);
         const gp = ground({ u, v: vv });
-        if (gp.ahead > 0 && gp.ahead < 25) {
-          label(g, gp.ahead.toFixed(1) + ' m', x + bw / 2, y - 8, { color: K.fg, size: 13, align: 'center', track: 0 });
-          const X = ox + gp.side * rs, Y = oy - gp.ahead * rs;
-          if (X > 6 && X < R.w - 6 && Y > 6) { q.fillStyle = col; q.beginPath(); q.arc(X, Y, 6, 0, 7); q.fill(); }
-        }
+        if (gp.ahead > 0 && gp.ahead < 25) label(g, gp.ahead.toFixed(1) + ' m', x + bw / 2, y - 8, { color: K.fg, size: 13, align: 'center', track: 0 });
       });
-      label(g, `${dets.length} ${dets.length === 1 ? 'CONE' : 'CONES'}`, 16, 570, { color: K.fg, size: 13 });
+      label(g, `${dets.length} ${dets.length === 1 ? 'CONE' : 'CONES'}`, 16, 525, { color: K.fg, size: 13 });
       v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
     };
     draw();
