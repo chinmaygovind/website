@@ -2,8 +2,8 @@ name: Daily reel
 
 # Films the next daily not yet posted (its record lap), puts the mp4 at
 # drive.cgovind.com/static/reels/<slug>.mp4 and posts it to Instagram,
-# then YouTube (drive/tools/post_youtube.py), then a TikTok inbox draft
-# (drive/tools/post_tiktok.py).
+# then YouTube (drive/tools/post_youtube.py), then TikTok
+# (drive/tools/post_tiktok_web.py, a robot browser - see its docstring).
 # See drive/tools/shoot_daily.py and drive/tools/post_reel.py.
 on:
   schedule:
@@ -142,19 +142,23 @@ jobs:
           command_timeout: 60m
           script: |
             for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s"; done
-      - name: Send to the TikTok inbox
+      - uses: actions/checkout@v4
+        if: steps.got.outputs.slug != '' && (github.event_name == 'schedule' || inputs.post)
+        with:
+          sparse-checkout: drive/tools
+          path: src
+      - name: Post to TikTok
         if: steps.got.outputs.slug != '' && (github.event_name == 'schedule' || inputs.post)
         continue-on-error: true
-        uses: appleboy/ssh-action@v1.0.3
         env:
-          TT_CLIENT_KEY: ${{ secrets.TT_CLIENT_KEY }}
-          TT_CLIENT_SECRET: ${{ secrets.TT_CLIENT_SECRET }}
+          TT_COOKIES: ${{ secrets.TT_COOKIES }}
           SLUG: ${{ steps.got.outputs.slug }}
+        run: |
+          pip install -q playwright==1.62.0 && playwright install --with-deps chromium >/dev/null
+          for s in $SLUG; do python3 src/drive/tools/post_tiktok_web.py reels/$s.mp4 reels/$s.txt; done
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          envs: TT_CLIENT_KEY,TT_CLIENT_SECRET,SLUG
-          command_timeout: 30m
-          script: |
-            for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_tiktok.py "$s"; done
+          name: tiktok-fail
+          path: reels/tiktok-fail.png
+          if-no-files-found: ignore

@@ -1,0 +1,37 @@
+name: TikTok post
+
+# Posts reels already on the box to TikTok, by name, with
+# drive/tools/post_tiktok_web.py. For a retry or a hand-picked backfill; new
+# reels post themselves from daily-reel.yml and wr-reel.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "Space-separated, e.g. daily-61 daily-60"
+        required: true
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: drive/tools
+      - run: pip install -q playwright==1.62.0 && playwright install --with-deps chromium >/dev/null
+      - env:
+          TT_COOKIES: ${{ secrets.TT_COOKIES }}
+          SLUGS: ${{ inputs.slugs }}
+        run: |
+          mkdir -p reels
+          for s in $SLUGS; do
+            curl -sf -o reels/$s.mp4 https://drive.cgovind.com/static/reels/$s.mp4
+            curl -sf -o reels/$s.txt https://drive.cgovind.com/static/reels/$s.txt
+            python3 drive/tools/post_tiktok_web.py reels/$s.mp4 reels/$s.txt
+          done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: tiktok-fail
+          path: reels/tiktok-fail.png
+          if-no-files-found: ignore
