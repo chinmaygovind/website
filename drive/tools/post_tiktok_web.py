@@ -63,8 +63,12 @@ def main(mp4, txt):
                 raise SystemExit("  tiktok session expired: refresh the TT_COOKIES secret")
             page.locator("input[type=file]").first.set_input_files(mp4, timeout=60000)
             editor = page.locator("div[contenteditable=true]").first
-            editor.wait_for(timeout=120000)
+            # "attached", not visible: a prompt over the form can hide it, and
+            # the handlers above only clear prompts when something is clicked.
+            editor.wait_for(state="attached", timeout=120000)
+            page.wait_for_timeout(3000)
             # The caption box starts with the file name in it.
+            editor.scroll_into_view_if_needed()
             editor.click()
             page.keyboard.press("Control+A")
             page.keyboard.press("Backspace")
