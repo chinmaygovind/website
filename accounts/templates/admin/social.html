@@ -4,7 +4,8 @@
 
 {# One lazy box per platform - see the Social section of admin.py. Every box
    is the same shape (four tiles, then eight rows) so the three line up; the
-   heights are measured at the three breakpoints like the overview's. #}
+   heights were measured on the live page, in the real font, at 1500, 1000
+   and 390 - a fallback font measured 3px short. #}
 
 {% macro recent(rows) %}
 <table class="tbl">
@@ -31,7 +32,7 @@
 {% block body %}
 <div class="card">
   <h2>Instagram</h2>
-  {% call ad.lazy('instagram', '465px', '539px') %}
+  {% call ad.lazy('instagram', '468px', '542px', '557px') %}
   {% if ig.error %}{{ failed(ig.error) }}{% else %}{% set d = ig.data %}
   <div class="tiles four">
     <div class="cell"><b>{{ d.followers|commas }}</b><span>followers</span></div>
@@ -46,7 +47,7 @@
 
 <div class="card">
   <h2>YouTube</h2>
-  {% call ad.lazy('youtube', '465px', '539px') %}
+  {% call ad.lazy('youtube', '468px', '542px', '557px') %}
   {% if yt.error %}{{ failed(yt.error) }}{% else %}{% set d = yt.data %}
   <div class="tiles four">
     <div class="cell"><b>{{ d.subscribers|commas }}</b><span>subscribers</span></div>
