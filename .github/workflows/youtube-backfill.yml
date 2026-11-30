@@ -1,12 +1,14 @@
 name: YouTube backfill
 
 # Uploads reels already on the box that YouTube does not have yet (no
-# <slug>.yt marker), oldest first, 25 a day.
+# <slug>.yt marker), oldest first, as many as YouTube's upload limit allows,
+# each scheduled to publish 4 hours after the last (YT_SPACING_HOURS).
+# Runs every 6 hours because the limit is a rolling 24h window.
 # New reels upload themselves from daily-reel.yml and wr-reel.yml; this only
 # drains what came before. Runs daily until the backlog is empty, then no-ops.
 on:
   schedule:
-    - cron: "40 8 * * *"
+    - cron: "40 */6 * * *"
   workflow_dispatch:
     inputs:
       slugs:
@@ -28,11 +30,12 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           SLUGS: ${{ inputs.slugs }}
+          YT_SPACING_HOURS: "4"
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          envs: YT_CLIENT_ID,YT_CLIENT_SECRET,YT_REFRESH_TOKEN,SLUGS
+          envs: YT_CLIENT_ID,YT_CLIENT_SECRET,YT_REFRESH_TOKEN,SLUGS,YT_SPACING_HOURS
           command_timeout: 110m
           script: |
             cd /home/ubuntu/website/drive/static/reels
@@ -42,10 +45,8 @@ jobs:
             for s in $SLUGS; do
               s=${s%.mp4}
               [ -f "$s.yt" ] && continue
-              # An unverified channel takes ~10 uploads a day, verified more
-              # (uploadLimitExceeded); leave
-              # room for the day's new reels, which upload themselves.
-              [ $n -ge 25 ] && break
+              # Leave some of the limit for the day's new reels, which upload themselves.
+              [ $n -ge 20 ] && break
               # A failure is almost always the channel's upload limit; tomorrow resumes here.
               python3 /home/ubuntu/website/drive/tools/post_youtube.py "$s" || { echo "stopped at $s after $n"; break; }
               n=$((n+1))

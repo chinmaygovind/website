@@ -8,15 +8,16 @@ YT_REFRESH_TOKEN in the environment (GitHub secrets, minted once by
 `~/Scripts/Drive/yt_auth.py`). A Google refresh token does not rotate, so
 unlike Instagram's nothing is written back.
 
-Uploads ask for public, but until the Cloud project ("Drive Reels",
-decent-answer-516223-j0) passes YouTube's API audit, YouTube locks every
-API upload to private. Asking for public now means nothing changes here when
-the audit lands.
+Uploads go public at once, unless YT_SPACING_HOURS is set (the backfill sets
+it): then each is uploaded private with a publishAt, one slot after the last
+one scheduled, so a backlog of hundreds goes out a few a day instead of all at
+once. The next free slot lives in `.yt-next-slot` beside the reels.
 
 Writes `<slug>.yt` holding the video URL, so a re-run never uploads it twice.
 Stdlib only: the box's system python runs this, not a venv.
 """
 
+import datetime
 import json
 import os
 import sys
@@ -52,6 +53,13 @@ def metadata(caption):
     }
 
 
+def next_slot(stored, now, hours):
+    """The publish time for this upload, and the one after it. Never sooner
+    than an hour out: YouTube needs time to process before it can publish."""
+    slot = max(stored or now, now + datetime.timedelta(hours=1))
+    return slot, slot + datetime.timedelta(hours=hours)
+
+
 def main():
     slug = sys.argv[1]
     mark = os.path.join(REELS, slug + ".yt")
@@ -62,6 +70,17 @@ def main():
         meta = metadata(f.read())
     with open(os.path.join(REELS, slug + ".mp4"), "rb") as f:
         video = f.read()
+    spacing = os.environ.get("YT_SPACING_HOURS")
+    if spacing:
+        slot_file = os.path.join(REELS, ".yt-next-slot")
+        stored = None
+        if os.path.exists(slot_file):
+            with open(slot_file) as f:
+                stored = datetime.datetime.fromisoformat(f.read().strip())
+        now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        slot, after = next_slot(stored, now, float(spacing))
+        meta["status"]["privacyStatus"] = "private"
+        meta["status"]["publishAt"] = slot.isoformat().replace("+00:00", "Z")
     auth = {"Authorization": "Bearer " + access_token()}
 
     start = urllib.request.Request(
@@ -74,10 +93,14 @@ def main():
                                  headers={**auth, "Content-Type": "video/mp4"})
     got = json.load(urllib.request.urlopen(put, timeout=600))
     url = "https://youtube.com/shorts/" + got["id"]
-    print("  uploaded %s to %s: %s (%s)" % (slug, got["snippet"].get("channelTitle"), url,
-                                         got["status"]["privacyStatus"]))
+    print("  uploaded %s to %s: %s (%s%s)" % (slug, got["snippet"].get("channelTitle"), url,
+                                           got["status"]["privacyStatus"],
+                                           ", publishes " + meta["status"]["publishAt"] if spacing else ""))
     with open(mark, "w") as f:
         f.write(url)
+    if spacing:
+        with open(slot_file, "w") as f:
+            f.write(after.isoformat())
 
 
 if __name__ == "__main__":
@@ -85,6 +108,11 @@ if __name__ == "__main__":
     assert len(metadata("a" * 200)["snippet"]["title"]) == 100
     assert metadata("Daily #1 record\n\nmore")["snippet"]["title"] == "Daily #1 record #Shorts"
     assert metadata("x\n\n#racinggame #gaming")["snippet"]["tags"][:2] == ["racinggame", "gaming"]
+    utc = datetime.timezone.utc
+    now = datetime.datetime(2026, 12, 1, 12, tzinfo=utc)
+    assert next_slot(None, now, 4) == (now + datetime.timedelta(hours=1), now + datetime.timedelta(hours=5))
+    later = now + datetime.timedelta(days=3)
+    assert next_slot(later, now, 4) == (later, later + datetime.timedelta(hours=4))
     try:
         main()
     except urllib.error.HTTPError as e:
