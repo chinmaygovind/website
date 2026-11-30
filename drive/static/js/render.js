@@ -193,6 +193,56 @@ function iridesce(m) {
   m.customProgramCacheKey = () => 'radiant';
 }
 
+// Under the water of a track whose road goes beneath it (`Water.submerged`):
+// every lit or unlit mesh is tinted by how much water lies between it and the
+// camera along the view ray - so from above the road fades out with depth, and
+// from below distance is murk - and anything under the surface gets caustics.
+// Patched only on such a track; `uSubOn` switches it off again on the next.
+const SUB_FRAG = `
+if (uSubOn > 0.5) {
+  float cy = cameraPosition.y, fy = vSubW.y, sd = distance(cameraPosition, vSubW);
+  float path = 0.0;
+  if (cy < uSubY && fy < uSubY) path = sd;
+  else if (fy < uSubY) path = sd * (uSubY - fy) / max(cy - fy, 1e-3);
+  else if (cy < uSubY) path = sd * (uSubY - cy) / max(fy - cy, 1e-3);
+  if (fy < uSubY) {
+    vec2 q = vSubW.xz * 0.16;
+    float ca = sin(q.x + sin(q.y * 1.3 + uSubT * 0.9) + uSubT * 0.4);
+    float cb = sin(q.y * 1.1 + sin(q.x * 0.8 - uSubT * 0.7) - uSubT * 0.3);
+    float cs = pow(1.0 - abs(ca + cb) * 0.5, 8.0);
+    gl_FragColor.rgb += vec3(0.75, 0.95, 1.0) * cs * 0.35 * exp(-(uSubY - fy) / 22.0);
+  }
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uSubFog, 1.0 - exp(-path * uSubK));
+}`;
+// How fast the water swallows light, per unit of path: ~150 units to murk.
+const SUB_K = 0.02;
+function submerge(m, U) {
+  if (!m || m.userData.sub || !(m.isMeshBasicMaterial || m.isMeshLambertMaterial
+      || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return;
+  m.userData.sub = true;
+  const prev = m.onBeforeCompile, prevKey = prev && m.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(m, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSubW;')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+        { vec4 sw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          sw = instanceMatrix * sw;
+        #endif
+          vSubW = (modelMatrix * sw).xyz; }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vSubW;
+        uniform float uSubOn, uSubY, uSubT, uSubK;
+        uniform vec3 uSubFog;`)
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\n' + SUB_FRAG);
+  };
+  m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|sub';
+  m.needsUpdate = true;
+}
+
 const _paint = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
 const _grey = new THREE.Color();
@@ -3142,6 +3192,12 @@ class Water {
     // the old surface never shows through.
     this.y = c.y != null ? c.y + (c.lift != null ? c.lift : 0.1) + crest
                          : minY - deck + Math.max(c.lift != null ? c.lift : 0.6, crest + 0.15);
+    // **Road under the surface makes it a sea you drive through**, not a floor:
+    // see-through from above, a ceiling from below, murk in between (`submerge`).
+    // No pool track has a station under its water, so none of them changes.
+    this.submerged = (line || []).some(e => !e.air && e.p[1] < this.y - 1);
+    const murk = col(c.shallow, 0x0f4652);
+    this.murk = murk;
     this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 },
       uWave: { value: waves.map(w => new THREE.Vector4(w[0], w[1], w[2] * chop, w[3])) },
@@ -3162,9 +3218,13 @@ class Water {
         return h ? new THREE.Vector3(h[0], h[1], h[2]) : new THREE.Vector3(0, 0, -1);
       }) },
     }]);
+    this.uniforms.uMurk = { value: murk.clone() };
+    this.uniforms.uSubK = { value: SUB_K };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, fog: true,
       vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
+      ...(this.submerged ? { defines: { SUBMERGED: '' }, transparent: true,
+                             side: THREE.DoubleSide } : {}),
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.y = this.y;
@@ -3227,8 +3287,8 @@ void main() {
 
 const WATER_FRAG = `
 uniform float uTime;
-uniform vec3 uDeep, uShallow, uHorizon, uZenith, uGlint, uSun;
-uniform float uGlintPower, uFoam, uRipple, uCrest;
+uniform vec3 uDeep, uShallow, uHorizon, uZenith, uGlint, uSun, uMurk;
+uniform float uGlintPower, uFoam, uRipple, uCrest, uSubK;
 uniform vec3 uHole[2];
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -3270,7 +3330,32 @@ void main() {
   float nh = max(dot(N, H), 0.0);
   col += uGlint * (pow(nh, uGlintPower) * 3.0 + pow(nh, uGlintPower * 0.08) * 0.22);
   col = mix(col, vec3(0.85, 0.9, 0.92), smoothstep(0.72, 0.95, vCrest / uCrest) * uFoam * 0.45);
-  gl_FragColor = vec4(col, 1.0);
+  float alpha = 1.0;
+#ifdef SUBMERGED
+  if (!gl_FrontFacing) {
+    // From underneath. Inside Snell's window (about 49 degrees of vertical)
+    // the sky shows through, bent and bright; outside it the surface is a
+    // mirror of the dark water below. The ripples wobble the window's edge.
+    vec3 Nu = normalize(vec3(g.x, 0.0, g.y) * 0.6 - vNormal);
+    float up = dot(-V, -Nu);
+    float win = smoothstep(0.6, 0.72, up);
+    vec3 skyU = mix(uHorizon, uZenith, smoothstep(0.7, 1.0, up)) * 1.15
+              + uGlint * pow(max(dot(-V, uSun), 0.0), 60.0) * 1.5;
+    // Outside the window the underside still moves: the ripples catch the
+    // light as a crawling bright mesh, which is what says "surface" from below.
+    float shimmer = 0.85 + 1.4 * pow(clamp(length(g) * 1.6, 0.0, 1.0), 2.0);
+    col = mix(uMurk * 1.5 * shimmer, skyU, win);
+    alpha = mix(1.0, 0.55, win);
+    float fade = 1.0 - exp(-dist * uSubK);
+    col = mix(col, uMurk, fade);
+    alpha = mix(alpha, 1.0, fade);
+  } else {
+    // From above: see through it looking down, a mirror at a grazing angle.
+    // What is under the surface tints itself by how much water it is behind.
+    alpha = mix(0.3, 1.0, fres);
+  }
+#endif
+  gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
@@ -3847,6 +3932,10 @@ export class Renderer {
     this.scene.add(this.hemi);
 
     this.sky = null;
+    // One set for every patched material, so the cars keep theirs across tracks.
+    this.subU = { uSubOn: { value: 0 }, uSubY: { value: 0 }, uSubT: { value: 0 },
+                  uSubK: { value: SUB_K }, uSubFog: { value: new THREE.Color() } };
+    this.subTick = 0;
     this.particles = new Particles(this.scene);
     this.draftFx = new Draft(this.scene);
     this.trackGroup = null;
@@ -3965,6 +4054,15 @@ export class Renderer {
     if (this.water) { this.water.dispose(); this.water = null; }
     if (pal.water) this.water = new Water(this.scene, pal.water, built.line, pal,
                                           QUALITY[this.quality].water);
+    const S = this.subU, w = this.water;
+    S.uSubOn.value = w && w.submerged ? 1 : 0;
+    if (S.uSubOn.value) {
+      S.uSubY.value = w.y;
+      // Builtin materials mix fog after the sRGB conversion, so they get the
+      // colour as it reads on screen; the water shader mixes before it.
+      S.uSubFog.value.copy(w.murk).convertLinearToSRGB();
+      this._submergeAll();
+    }
     this.started = false;
     this.precompile();
   }
@@ -4206,7 +4304,48 @@ export class Renderer {
     if (this.lamps) this.lamps.update(this.camera, dt);
     if (this.storm) this.storm.update(dt, this.camera);
     if (this.water) this.water.update(dt, this.camera);
+    if (this.subU.uSubOn.value) {
+      const S = this.subU, w = this.water;
+      S.uSubT.value = w.uniforms.uTime.value;
+      // The deeper the camera, the darker the water it sees everything through.
+      const dim = 1 - 0.55 * Math.min(1, Math.max(0, (w.y - this.camera.position.y) / 35));
+      w.uniforms.uMurk.value.copy(w.murk).multiplyScalar(dim);
+      S.uSubFog.value.copy(w.uniforms.uMurk.value).convertLinearToSRGB();
+      // Cars and ghosts arrive after `setTrack`; catch them twice a second.
+      if (++this.subTick % 30 === 0) this._submergeAll();
+      this.underwater = this.camera.position.y < w.y;
+      this._splash(w.y);
+    } else this.underwater = false;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // The followed car breaking the surface, either way: a crown of spray and a
+  // sound (`onSplash`). A respawn teleports, so a jump of more than a few units
+  // in a frame is not a crossing.
+  _splash(y) {
+    const car = this.target;
+    if (!car || !car.pos) return;
+    const below = car.pos.y < y, was = this.carBelow, lastY = this.carLastY;
+    this.carBelow = below;
+    this.carLastY = car.pos.y;
+    if (was == null || was === below || Math.abs(car.pos.y - lastY) > 6) return;
+    const k = Math.min(1, (car.speed || 0) / 40);
+    const p = new THREE.Vector3(car.pos.x, y + 0.2, car.pos.z);
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6 * k;
+      this.particles.spawn(p, new THREE.Vector3(Math.cos(a) * r, 4 + Math.random() * 9 * (0.4 + k),
+                                                Math.sin(a) * r),
+                           i % 3 ? 0xe8f6ff : 0x9fd8ee, 0.5 + Math.random() * 0.7,
+                           0.5 + Math.random() * 0.5, 1.6);
+    }
+    this.kick(0.25 + 0.5 * k);
+    if (this.onSplash) this.onSplash(k, below);
+  }
+
+  _submergeAll() {
+    this.scene.traverse(o => {
+      if (o.isMesh) for (const m of [].concat(o.material)) submerge(m, this.subU);
+    });
   }
 
   dispose() {

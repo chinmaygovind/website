@@ -63,6 +63,11 @@ AIR_GRIP = 0.6             # a little sideways damping in the air, mostly none
 
 # --- air / gravity ---------------------------------------------------------
 GRAVITY = 30.0
+# Under water, on a track whose road dives below its sea (`buildTrack`'s
+# `water`): gravity times this, so a crest or a jump down there floats...
+WATER_GRAVITY = 0.45
+# ...and DRAG times this, so the top speed is MAX_SPEED / sqrt(1.56) = 40.
+WATER_DRAG = 1.56
 AIR_STEER = 0.62           # fraction of normal yaw authority while airborne
 # And what is left of the steering, in the air and on the ground both, while
 # the tyres are still let go from a hit.
@@ -384,7 +389,7 @@ _EXPORT = [
     "MAX_SPEED", "ACCEL", "BRAKE", "COAST", "DRAG", "REVERSE_MAX",
     "REVERSE_ACCEL", "STEER_RATE_LOW", "STEER_RATE_HIGH", "STEER_SMOOTH",
     "STEER_RETURN", "DRIFT_STEER_BONUS", "GRIP", "DRIFT_GRIP", "AIR_GRIP",
-    "GRAVITY", "AIR_STEER", "KNOCK_STEER", "AIR_PITCH", "AIR_ROLL",
+    "GRAVITY", "WATER_GRAVITY", "WATER_DRAG", "AIR_STEER", "KNOCK_STEER", "AIR_PITCH", "AIR_ROLL",
     "ALIGN_GROUND",
     "ALIGN_AIR", "COYOTE", "STICK_TILT", "STICK_SPEED", "STICK_FORCE",
     "SNAP", "SUSP", "OFFROAD_DRAG", "OFFROAD_GRIP", "WALL_BOUNCE", "WALL_SCRUB",

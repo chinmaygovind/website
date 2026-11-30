@@ -994,3 +994,29 @@ so nothing swims, and is warped denser in the middle.
   lattice the plan view shows at once. The defaults are 52, 31.3, 17.7, 10.9.
 - **No depth-based shoreline foam.** That needs a depth texture this renderer
   does not keep; foam where things meet the water is still the track's own rings.
+
+### Driving under the water (dive dailies)
+
+**A road with a station more than a unit below `pal.water.y` is a sea you drive
+through, not a floor.** The rule is in three places and must stay the same in
+all three: `buildTrack`'s `water` (what `Car.step` reads), `Water.submerged` in
+`render.js`, and `speed_profile` in `laptime.py`. No pool track meets it, so
+none of them changes; only generated dive dailies do.
+
+- **Physics:** below the surface gravity is `WATER_GRAVITY` (0.45) and drag is
+  `WATER_DRAG` (1.56, a top speed of 40). Both are in `tuning.py`, so the
+  anti-cheat re-drives it and `laptime.py` prices it - a dive costs a 38s lap
+  about 3.5s. Both names are in `_EXPORT`; a missing one is `undefined * g`.
+- **Picture:** the surface goes see-through from above (alpha by Fresnel) and
+  double-sided, drawn from below as a shimmering ceiling with Snell's window to
+  the sky. Every mesh material is patched (`submerge`) to tint by the length of
+  view ray under water and to take caustics; one shared uniform set, switched
+  off by `uSubOn` on the next track, so a car patched here is inert elsewhere.
+- **Sound and splash:** `Renderer.underwater` drives a low-pass on the master
+  (`Sound.underwater`, music too), and the followed car crossing the surface
+  throws spray and calls `onSplash`. game.js calls both with `?.`, because
+  sound.js is cached without a token.
+- **Generator:** `DIVE_LOOKS` (Sandy Cove, Marina Bay) make a dive daily half
+  the time: hill terrain, sea pinned at `SEA_Y`, `_plunge` as the signature
+  (at most two a lap), and 12% less road for the slower water. Harbor and
+  Monument were tried and their ground reads as bare slabs on hill terrain.

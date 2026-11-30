@@ -204,6 +204,12 @@ STUNT_TRICKS = (("wall", 3), ("jump", 5), ("gap", 4),
 # climbing off a flat plate on its own.
 HILLS = 0.4
 HILL_TERRAIN = {"apron": 30, "gravel": 12, "armco": 0, "clear": 30}
+# Looks whose water can be dived under (`_plunge`), half the time, with the
+# sea at Sandy Cove's height. Harbor and Monument were tried and rejected: on
+# hill terrain their ground reads as bare slabs.
+DIVE_LOOKS = ("cove", "singapore")
+DIVE = 0.5
+SEA_Y = -4.2
 
 def _pick(rng, table):
     total = sum(w for _, w in table)
@@ -241,6 +247,35 @@ def _size(rng, lo, hi, big):
     if big is None:
         return rng.uniform(lo, hi)
     return lo + (hi - lo) * min(1.0, max(0.0, big + rng.uniform(-0.06, 0.06)))
+
+
+def _plunge(rng, y, wy, turn, radii, big=None):
+    """Down under the look's sea, along the bottom, and back out over a crest.
+
+    The only trick that needs to know where it is: the dive is measured from
+    the road's height `y` to the water at `wy`, so it always goes under. Down
+    there `Car.step` drags harder and falls at under half gravity, so the humps
+    on the seabed float. Returns `(moves, height_change, turn)` like `_trick`.
+    """
+    u = lambda lo, hi: _size(rng, lo, hi, big)
+    drop = round(y - (wy - u(14.0, 22.0)), 1)
+    down = round(max(drop / 0.26, 45.0), 1)
+    out = [{"t": "straight", "len": down, "rise": -drop}, {"t": "cp"}]
+    wide = [r for r in radii if r >= 26.0] or [32.0]
+    for k in range(rng.randint(2, 3)):
+        turn = -turn
+        out.append({"t": "arc", "deg": round(rng.uniform(45.0, 90.0) * turn, 1),
+                    "rad": rng.choice(wide), "rise": 0.0})
+        out.append({"t": "hump", "rise": round(u(2.0, 3.5), 1),
+                    "len": round(rng.uniform(18.0, 24.0), 1)})
+    # Climb most of the way, then crest the last of it at the surface so the
+    # car breaks out of the water light.
+    lip = 3.0
+    out += [{"t": "straight", "len": round(max((drop - lip) / 0.26, 40.0), 1),
+             "rise": round(drop - lip, 1)},
+            {"t": "crest", "rise": lip, "len": 20.0},
+            {"t": "straight", "len": 18.0}]
+    return out, 0.0, turn
 
 
 def _trick(rng, kind, turn, radii, stunt, big=None):
@@ -516,7 +551,7 @@ def _trick(rng, kind, turn, radii, stunt, big=None):
     raise ValueError(kind)
 
 
-def generate(seed, looks, secs=None, look=None, tier=None, cut=False):
+def generate(seed, looks, secs=None, look=None, tier=None, cut=False, dive=None):
     """A document, from a number. Same seed and look, same track, forever.
 
     `looks` is `[{"slug", "name", "pal"}]` - every pool track's look. `look`
@@ -544,9 +579,26 @@ def generate(seed, looks, secs=None, look=None, tier=None, cut=False):
     look = look or rng.choice(looks)
     stunt = is_void(look)
     pal = borrow(rng, look)
+    if dive is None:
+        dive = (look["slug"] in DIVE_LOOKS
+                and random.Random(seed ^ 0xD17E).random() < DIVE)
+    if dive:
+        stunt = False
+        pal.pop("below", None)
+        pal["water"] = {k: v for k, v in (pal.get("water") or {}).items()
+                        if k != "deck"}
+        pal["water"]["y"] = SEA_Y
+        # The water's top speed is 40, not 50: lay less road or the lap runs
+        # past the window (2 kept in 41 before this).
+        want *= 0.88
     # Drawn last-but-independent of the rest so an existing seed keeps its
     # road: a separate stream, not one more draw off `rng`.
     hills = (not stunt and random.Random(seed ^ 0x4111).random() < HILLS)
+    # A dive gets hill terrain, so the seabed follows the road down, and the
+    # dive as the day's signature.
+    wy = SEA_Y if dive else None
+    if wy is not None:
+        hills = True
     if hills:
         pal["terrain"] = dict(HILL_TERRAIN)
     width = rng.choice((11.0, 12.0, 13.0) if stunt else (9.5, 10.0, 11.0, 12.0))
@@ -570,8 +622,12 @@ def generate(seed, looks, secs=None, look=None, tier=None, cut=False):
     # How much height is in hand. A track that only ever climbs ends in orbit,
     # so the walk is pulled back towards zero rather than being free.
     y = 0.0
-    table, sig = _flavour(rng, STUNT_TRICKS if stunt else CIRCUIT_TRICKS,
-                          finale=bool(tiered))
+    if wy is not None:
+        table, sig = (("plunge", 5),) + tuple(rng.sample(CIRCUIT_TRICKS, SIDES)), "plunge"
+    else:
+        table, sig = _flavour(rng, STUNT_TRICKS if stunt else CIRCUIT_TRICKS,
+                              finale=bool(tiered))
+    dives = 0
     tricks = rng.randint(6, 8) if stunt else rng.randint(5, 7)
     if tiered:
         tricks = round(tricks * secs / 35.0)
@@ -609,7 +665,15 @@ def generate(seed, looks, secs=None, look=None, tier=None, cut=False):
                 # Each one bigger than the last, all smaller than the finale.
                 big = min(finale - 0.2, 0.05 * tier + 0.2 * ladder)
                 ladder += 1
-            got, dy, turn = _trick(rng, kind, turn, radii, stunt, big)
+            if kind == "plunge":
+                got, dy, turn = _plunge(rng, y, wy, turn, radii, big)
+                # Twice is the most a 30-40s lap can carry at the water's
+                # top speed.
+                dives += 1
+                if dives == 2:
+                    table = tuple(kw for kw in table if kw[0] != "plunge")
+            else:
+                got, dy, turn = _trick(rng, kind, turn, radii, stunt, big)
             moves += got
             laid += sum(_length(m) for m in got)
             y += dy
@@ -650,7 +714,8 @@ def generate(seed, looks, secs=None, look=None, tier=None, cut=False):
         turn = -turn
         moves.append(_arc(rng, turn, radii))
         moves.append({"t": "straight", "len": 24.0})
-        got, dy, turn = _trick(rng, sig, turn, radii, stunt, finale)
+        got, dy, turn = (_plunge(rng, y, wy, turn, radii, finale) if sig == "plunge"
+                         else _trick(rng, sig, turn, radii, stunt, finale))
         moves += got
         y += dy
 
@@ -681,7 +746,7 @@ def generate(seed, looks, secs=None, look=None, tier=None, cut=False):
         "generated": {"seed": seed, "look": look["slug"],
                       "kind": "stunt" if stunt else "circuit",
                       "signature": sig, "tier": tier, "cut": bool(cut),
-                      "hills": hills},
+                      "hills": hills, "dive": bool(dive)},
     }
 
 

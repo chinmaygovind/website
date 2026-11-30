@@ -233,12 +233,20 @@ def speed_profile(track):
     # relaxation's own residual wobble - it reported hairpin radii on straights.
     stride = max(1, int(round(8.0 / max(1e-6, _station(line)))))
 
+    # Under a sea the road dives into, `Car.step` falls slower and drags more
+    # (`buildTrack`'s `water`, by the same rule); price both or the medals
+    # there would be a top speed nobody can reach.
+    wy = ((track.get("pal") or {}).get("water") or {}).get("y")
+    if wy is not None and not any(not e.get("air") and e["p"][1] < wy - 1 for e in full):
+        wy = None
+    wet = [wy is not None and p[1] + T.RIDE_HEIGHT < wy for p in pts]
+
     def slope(i):
         """Gravity component along the direction of travel at point i."""
         j = min(i + 1, n - 1)
         seg = ds[i] if ds[i] > 1e-6 else (ds[j] if ds[j] > 1e-6 else 1e-6)
         dy = pts[j][1] - pts[i][1]
-        return -T.GRAVITY * (dy / seg)
+        return -T.GRAVITY * (T.WATER_GRAVITY if wet[i] else 1.0) * (dy / seg)
 
     def solve(boost):
         """The three passes, given where a boost pad's help is live.
@@ -255,6 +263,8 @@ def speed_profile(track):
         for i in range(n):
             e = line[i]
             top = T.MAX_SPEED * math.sqrt(T.PAD_ACCEL_MULT) if boost[i] else T.MAX_SPEED
+            if wet[i]:
+                top /= math.sqrt(T.WATER_DRAG)
             if e.get("air") or e.get("bn"):
                 # Mid-flight, or on a mushroom cap - which is very nearly the
                 # same thing. A cap throws the car at BOUNCE_VEL the instant it
@@ -314,7 +324,7 @@ def speed_profile(track):
                 a = slope(i - 1)             # coasting through the air, or on a cap
             else:
                 eng = T.ACCEL * (T.PAD_ACCEL_MULT if boost[i - 1] else 1.0)
-                a = eng - T.DRAG * u * u + slope(i - 1)
+                a = eng - T.DRAG * (T.WATER_DRAG if wet[i - 1] else 1.0) * u * u + slope(i - 1)
             reachable = math.sqrt(max(0.0, u * u + 2 * max(a, -T.BRAKE) * ds[i - 1]))
             v[i] = min(v[i], reachable)
             if v[i] < 0.5:

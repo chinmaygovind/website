@@ -222,7 +222,10 @@ export class Car {
     this.bounceLock = Math.max(0, this.bounceLock - dt);
 
     // --- gravity, always -------------------------------------------------
-    this.vel.y -= T.GRAVITY * dt;
+    // Under a sea the road dives into (`buildTrack`'s `water`): less than half
+    // the fall and more drag. `laptime.py` prices the same two numbers.
+    this.wet = this.world.water != null && this.pos.y < this.world.water;
+    this.vel.y -= T.GRAVITY * (this.wet ? T.WATER_GRAVITY : 1) * dt;
 
     // A geyser is a cap you meet in mid-column rather than on a surface, so it
     // shares the cap's lock and its callback: one pass is one launch, and it
@@ -348,7 +351,7 @@ export class Car {
       } else {
         a = -Math.sign(vLong) * Math.min(T.COAST, Math.abs(vLong) / dt);
       }
-      a -= Math.sign(vLong) * T.DRAG * vLong * vLong;
+      a -= Math.sign(vLong) * T.DRAG * (this.wet ? T.WATER_DRAG : 1) * vLong * vLong;
       if (this.offroad) a -= Math.sign(vLong) * T.OFFROAD_DRAG * Math.abs(vLong);
       this.vel.addScaledVector(this.fwd, a * dt);
 

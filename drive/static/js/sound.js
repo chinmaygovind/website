@@ -230,7 +230,12 @@ export class Sound {
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain();
     this.master.gain.value = 0.55;
-    this.master.connect(ctx.destination);
+    // Wide open everywhere but under water, where everything - music too -
+    // goes through it dull (`underwater`).
+    this.muffle = ctx.createBiquadFilter();
+    this.muffle.type = 'lowpass';
+    this.muffle.frequency.value = 20000;
+    this.master.connect(this.muffle).connect(ctx.destination);
 
     // Everything that is not music. Muting is this gain rather than the
     // master's, so the two switches in settings are actually two switches.
@@ -422,6 +427,21 @@ export class Sound {
     if (on === !!this.hushed) return;
     this.hushed = on;
     if (on) this.sleep(); else this.wake();
+  }
+
+  /** The camera is under water: everything heard through it. */
+  underwater(on) {
+    if (!this.muffle || this._under === on) return;
+    this._under = on;
+    this.muffle.frequency.setTargetAtTime(on ? 420 : 20000, this.ctx.currentTime, 0.08);
+  }
+
+  /** Hitting the water, louder the faster; going in is deeper than coming out. */
+  splash(mag, into) {
+    const k = Math.max(0.25, Math.min(1, mag));
+    this._burst({ dur: 0.5 + 0.4 * k, gain: 0.45 * k, freq: into ? 700 : 1300,
+                  q: 0.6, type: 'lowpass' });
+    this._burst({ dur: 0.25, gain: 0.2 * k, freq: 3200, q: 0.8, delay: 0.04 });
   }
 
   /** The two volume sliders in settings, 0 to 1. Muting still wins. */

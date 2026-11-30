@@ -1726,8 +1726,12 @@ export function buildTrack(track, T) {
   const gateKey = (g) => g.kind === 'start' ? -1 : g.kind === 'finish' ? 1e6 : g.gi;
   gates.sort((a, b2) => gateKey(a) - gateKey(b2));
 
+  // A sea the road dives under (`Car.step` slows and floats in it). Only when
+  // a station is a unit below the authored surface, so a water floor stays one.
+  const wy = pal.water && pal.water.y != null ? pal.water.y : null;
+  const water = wy != null && line.some(e => !e.air && e.p[1] < wy - 1) ? wy : null;
   return { group, collider: col, movers, gates, line, s, total: s[s.length - 1],
-           killY, palette: pal, bbox, minY, maxY, sceneryProblems,
+           killY, palette: pal, bbox, minY, maxY, sceneryProblems, water,
            // Handed out for the track maker's sandbox, which has to sample it:
            // `ground()` is the helper every placement stands on, and a sandbox
            // that answered it from a flat plate would put a player's building

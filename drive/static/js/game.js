@@ -414,6 +414,9 @@ function boot() {
   // like a different track.
   S.renderer.onCandle = () => S.sound.candle();
   S.renderer.onGhostNear = () => S.sound.ghost();
+  // `?.` because sound.js is cached without a token: an hour-old copy has no
+  // `splash`, and a throw here would be every frame of the lap.
+  S.renderer.onSplash = (k, into) => S.sound.splash?.(k, into);
   loadTrack(S.track);
   bindInput();
   wireGarage();
@@ -6564,6 +6567,7 @@ function render(dt, now) {
   // it was last frame. Your own car stays out of this: it is the thing you are
   // sitting in, and it has no direction to arrive from.
   S.sound.listener(S.renderer.camera);
+  S.sound.underwater?.(!!S.renderer.underwater);
   S.sound.rivals(rivalSound());
   S.view.update(car.pos, car.quat, {
     lean: car.bumpLean + (-car.steer * Math.min(1, car.speed / T.MAX_SPEED) * 0.06),
