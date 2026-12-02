@@ -53,11 +53,14 @@
         display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px;
       }
       .submit a {
-        display: inline-block; padding: 12px 26px;
-        border: 2px solid var(--accent); border-radius: 6px;
-        background: var(--accent); color: #fff; text-decoration: none; font-size: 26px;
+        display: inline-block; padding: 14px 30px;
+        border: 3px solid #000; border-radius: 10px;
+        background: var(--accent); color: #fff; text-decoration: none; font-size: 28px;
+        box-shadow: 5px 5px 0 #000;
+        transition: transform 80ms, box-shadow 80ms;
       }
-      .submit a:hover { background: #fff; color: var(--accent); }
+      .submit a:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0 #000; }
+      .submit a:active { transform: translate(5px, 5px); box-shadow: 0 0 0 #000; }
       .due { font-size: 26px; }
       .fine { margin-top: 18px; color: var(--faint); font-size: 17px; }
       @media (max-width: 760px) {
