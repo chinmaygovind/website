@@ -482,11 +482,11 @@ FRAMES = {
     # inside the shell, and photographs a wall of steps from an inch away.
     "sahara": dict(at=0.33, azimuth=3.50, pitch=0.18, pad=0.85, span=0.10),
     # **The lighthouse, from out over the bay**: the whole tower lantern to
-    # rock, the ramp off its top with cars going over, the coast road behind
-    # and the road under the water in front. Aimed at the ramp and pulled well
-    # back, because the scan lands inside the tower, which from any height is
-    # the roof.
-    "ashore": dict(at=0.31, azimuth=2.05, pitch=0.30, pad=1.55, span=0.08),
+    # rock, with the field arcing off the ramp at its top down into the sea,
+    # and the road under the water in front. Aimed at the flight and pulled
+    # well back, because the scan lands inside the tower, which from any
+    # height is the roof.
+    "ashore": dict(at=0.325, azimuth=0.95, pitch=0.26, pad=1.75, span=0.06, cars=12, air=0.3),
     "playground": dict(at=0.88, azimuth=2.05, pitch=0.42, pad=0.56, span=0.10,
                        cars=12, carFrom=0.22, carTo=0.80, air=0.0,
                        liveryFrom=13),
