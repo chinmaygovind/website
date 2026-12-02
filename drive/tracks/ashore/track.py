@@ -8,7 +8,7 @@ from tracks.builder import FREE
 slug = "ashore"
 name = "Ashore"
 difficulty = 4
-order = 240
+order = 380
 width = 11.0
 closed = True
 scenery = True

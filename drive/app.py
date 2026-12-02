@@ -1171,9 +1171,10 @@ def _track_cards():
     return out
 
 
-# How many past dailies the home page lists. The switcher's Dailies tab is not
-# capped: it carries every past daily.
-DAILY_SHELF = 30
+# How many past dailies the home page lists: all of them, like the switcher's
+# Dailies tab. It was 30 until Dec 2026, which hid every daily older than a
+# month from the home page.
+DAILY_SHELF = None
 
 _COVER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "static", "img", "tracks")
