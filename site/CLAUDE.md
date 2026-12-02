@@ -796,8 +796,9 @@ paints over a `background-clip: text` fill.
 CIS 1600's Fall 2026 hoodie / quarter-zip design call, `noindex`, linked from
 nothing. Static, set in xkcd Script like the landing page, same 2px `--accent`
 frames. Submissions go to a Google Form ("CIS 1600 Merch Designs (Fall 2026)")
-in the course shared drive under Committees/Social Committee/Merch; forms in a
-shared drive cannot take file uploads, so it asks for a link. The pigeons
+in Chinmay's My Drive under 2 CIS 1600 TA/CIS 1600 TA Fall 26/CIS 1600 Merch,
+not the course shared drive, because a form in a shared drive cannot have a
+file-upload question. The pigeons
 design is the CIS 1600 Spring 26 Slack workspace icon (old workspace icons are
 where past winning designs live).
 
