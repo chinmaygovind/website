@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="../../favicon.ico" />
+    <title>CIS 1600 merch | cgovind.com</title>
+    <style>
+      @font-face {
+        font-family: "xkcd Script";
+        src: url("../../fonts/xkcd-script.woff2") format("woff2"),
+             url("../../fonts/xkcd-script.woff") format("woff");
+        font-display: block;
+      }
+      :root {
+        --accent: #990000;
+        --link: #1a56ff;
+        --faint: rgba(0, 0, 0, 0.45);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #fff;
+        color: #000;
+        font-family: "xkcd Script", "Comic Sans MS", cursive;
+        font-size: 20px;
+        line-height: 1.35;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 40px 24px 80px;
+      }
+      .kicker { margin: 0; color: var(--faint); font-size: 18px; }
+      h1 { margin: 4px 0 6px; font-size: clamp(52px, 9vw, 96px); font-weight: normal; line-height: 1; }
+      h1 span { color: var(--accent); }
+      .lede { margin: 0 0 36px; font-size: 24px; }
+      h2 { margin: 48px 0 14px; font-size: 20px; font-weight: normal; letter-spacing: 0.08em; color: var(--faint); }
+      .briefs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+      .brief { border: 2px solid var(--accent); border-radius: 6px; padding: 18px 20px; }
+      .brief h3 { margin: 0 0 6px; font-size: 30px; font-weight: normal; color: var(--accent); }
+      .brief p { margin: 0; }
+      .shirts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+      figure { margin: 0; }
+      .frame { border: 2px solid var(--accent); border-radius: 6px; overflow: hidden; aspect-ratio: 1; }
+      .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .frame.placeholder { border-style: dashed; display: grid; place-items: center; text-align: center; padding: 10px; color: var(--faint); font-size: 17px; }
+      figcaption { margin-top: 6px; font-size: 17px; line-height: 1.2; }
+      figcaption small { display: block; color: var(--faint); font-size: 15px; }
+      .submit {
+        margin-top: 48px;
+        display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px;
+      }
+      .submit a {
+        display: inline-block; padding: 12px 26px;
+        border: 2px solid var(--accent); border-radius: 6px;
+        background: var(--accent); color: #fff; text-decoration: none; font-size: 26px;
+      }
+      .submit a:hover { background: #fff; color: var(--accent); }
+      .due { font-size: 26px; }
+      .fine { margin-top: 18px; color: var(--faint); font-size: 17px; }
+      @media (max-width: 760px) {
+        .briefs { grid-template-columns: 1fr; }
+        .shirts { grid-template-columns: 1fr 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="kicker">cis 1600 · fall 2026</p>
+      <h1>design the 1600 <span>hoodie</span></h1>
+      <p class="lede">we're making two pieces this year. draw one or both. napkin sketches count.</p>
+
+      <div class="briefs">
+        <section class="brief">
+          <h3>the hoodie</h3>
+          <p>graph theory, stars and astronomy. constellations are just graphs, or redraw the septa map as one.</p>
+        </section>
+        <section class="brief">
+          <h3>the quarter-zip</h3>
+          <p>poker, dice and probability. cards, chips, expected value. think small chest logo.</p>
+        </section>
+      </div>
+
+      <h2>PAST 1600 MERCH</h2>
+      <div class="shirts">
+        <figure>
+          <div class="frame"><img src="img/bear.jpg" alt="Navy crewneck with an embroidered bear wearing a 1600 sweater" /></div>
+          <figcaption>the 1600 bear<small>spring '25 staff crewneck</small></figcaption>
+        </figure>
+        <figure>
+          <div class="frame placeholder">photo coming soon</div>
+          <figcaption>too many pigeons<small>staff hoodie</small></figcaption>
+        </figure>
+        <figure>
+          <div class="frame"><img src="img/lifeisgood.jpg" alt="Shirt with an eagle, playing cards and dice reading Life is Good" /></div>
+          <figcaption>life is good<small>fall '24 winner</small></figcaption>
+        </figure>
+        <figure>
+          <div class="frame"><img src="img/graphs.jpg" alt="Shirt spelling 1600 out of graph vertices and edges" /></div>
+          <figcaption>1600, as graphs<small>fall '24 entry</small></figcaption>
+        </figure>
+        <figure>
+          <div class="frame"><img src="img/doodle.jpg" alt="Shirt covered in hand-drawn 1600 doodles" /></div>
+          <figcaption>1600!<small>fall '25 entry</small></figcaption>
+        </figure>
+      </div>
+
+      <div class="submit">
+        <a href="https://docs.google.com/forms/d/e/1FAIpQLScTzgsrKVgT_SD-nDzG10tASTh5qnWuxRM2fctmjd8hzDmmbw/viewform" target="_blank" rel="noopener">submit a design</a>
+        <span class="due">due monday, dec 7</span>
+      </div>
+    </main>
+  </body>
+</html>

@@ -791,6 +791,15 @@ chrome italic Times, and labels, buttons and messages are gradient text
 extrusion on HTML text is `filter: drop-shadow` chains, because `text-shadow`
 paints over a `background-clip: text` fill.
 
+## `/cis-1600/merch`
+
+CIS 1600's Fall 2026 hoodie / quarter-zip design call, `noindex`, linked from
+nothing. Static, set in xkcd Script like the landing page, same 2px `--accent`
+frames. Submissions go to a Google Form ("CIS 1600 Merch Designs (Fall 2026)")
+in the course shared drive under Committees/Social Committee/Merch; forms in a
+shared drive cannot take file uploads, so it asks for a link. The pigeons
+hoodie tile is a dashed placeholder until Chinmay supplies the photo.
+
 ## The settings panel
 
 The settings tile used to open a placeholder. It is now a device settings screen
