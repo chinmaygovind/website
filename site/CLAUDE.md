@@ -798,7 +798,8 @@ nothing. Static, set in xkcd Script like the landing page, same 2px `--accent`
 frames. Submissions go to a Google Form ("CIS 1600 Merch Designs (Fall 2026)")
 in the course shared drive under Committees/Social Committee/Merch; forms in a
 shared drive cannot take file uploads, so it asks for a link. The pigeons
-hoodie tile is a dashed placeholder until Chinmay supplies the photo.
+design is the CIS 1600 Spring 26 Slack workspace icon (old workspace icons are
+where past winning designs live).
 
 ## The settings panel
 
