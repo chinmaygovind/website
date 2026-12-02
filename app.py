@@ -37,7 +37,7 @@ from urllib import request as urlrequest
 import accounts
 import flask
 from dotenv import load_dotenv
-from flask import Flask, redirect, request, send_from_directory, abort
+from flask import Flask, redirect, request, send_from_directory, abort, session
 from werkzeug.utils import safe_join
 
 # In production systemd passes the box's .env in through EnvironmentFile, so
@@ -648,6 +648,18 @@ def _max_age(path):
     return FONT_MAX_AGE if path.startswith("fonts/") else None
 
 
+# Static pages only a logged-in account may open: the shared session cookie
+# `/accounts/login` sets. The prefix covers the page and every file under it
+# (the study guide's lecture-slide images), and the bare directory too. A
+# checkout without DATABASE_URL has no login page, so these 302 to a 404 there:
+# that is the gate failing closed, not a bug.
+LOGIN_REQUIRED = ("cis5810/midterm2/",)
+
+
+def _login_required(path):
+    return (path.rstrip("/") + "/").startswith(LOGIN_REQUIRED)
+
+
 @app.route("/", defaults={"path": ""})
 @app.route("/<path:path>")
 def serve(path):
@@ -655,6 +667,9 @@ def serve(path):
     target = safe_join(SITE_DIR, path)
     if target is None:  # path traversal attempt
         abort(404)
+
+    if _login_required(path) and not session.get("user_id"):
+        return redirect("/accounts/login?next=" + urlparse.quote(request.path))
 
     if os.path.isdir(target):
         # Keep relative links correct: /projects/astro -> /projects/astro/

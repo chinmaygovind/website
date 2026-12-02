@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CIS 5810 Exam 2</title>
-<meta name="description" content="Study guide for CIS 5810 Exam 2: articles with the lecture slides, exam-style practice, code-debugging labs and a mock exam across image morphing, Poisson blending, pose estimation, object detection and VAE/diffusion.">
+<meta name="description" content="Study guide for CIS 5810 Exam 2: articles with the lecture slides, exam-style practice, code-debugging labs and a mock exam across image morphing, Poisson blending, pose estimation, object detection, plus the CNN-training modules and the official practice exam with its answer key.">
 <meta name="robots" content="noindex">
 <style>
 @font-face {
@@ -19,7 +19,7 @@
   --faint: rgba(0, 0, 0, 0.46); --soft: rgba(0, 0, 0, 0.76); --shadow: rgba(16, 17, 20, 0.22);
   --name-blue: #1a3cff; --link: #1a56ff;
   --ok: #1f7a4d; --bad: #b3261e; --warn: #9a6700; --pick: rgba(26, 86, 255, 0.1);
-  --c-morph: #6b2fa8; --c-blend: #1565c0; --c-pose: #c0182b; --c-det: #c25a00; --c-gen: #008f42;
+  --c-morph: #6b2fa8; --c-blend: #1565c0; --c-pose: #c0182b; --c-det: #c25a00; --c-cnn: #008f42; --c-official: #00838f;
   --c-mock: #16295c; --c-format: #3a97d4; --c-ref: #b8860b; --c-sheet: #333333;
   --a: #0b0b0c;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -34,7 +34,7 @@
   --faint: rgba(255, 255, 255, 0.46); --soft: rgba(255, 255, 255, 0.8); --shadow: rgba(0, 0, 0, 0.6);
   --name-blue: #7fa6ff; --link: #7aa2ff;
   --ok: #52d68a; --bad: #ff7a6e; --warn: #f0b23c; --pick: rgba(122, 162, 255, 0.16);
-  --c-morph: #b98aed; --c-blend: #5aa9f0; --c-pose: #ff6b7a; --c-det: #ff9a52; --c-gen: #3ad07c;
+  --c-morph: #b98aed; --c-blend: #5aa9f0; --c-pose: #ff6b7a; --c-det: #ff9a52; --c-cnn: #3ad07c; --c-official: #4dd0e1;
   --c-mock: #7f9ae8; --c-format: #7cc4f0; --c-ref: #e8c04a; --c-sheet: #d8d8d8;
   --a: #ececec;
 } }
@@ -45,7 +45,7 @@
   --faint: rgba(255, 255, 255, 0.46); --soft: rgba(255, 255, 255, 0.8); --shadow: rgba(0, 0, 0, 0.6);
   --name-blue: #7fa6ff; --link: #7aa2ff;
   --ok: #52d68a; --bad: #ff7a6e; --warn: #f0b23c; --pick: rgba(122, 162, 255, 0.16);
-  --c-morph: #b98aed; --c-blend: #5aa9f0; --c-pose: #ff6b7a; --c-det: #ff9a52; --c-gen: #3ad07c;
+  --c-morph: #b98aed; --c-blend: #5aa9f0; --c-pose: #ff6b7a; --c-det: #ff9a52; --c-cnn: #3ad07c; --c-official: #4dd0e1;
   --c-mock: #7f9ae8; --c-format: #7cc4f0; --c-ref: #e8c04a; --c-sheet: #d8d8d8;
   --a: #ececec;
 }
@@ -263,7 +263,10 @@ const idea = s => '<div class="idea"><b>Key idea.</b> ' + s + "</div>";
 const worked = (title, body) => '<div class="worked"><b>' + title + "</b>" + body + "</div>";
 const DECK = {
   morph: "Image morphing (Oct 13)", blend: "Gradient blending (Oct 27)", yolo: "YOLO & SSD (Nov 10)", pr: "Precision–recall evaluation",
-  seg: "Segmentation & object detection", vae: "VAE & generative models", diff: "Image diffusion", p7: "Project 7"
+  seg: "Segmentation & object detection", p7: "Project 7",
+  m121: "Module 12.1 Recognition", m124: "Module 12.4 Backpropagating gradients", m132: "Module 13.2 Improving CNN learning",
+  m133: "Module 13.3 Vanishing gradient", m135: "Module 13.5 ReLU", m136: "Module 13.6 Deep supervision",
+  m138: "Module 13.8 Deep supervision example", m1310: "Module 13.10 Exploding gradient and momentum", m1312: "Module 13.12 Batch normalization"
 };
 const fig = (id, cap) => {
   const [d, n] = id.split("-");
@@ -397,7 +400,14 @@ const UNITS = [
     {t: "explain", q: "<b>Short answer.</b> Why should the control points (and so the triangulation) follow boundaries in the image, such as the outline of a face?", model: "Each triangle is warped as one piece. If a triangle covers both face and background, warping it drags face texture into the background or the reverse, so regions smear or fade into each other. With triangle edges on the boundary, each triangle stays inside one region and parts keep their relationships during the morph.", points: ["Each triangle is warped as a whole", "A triangle across a boundary mixes two regions (texture fades into background)", "Edges on boundaries keep each region intact"]},
     {t: "explain", q: "<b>Short answer.</b> Your morph uses a single global affine transform for the whole face instead of per-triangle barycentric warps. What goes wrong?", model: "One affine transform has only 6 parameters, so it can only match 3 control points exactly; the rest (eyes, mouth, chin) won't line up and you get ghosting in the dissolve. Per-triangle warps give a different affine map in each triangle, so every control point lands exactly on its intermediate position, and barycentric coordinates make each piece easy to compute and continuous across shared edges.", points: ["A global affine map matches only 3 points", "Other features stay misaligned → ghosting", "Per-triangle (piecewise affine) warps hit every control point, via barycentric coordinates"]},
     {t: "explain", q: "<b>Short answer.</b> A student clicks control points only on the eyes, nose and mouth, none on the outline of the head. What artifact appears in the morph, and how do you fix it?", model: "The outer triangles then span both the face and the background (and the convex hull may not even cover the whole head), so warping them drags hair and skin into the background and the face edge smears or fades. Fix: add control points along the face/head outline and the image corners so triangle edges follow the boundary and every region is warped consistently.", points: ["Triangles straddle face and background", "Texture smears or fades into the background", "Add points along the outline (and corners)"]},
-    {t: "explain", q: "<b>Short answer.</b> Why is image morphing done as warping plus cross-dissolve rather than cross-dissolve alone?", model: "A cross-dissolve averages pixel colors at fixed positions, so if features don't line up you get ghosting (double features). Warping first moves both images into the same intermediate shape so that eyes, nose and mouth coincide; then cross-dissolving blends colors of aligned features, giving an image of the average object.", points: ["Cross-dissolve alone ghosts when features are misaligned", "Warping aligns both images to the average shape first", "Then the color average looks like one object"]}
+    {t: "explain", q: "<b>Short answer.</b> Why is image morphing done as warping plus cross-dissolve rather than cross-dissolve alone?", model: "A cross-dissolve averages pixel colors at fixed positions, so if features don't line up you get ghosting (double features). Warping first moves both images into the same intermediate shape so that eyes, nose and mouth coincide; then cross-dissolving blends colors of aligned features, giving an image of the average object.", points: ["Cross-dissolve alone ghosts when features are misaligned", "Warping aligns both images to the average shape first", "Then the color average looks like one object"]},
+    {"t": "vec", "q": "<code>P</code> = [(0, 0), (8, 0), (0, 8), (8, 8)] as (x, y), and <code>Tri.simplices[k]</code> = [0, 2, 3]. Write <code>matrixABC(P, [0, 2, 3])</code> row by row.", "fmt": "9 numbers, row by row", "a": [0, 0, 8, 0, 8, 8, 1, 1, 1], "tol": 0, "why": "The vertices are a = P[0] = (0, 0), b = P[2] = (0, 8), c = P[3] = (8, 8). Row 1 holds the x's (0, 0, 8), row 2 the y's (0, 8, 8), row 3 the ones."},
+    {"t": "vec", "q": "Same triangle. <code>np.linalg.solve(matrixABC(P, [0, 2, 3]), [2, 6, 1])</code> returns the barycentric coordinates of the pixel (2, 6). What are they?", "fmt": "α, β, γ", "a": [0.25, 0.5, 0.25], "tol": 0.001, "why": "The x row says 8γ = 2, so γ = 0.25. The y row says 8β + 8γ = 6, so β = 0.5. Then α = 1 − 0.75 = 0.25."},
+    {"t": "mc", "q": "How does <code>np.linalg.solve(M, [x, y, 1])</code> compare with <code>np.linalg.inv(M) @ [x, y, 1]</code>?", "opts": ["Same (α, β, γ); solve skips building the inverse", "solve returns the pixel, inv returns the weights", "Only inv works on a 3×3 matrix", "solve needs M to be symmetric"], "a": 0, "why": "Both solve M·[α, β, γ]ᵀ = [x, y, 1]ᵀ. Project 5 inverts each intermediate matrix once because it reuses that inverse for every pixel in the triangle."},
+    {"t": "vec", "q": "<code>torch.linspace(0, 1, 5)</code> gives the warp_frac of each frame in a 5-frame morph. What are the values?", "fmt": "5 numbers", "a": [0, 0.25, 0.5, 0.75, 1], "tol": 0.001, "why": "n = 5 evenly spaced values with both ends included, so the step is 1/4."},
+    {"t": "vec", "q": "What does <code>torch.linspace(0, 10, 4).long()</code> give?", "fmt": "4 integers", "a": [0, 3, 6, 10], "tol": 0, "why": "The values are 0, 3.33, 6.67 and 10. <code>.long()</code> truncates toward zero, so 6.67 becomes 6, not 7."},
+    {"t": "num", "q": "I = [[10, 20, 30], [40, 50, 60]]. What does <code>interp2(I, 0.5, 0.5)</code> return? (xq is a column position, yq a row position, both counted from 0.)", "a": 30, "tol": 0, "why": "(0.5, 0.5) is the center of the square formed by 10, 20, 40 and 50, so bilinear interpolation gives their average, 30."},
+    {"t": "vec", "q": "<code>Tri.find_simplex([x, y])</code> returns −1 for a pixel. A student indexes <code>Tri.simplices[-1]</code> anyway. Which statement is true? Enter 1 for “numpy raises an error” or 2 for “it silently uses the last triangle”.", "fmt": "1 or 2", "a": [2], "tol": 0, "why": "Negative indices count from the end in numpy, so −1 picks the last triangle and the pixel is warped with the wrong triangle's matrix. No error is raised."}
   ],
   code: [
     {t: "bug", q: "This should return (α, β, γ) for every pixel of an H×W image (H ≠ W in the test). It raises <code>ValueError</code> inside <code>find_simplex</code>, and after that is fixed the coordinates are still wrong for non-square images. There are exactly 2 bugs.",
@@ -416,7 +426,9 @@ const UNITS = [
      accept: ["(1-warp_frac)*im1_pts+warp_frac*im2_pts","im1_pts*(1-warp_frac)+im2_pts*warp_frac","warp_frac*im2_pts+(1-warp_frac)*im1_pts","im1_pts+warp_frac*(im2_pts-im1_pts)"], model: "(1 - warp_frac) * im1_pts + warp_frac * im2_pts"},
     {t: "fill", q: "Inside the loop: barycentric coordinates <code>bary</code> (shape (3,)) of pixel <code>(x, y)</code> in triangle <code>k</code>, using the stack of inverse intermediate matrices.", src: "bary = ____",
      accept: ["ABC_Inter_inv_set[k]@np.array([x,y,1])","ABC_Inter_inv_set[k]@[x,y,1]","ABC_Inter_inv_set[k].dot([x,y,1])","np.dot(ABC_Inter_inv_set[k],[x,y,1])","ABC_Inter_inv_set[k].dot(np.array([x,y,1]))","np.dot(ABC_Inter_inv_set[k],np.array([x,y,1]))"], model: "ABC_Inter_inv_set[k] @ np.array([x, y, 1])"},
-    {t: "vec", q: "What does this print?<pre><code>x, y = np.meshgrid(np.arange(4), np.arange(3))\nprint(x.shape, x.flatten()[5], y.flatten()[5])</code></pre>Enter rows, cols of the shape, then the two values.", fmt: "rows, cols, x, y", a: [3,4,1,1], tol: 0, why: "Shape is (len(ys), len(xs)) = (3, 4). Flattened row by row, index 5 is row 1, column 1, so x = 1 and y = 1."}
+    {t: "vec", q: "What does this print?<pre><code>x, y = np.meshgrid(np.arange(4), np.arange(3))\nprint(x.shape, x.flatten()[5], y.flatten()[5])</code></pre>Enter rows, cols of the shape, then the two values.", fmt: "rows, cols, x, y", a: [3,4,1,1], tol: 0, why: "Shape is (len(ys), len(xs)) = (3, 4). Flattened row by row, index 5 is row 1, column 1, so x = 1 and y = 1."},
+    {"t": "bug", "q": "<code>warp_pixel</code> should return the color of intermediate pixel (x, y) in the source image. Intermediate triangle A = (2, 1), B = (10, 1), C = (2, 9); source triangle A = (0, 0), B = (8, 4), C = (4, 8). For the pixel (6, 3) it samples the source at column 1, row 8. The expected sample point is column 5, row 4. There are exactly 3 bugs.", "lines": ["def warp_pixel(x, y, Tri, inter_pts, src_pts, img):", "    k = Tri.find_simplex([x, y])", "    tri = Tri.simplices[k]", "    bary = np.linalg.inv(matrixABC(src_pts, tri)) @ np.array([x, y, 1])", "    xs, ys, _ = matrixABC(inter_pts, tri) @ bary", "    return interp2(img, ys, xs)"], "bugs": [[4], [5], [6]], "fixes": ["    bary = np.linalg.inv(matrixABC(inter_pts, tri)) @ np.array([x, y, 1])", "    xs, ys, _ = matrixABC(src_pts, tri) @ bary", "    return interp2(img, xs, ys)"], "fix": "Barycentric coordinates come from the triangle the pixel is <b>in</b>, the intermediate one, so that matrix is inverted. They are then mapped through the <b>source</b> triangle's plain matrix. interp2 takes the column position before the row position. With the fixes: (α, β, γ) = (0.25, 0.5, 0.25), and the source point is 0.5·(8, 4) + 0.25·(4, 8) = (5, 4)."},
+    {"t": "fill", "q": "Barycentric coordinates of the pixel (x, y) in triangle <code>tri</code> of the intermediate points, using <code>np.linalg.solve</code> (no inverse).", "src": "bary = ____", "accept": ["np.linalg.solve(matrixABC(inter_pts,tri),[x,y,1])", "np.linalg.solve(matrixABC(inter_pts,tri),np.array([x,y,1]))"], "model": "np.linalg.solve(matrixABC(inter_pts, tri), [x, y, 1])"}
   ]
 },
 {
@@ -539,7 +551,9 @@ const UNITS = [
     {t: "explain", q: "<b>Short answer.</b> List the 5 steps you would follow to get the result image with Poisson blending.", model: "1. Index the pixels inside the mask (1…N, row by row; 0 outside). 2. Build the N×N matrix A from the Laplacian operator: 4 on the diagonal, −1 for each in-mask neighbor. 3. For each color channel build b: the source Laplacian at each pixel plus the target values of its neighbors outside the mask. 4. Solve Af = b for each channel (sparse solver). 5. Copy the solved values (clipped to 0–255) into the masked pixels of the target.", points: ["Index the unknowns", "Build A (Laplacian, 4 / −1)", "Build b per channel (source Laplacian + target boundary)", "Solve Af = b per channel", "Write the values back into the target (clip)"]},
     {t: "explain", q: "<b>Short answer.</b> <code>seamlessCloningPoisson</code> calls getIndexes, getCoefficientMatrix, getSolutionVect, solveEqu and reconstructImg. Which of these run once and which run once per color channel? Why?", model: "getIndexes and getCoefficientMatrix run once: the indices and A depend only on the mask's shape and position. getSolutionVect and solveEqu run three times (R, G, B), because b uses that channel's source Laplacian and target boundary values, so each channel has its own solution. reconstructImg runs once and stacks the three solved channels into the target.", points: ["Indexing and A: once, they depend only on the mask", "b and the solve: per channel, values differ", "Reconstruct once, stacking R, G, B"]},
     {t: "explain", q: "<b>Short answer.</b> Why does Poisson blending hide the seam that copy-paste leaves?", model: "Copy-paste keeps the source's absolute intensities, which differ from the target, so there is a large intensity jump at the region's boundary. Poisson blending keeps only the source's gradients and forces the result to equal the target on the boundary; the least-squares solution spreads the brightness difference smoothly over the whole region, so there's no jump at the edge while the source's detail is preserved.", points: ["Copy-paste: intensity jump at the boundary", "Poisson: match source gradients, target values on the boundary", "The offset is spread smoothly over the region, detail is kept"]},
-    {t: "explain", q: "<b>Short answer.</b> When would you use mixing gradients instead of plain seamless cloning?", model: "When the source object has holes or transparent/flat parts, e.g. text or a thin object on a plain background. Mixing takes the stronger of the source and target gradients at each pixel, so the target's texture shows through where the source is flat, instead of being replaced by the source's smooth background.", points: ["Source has flat/transparent parts or holes", "Take the larger-magnitude gradient of source vs target", "Target texture shows through"]}
+    {t: "explain", q: "<b>Short answer.</b> When would you use mixing gradients instead of plain seamless cloning?", model: "When the source object has holes or transparent/flat parts, e.g. text or a thin object on a plain background. Mixing takes the stronger of the source and target gradients at each pixel, so the target's texture shows through where the source is flat, instead of being replaced by the source's smooth background.", points: ["Source has flat/transparent parts or holes", "Take the larger-magnitude gradient of source vs target", "Target texture shows through"]},
+    {"t": "mc", "q": "<code>b</code> stacks the three color channels as columns (N × 3). What does <code>np.linalg.solve(A, b)</code> return?", "opts": ["An N × 3 array: column c solves A f = b[:, c]", "A length-N vector of the channel average", "A 3 × N array", "An error, because b must be 1-D"], "a": 0, "why": "np.linalg.solve accepts several right-hand sides at once, one per column, and they all share the same A. That is the RGB case: one A, three solves."},
+    {"t": "mc", "q": "Why does Project 6 use <code>scipy.sparse.linalg.spsolve</code> rather than <code>np.linalg.solve</code> on a dense <code>np.zeros((N, N))</code> matrix?", "opts": ["A is N × N but has at most 5 nonzeros per row, so a dense copy wastes memory and time for real masks", "np.linalg.solve can't handle negative entries", "np.linalg.solve gives a different answer", "spsolve is required for symmetric matrices"], "a": 0, "why": "Both give the same f. For a 10,000-pixel mask the dense matrix has 10⁸ entries, almost all zero. On a tiny exam-sized system either one is fine."}
   ],
   code: [
     {t: "bug", q: "getIndexes should number the masked pixels 1…N (row by row) inside the target, with the mask's top-left at column offsetX, row offsetY. For a 3-pixel mask with offsetX = 5, offsetY = 0, the region lands 5 rows down instead of 5 columns right, and only 2 pixels get a nonzero index. There are exactly 2 bugs.",
@@ -557,7 +571,9 @@ const UNITS = [
     {t: "fill", q: "Solve the sparse system <code>A f = b</code> (A is a scipy CSR matrix).", src: "f = ____",
      accept: ["scipy.sparse.linalg.spsolve(A,b)","spsolve(A,b)","sp.linalg.spsolve(A,b)","scipy.sparse.linalg.spsolve(A,b).ravel()"], model: "scipy.sparse.linalg.spsolve(A, b)"},
     {t: "fill", q: "<code>full</code> is a boolean H×W array marking the region. Number its True pixels 1…N, row by row.", src: "indexes = np.zeros(full.shape, dtype=int)\nindexes[full] = ____",
-     accept: ["np.arange(1,np.sum(full)+1)","np.arange(1,full.sum()+1)","np.arange(1,np.count_nonzero(full)+1)","np.arange(np.sum(full))+1","np.arange(full.sum())+1","np.arange(1,len(indexes[full])+1)"], model: "np.arange(1, np.sum(full) + 1)"}
+     accept: ["np.arange(1,np.sum(full)+1)","np.arange(1,full.sum()+1)","np.arange(1,np.count_nonzero(full)+1)","np.arange(np.sum(full))+1","np.arange(full.sum())+1","np.arange(1,len(indexes[full])+1)"], model: "np.arange(1, np.sum(full) + 1)"},
+    {"t": "bug", "q": "A dense version of getCoefficientMatrix (the mask never touches the image border). For the L-shaped mask with indexes <table class=\"mat\"><tr><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>1</td><td>2</td><td>0</td></tr><tr><td>0</td><td>0</td><td>3</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0</td></tr></table> it raises <code>TypeError: Cannot interpret '3' as a data type</code>. After that is fixed it raises <code>IndexError: index 3 is out of bounds for axis 1 with size 3</code>. The expected result is [[4, −1, 0], [−1, 4, −1], [0, −1, 4]]. There are 3 buggy lines.", "lines": ["def build_A(indexes):", "    N = indexes.max()", "    A = np.zeros(N, N)", "    H, W = indexes.shape", "    for i in range(1, H - 1):", "        for j in range(1, W - 1):", "            k = indexes[i, j]", "            if k:", "                A[k, k] = 4", "                for ni, nj in [(i-1, j), (i+1, j), (i, j-1), (i, j+1)]:", "                    if indexes[ni, nj]:", "                        A[k, indexes[ni, nj]] = -1", "    return A"], "bugs": [[3], [9], [12]], "fixes": ["    A = np.zeros((N, N))", "                A[k-1, k-1] = 4", "                        A[k-1, indexes[ni, nj]-1] = -1"], "fix": "np.zeros takes the shape as one tuple; a second argument is read as the dtype. The indexes run 1…N but rows and columns of A run 0…N−1, so every index must have 1 subtracted. That applies to both the diagonal and the neighbor's column."},
+    {"t": "fill", "q": "Solve a small dense system A f = b, where A is a NumPy array.", "src": "f = ____", "accept": ["np.linalg.solve(A,b)", "np.linalg.inv(A)@b", "np.linalg.inv(A).dot(b)", "np.dot(np.linalg.inv(A),b)"], "model": "np.linalg.solve(A, b)"}
   ]
 },
 {
@@ -703,7 +719,15 @@ const UNITS = [
     {t: "explain", q: "<b>Short answer.</b> A teammate deletes the skip connections (the decoder only sees the upsampled bottleneck). Training still runs. What do you expect to happen to the predicted heatmaps, and why?", model: "The decoder only receives the 14 × 14 bottleneck, where pooling has discarded fine position information, and bilinear upsampling cannot restore it. The predicted heatmaps become blurry and coarse, with peaks that are spread out or offset by several pixels, so joint localization gets worse, especially for small, close joints like fingertips. Training is also harder because gradients reach the early layers only through the whole deep path.", points: ["The decoder only has low-resolution features; detail lost in pooling isn't recovered", "Heatmaps become blurry / peaks imprecise or shifted", "Training is harder (longer gradient path)"]},
     {t: "explain", q: "<b>Short answer.</b> A classmate replaces the U-Net decoder with global average pooling and a fully connected layer that outputs 42 numbers. Give two disadvantages.", model: "Global pooling and a fully connected layer destroy the spatial layout, so the network loses translation equivariance and must learn a hard nonlinear mapping from features to absolute coordinates, typically giving less accurate localization. It also gets only 42 numbers of supervision per image instead of a dense per-pixel target, and it cannot express uncertainty: when two locations are plausible, it regresses to their average, which can be a point on neither.", points: ["Loses spatial structure / translation equivariance", "Sparse supervision (42 numbers) vs dense heatmap targets", "Can't represent uncertainty or multiple peaks: averages them"]},
     {t: "explain", q: "<b>Short answer.</b> In the dataset, an annotator marked joint 4 (the thumb tip) as invalid because it is hidden behind a cup. Why does the data loader set its weight to 0 instead of giving it an all-zero target heatmap?", model: "An all-zero target says 'there is no thumb tip anywhere', which is false: the joint exists but its true location is unknown. Training on it would push the network to suppress thumb-tip responses and conflict with the many images where the thumb tip is visible. Weight 0 removes the joint from the loss, so it produces no gradient and the network is neither rewarded nor punished for its guess.", points: ["All-zero target is a false label", "It would teach the network to suppress the joint / conflict with visible examples", "Weight 0 removes it from the loss (no gradient)"]},
-    {t: "explain", q: "<b>Short answer.</b> A joint lies outside the crop. Why give it a keypoint weight of 0 instead of training on an all-zero target heatmap?", model: "The joint exists, it is just not visible in the crop, so an all-zero target would be a false label that teaches the network to suppress that joint everywhere, penalizing outputs that might be reasonable and conflicting with other samples where the joint is visible. With weight 0 the joint simply contributes nothing (no gradient) to the loss.", points: ["All-zero target is a wrong label ('joint is nowhere')", "It would push the network to suppress that joint and conflict with other samples", "Weight 0 removes it from the loss / gradient entirely"]}
+    {t: "explain", q: "<b>Short answer.</b> A joint lies outside the crop. Why give it a keypoint weight of 0 instead of training on an all-zero target heatmap?", model: "The joint exists, it is just not visible in the crop, so an all-zero target would be a false label that teaches the network to suppress that joint everywhere, penalizing outputs that might be reasonable and conflicting with other samples where the joint is visible. With weight 0 the joint simply contributes nothing (no gradient) to the loss.", points: ["All-zero target is a wrong label ('joint is nowhere')", "It would push the network to suppress that joint and conflict with other samples", "Weight 0 removes it from the loss / gradient entirely"]},
+    {"t": "vec", "q": "A 112 × 112 crop is rotated with <code>TF.rotate(img, 90)</code>. Take the center to be c = (56, 56). A joint was at (76, 56). Where must its keypoint go so that it stays on the joint?", "fmt": "x, y", "a": [56, 36], "tol": 0, "why": "TF.rotate turns the picture counterclockwise as you look at it. A point 20 pixels right of the center ends up 20 pixels <b>above</b> it, and above means a smaller y, because y points down: (56, 36)."},
+    {"t": "vec", "q": "Same rotation (90°, center (56, 56)). A joint was at (56, 86), 30 pixels below the center. Where does it go?", "fmt": "x, y", "a": [86, 56], "tol": 0, "why": "Counterclockwise on screen takes “below” to “right”: (86, 56). With offset (dx, dy) = (0, 30): x′ = c + dx·cos θ + dy·sin θ = 56 + 30 = 86, y′ = c − dx·sin θ + dy·cos θ = 56."},
+    {"t": "mc", "q": "A data loader rotates each crop with <code>TF.rotate</code> but leaves the keypoints alone. What happens?", "opts": ["The target heatmaps no longer sit on the joints, so the network learns wrong locations", "Nothing, because heatmaps don't depend on rotation", "TF.rotate rotates the keypoints automatically", "Training crashes with a shape error"], "a": 0, "why": "TF.rotate only knows about the image tensor. Any augmentation that moves pixels must move the joints by the same transform."},
+    {"t": "num", "q": "<code>torch.randint(-30, 30, (B,))</code> draws rotation angles. What is the largest value it can return?", "a": 29, "tol": 0, "why": "The high end is excluded: randint(lo, hi) draws from [lo, hi). To include 30, write randint(-30, 31, (B,))."},
+    {"t": "mc", "q": "<code>x</code> is [8, 3, 112, 112] and <code>s = 0.8 + 0.4 * torch.rand(8)</code> is one brightness factor per image. What does <code>x * s</code> (no <code>view</code>) do?", "opts": ["Raises: the size of tensor a (112) must match the size of tensor b (8) at dimension 3", "Scales each image by its own factor", "Scales each channel", "Broadcasts silently along the height"], "a": 0, "why": "Broadcasting lines shapes up from the right, so the [8] tensor is matched against the width (112). <code>s.view(8, 1, 1, 1)</code> puts the 8 on the batch axis."},
+    {"t": "num", "q": "pred = [[0.5, 1.0]] and target = [[1.0, 1.0]]. What does <code>F.mse_loss(pred, target)</code> return?", "a": 0.125, "tol": 0.0001, "why": "The mean of (pred − target)² over all elements: (0.25 + 0)/2 = 0.125."},
+    {"t": "num", "q": "Heatmaps are [1, 2, 1, 2] (1 image, 2 joints, 1 × 2 pixels). Joint 1: pred [0.5, 0], target [1, 0]. Joint 2 has weight 0: pred [0.9, 0.9], target [0, 0]. With <code>w = [[1, 0]]</code>, what is <code>F.mse_loss(pred * w.view(1, 2, 1, 1), target * w.view(1, 2, 1, 1))</code>?", "a": 0.0625, "tol": 0.0001, "why": "Joint 2 is zeroed in both tensors, so its error is 0. The squared errors are 0.25, 0, 0 and 0, and the mean over all 4 elements is 0.0625. The invalid joint still counts in the denominator."},
+    {"t": "mc", "q": "Noise augmentation: <code>x = x + 0.05 * torch.randn_like(x)</code>. What has to change in the keypoints?", "opts": ["Nothing, because noise moves no pixels", "They must be rotated", "They must be scaled by 0.05", "The heatmaps must be renormalized"], "a": 0, "why": "randn_like adds Gaussian noise with x's shape to every pixel value; nothing moves, so the joints stay where they were. Only geometric augmentations (rotate, flip, crop) move the joints."}
   ],
   code: [
     {t: "bug", q: "The U-Net forward pass should return heatmaps of shape (1, 21, 112, 112) for a (1, 3, 112, 112) input. It crashes on line 6 with <code>RuntimeError: Sizes of tensors must match except in dimension 1. Expected size 28 but got size 56 for tensor number 1 in the list.</code> There are exactly 2 bugs.",
@@ -727,7 +751,11 @@ const UNITS = [
     {t: "fill", q: "Inside the U-Net forward: concatenate the ×2-upsampled bottleneck <code>b</code> with the matching encoder skip <code>d3</code>.", src: "u1 = self.up1(____)",
      accept: ["torch.cat([self.up(b),d3],dim=1)","torch.cat([self.up(b),d3],1)","torch.cat((self.up(b),d3),dim=1)","torch.cat([d3,self.up(b)],dim=1)","torch.cat((d3,self.up(b)),dim=1)","torch.concat([self.up(b),d3],dim=1)","torch.concat([d3,self.up(b)],dim=1)"], model: "torch.cat([self.up(b), d3], dim=1)"},
     {t: "fill", q: "The target Gaussian (peak 1) on the grid <code>x</code>, <code>y</code>, centered at <code>(x0, y0)</code> with width <code>sigma</code>.", src: "g = ____",
-     accept: ["np.exp(-((x-x0)**2+(y-y0)**2)/(2*sigma**2))","np.exp(-((x-x0)**2+(y-y0)**2)/(2*sigma*sigma))","np.exp(-((x-x0)**2+(y-y0)**2)/2/sigma**2)"], model: "np.exp(-((x - x0)**2 + (y - y0)**2) / (2 * sigma**2))"}
+     accept: ["np.exp(-((x-x0)**2+(y-y0)**2)/(2*sigma**2))","np.exp(-((x-x0)**2+(y-y0)**2)/(2*sigma*sigma))","np.exp(-((x-x0)**2+(y-y0)**2)/2/sigma**2)"], model: "np.exp(-((x - x0)**2 + (y - y0)**2) / (2 * sigma**2))"},
+    {"t": "bug", "q": "<code>rotate_sample</code> rotates a crop and its 21 keypoints by the same angle, about the image center c. With angle = 90 and c = 56, the joint at (76, 56) comes back at (56, 76), below the center. In the rotated image the joint is above the center, at (56, 36). There are exactly 2 bugs.", "lines": ["def rotate_sample(img, kpts, angle, c):", "    img = TF.rotate(img, angle)", "    th = math.radians(angle)", "    dx, dy = kpts[:, 0] - c, kpts[:, 1] - c", "    x = c + dx * math.cos(th) - dy * math.sin(th)", "    y = c + dx * math.sin(th) + dy * math.cos(th)", "    return img, torch.stack([x, y], dim=1)"], "bugs": [[5], [6]], "fixes": ["    x = c + dx * math.cos(th) + dy * math.sin(th)", "    y = c - dx * math.sin(th) + dy * math.cos(th)"], "fix": "Lines 5–6 are the textbook rotation for a y-up plot, which in image coordinates (y down) turns the points <b>clockwise</b> on screen. TF.rotate turns the image counterclockwise as you see it, so the sin terms flip sign. Check: dx = 20, dy = 0 gives (56, 56 − 20) = (56, 36)."},
+    {"t": "bug", "q": "<code>augment</code> should scale each image by its own random brightness and add noise to a random half of the batch. With a batch of 8 it raises <code>RuntimeError: The size of tensor a (3) must match the size of tensor b (8) at non-singleton dimension 1</code>. With a batch of 3 it runs but scales the color channels instead of the images. There are exactly 2 bugs.", "lines": ["def augment(x):", "    B = x.shape[0]", "    s = 0.8 + 0.4 * torch.rand(B)", "    x = x * s.view(1, B, 1, 1)", "    flip = torch.rand(B) < 0.5", "    return torch.where(flip, x + 0.05 * torch.randn_like(x), x)"], "bugs": [[4], [6]], "fixes": ["    x = x * s.view(B, 1, 1, 1)", "    return torch.where(flip.view(B, 1, 1, 1), x + 0.05 * torch.randn_like(x), x)"], "fix": "A per-image value goes on the batch axis: view(B, 1, 1, 1). The same holds for the boolean mask in torch.where: a bare [B] mask is lined up with the width and raises “size of tensor a (8) must match the size of tensor b (112)”."},
+    {"t": "fill", "q": "A weighted MSE heatmap loss. <code>pred</code> and <code>gt</code> are [B, K, H, W] and <code>w</code> is [B, K] (1 = valid joint, 0 = invalid). Zero out invalid joints in both tensors before comparing.", "src": "loss = ____", "accept": ["F.mse_loss(pred*w.view(B,K,1,1),gt*w.view(B,K,1,1))", "F.mse_loss(pred*w[:,:,None,None],gt*w[:,:,None,None])", "F.mse_loss(w.view(B,K,1,1)*pred,w.view(B,K,1,1)*gt)"], "model": "F.mse_loss(pred * w.view(B, K, 1, 1), gt * w.view(B, K, 1, 1))"},
+    {"t": "fill", "q": "B random integer rotation angles from −30 to 30 degrees, both ends included.", "src": "angles = ____", "accept": ["torch.randint(-30,31,(B,))", "torch.randint(low=-30,high=31,size=(B,))"], "model": "torch.randint(-30, 31, (B,))"}
   ]
 },
 {
@@ -913,7 +941,13 @@ const UNITS = [
     {t: "mc", q: "Instance segmentation differs from semantic segmentation because it:", opts: ["Gives each object its own mask, so two people get two masks", "Labels each pixel with a class", "Outputs only boxes", "Needs no class labels"], a: 0, why: "Semantic segmentation would paint both people with one 'person' label."},
     {t: "num", q: "Focal loss multiplies cross-entropy by (1 − p<sub>t</sub>)<sup>γ</sup>. With γ = 2 and an easy example at p<sub>t</sub> = 0.9, by what factor is its loss reduced?", a: 100, tol: .5, why: "(1 − 0.9)² = 0.01, so the loss is 100× smaller."},
     {t: "explain", q: "<b>Short answer.</b> Two detectors have the same precision and recall at a score threshold of 0.65, but different AP. Explain how, and say why a detector's AP can be below 1 even if every detection above the threshold is correct.", model: "Precision and recall at one threshold ignore the ORDER of detections. AP averages precision over every recall level as the threshold sweeps down, so a false positive ranked above true positives lowers the precision at every later recall level, while the same false positive ranked last costs little. AP is below 1 if some ground-truth object is never detected (recall never reaches 1, e.g. lost to a cell collision or NMS), or if any false positive outranks a true positive.", points: ["One threshold ignores ranking; AP sweeps all thresholds", "A false positive ranked early lowers precision at all later recalls", "Missed objects cap recall below 1, so AP < 1"]},
-    {t: "explain", q: "<b>Short answer.</b> A YOLO detector with one box per cell misses small objects packed close together. Give two changes that would help and one cost of each.", model: "(1) Use a finer grid (e.g. 16×16 instead of 8×8) so close centers fall in different cells; cost: more outputs, smaller receptive context per cell and more empty cells (stronger class imbalance). (2) Predict several boxes per cell or use anchors of different shapes; cost: more parameters/outputs and a matching rule. (3) Predict from multiple feature-map scales (feature pyramid) so small objects are detected on high-resolution maps; cost: more computation and slower inference.", points: ["Finer grid or more boxes/anchors per cell, with a cost", "Multi-scale (feature pyramid) prediction, with a cost", "Costs: compute/speed, imbalance or extra hyper-parameters"]}
+    {t: "explain", q: "<b>Short answer.</b> A YOLO detector with one box per cell misses small objects packed close together. Give two changes that would help and one cost of each.", model: "(1) Use a finer grid (e.g. 16×16 instead of 8×8) so close centers fall in different cells; cost: more outputs, smaller receptive context per cell and more empty cells (stronger class imbalance). (2) Predict several boxes per cell or use anchors of different shapes; cost: more parameters/outputs and a matching rule. (3) Predict from multiple feature-map scales (feature pyramid) so small objects are detected on high-resolution maps; cost: more computation and slower inference.", points: ["Finer grid or more boxes/anchors per cell, with a cost", "Multi-scale (feature pyramid) prediction, with a cost", "Costs: compute/speed, imbalance or extra hyper-parameters"]},
+    {"t": "vec", "q": "<code>paired_box_iou_torch(a, b)</code> with a = [[0, 0, 40, 40], [0, 0, 20, 20]] and b = [[5, 0, 45, 40], [30, 30, 50, 50]]. What does it return?", "fmt": "2 numbers", "a": [0.7777777777777778, 0], "tol": 0.005, "why": "It pairs row i of a with row i of b (not every pair). Row 1: 1400/1800 = 7/9 ≈ 0.778. Row 2: the boxes don't overlap, and clamp_min(0) turns the negative width into 0."},
+    {"t": "mc", "q": "<code>paired_box_iou_torch</code> returns <code>intersection / union.clamp_min(1e-7)</code>. Why the clamp?", "opts": ["Two zero-area boxes would give 0/0 = NaN, and the NaN would spread into the loss", "To make the IoU differentiable", "To keep IoU below 1", "To convert to float"], "a": 0, "why": "clamp_min(m) is an elementwise max(x, m). It keeps the denominator positive. The same trick guards the square roots in the YOLO size term."},
+    {"t": "vec", "q": "Project 8's <code>to_xyxy(xy, wh)</code> is <code>center = xy * 16; size = wh * 128; torch.cat([center - size / 2, center + size / 2], dim=-1)</code>. What does it return for xy = [[0.5, 0.5]] and wh = [[0.25, 0.125]]?", "fmt": "x1, y1, x2, y2", "a": [-8, 0, 24, 16], "tol": 0, "why": "center (8, 8), size (32, 16). The corners are measured from the cell's own corner, so negative values are fine: the predicted and true boxes of an occupied cell use the same cell, so their IoU is right. cat on dim=−1 joins the two [K, 2] tensors into [K, 4]."},
+    {"t": "mc", "q": "The head returns <code>out[:, 5:8].softmax(dim=1)</code> on a [B, 8, 8, 8] output. Which numbers add up to 1?", "opts": ["The 3 class probabilities of each cell", "The 8 cells of each row", "All 64 cells of an image", "The 8 channels of each cell"], "a": 0, "why": "dim=1 is the channel axis of [B, C, H, W], and out[:, 5:8] keeps only the 3 class channels. softmax(dim=−1) would normalize across the 8 columns of the grid instead."},
+    {"t": "vec", "q": "Scores are [0.7, 0.9, 0.8]. What does <code>np.argsort(scores)[::-1]</code> give?", "fmt": "3 indices", "a": [1, 2, 0], "tol": 0, "why": "argsort is ascending: [0, 2, 1]. Reversing it gives the highest score first, which is the order NMS needs."},
+    {"t": "mc", "q": "In yolo_loss the confidence target is computed under <code>torch.no_grad()</code> (or with <code>.detach()</code>). What would go wrong without it?", "opts": ["The loss could lower itself by moving the box to change the IoU target, instead of fitting the confidence to it", "Nothing; the gradient is the same", "The IoU would come out negative", "Backward would raise an error"], "a": 0, "why": "The IoU is meant to be a fixed target for the confidence. Without stopping its gradient, the box branch gets pushed by the confidence error too."}
   ],
   code: [
     {t: "bug", q: "<code>iou</code> should return the IoU of two (x1, y1, x2, y2) boxes. For the disjoint boxes (0, 0, 10, 10) and (20, 20, 30, 30) it returns 0.5, and for two identical boxes it also returns 0.5. Expected: 0 and 1. There are exactly 2 bugs.",
@@ -935,272 +969,649 @@ const UNITS = [
      accept: ["boxes[boxes[:,1]>=threshold]","boxes[np.where(boxes[:,1]>=threshold)]","boxes[np.where(boxes[:,1]>=threshold)[0]]","boxes[threshold<=boxes[:,1]]"], model: "boxes[boxes[:, 1] >= threshold]"},
     {t: "fill", q: "In <code>yolo_loss</code>: the no-object confidence term, using <code>pred_conf</code> ([B, 8, 8]) and the boolean mask <code>noobj</code>.", src: "loss_noobj = ____",
      accept: ["0.5*(pred_conf[noobj]**2).sum()","0.5*pred_conf[noobj].pow(2).sum()","0.5*torch.sum(pred_conf[noobj]**2)","((pred_conf[noobj]**2).sum())*0.5","0.5*(pred_conf[noobj]*pred_conf[noobj]).sum()"], model: "0.5 * (pred_conf[noobj] ** 2).sum()"},
-    {t: "vec", q: "What does this print? A batch of 4 images contains 5 occupied cells in total.<pre><code>output = model(images)            # [4, 8, 8, 8]\nobj = target[:, 0] > 0.5          # [4, 8, 8]\npred_xy = output[:, 1:3].permute(0, 2, 3, 1)[obj]\nprint(tuple(pred_xy.shape))</code></pre>", fmt: "dim0, dim1", a: [5,2], tol: 0, why: "permute gives [4, 8, 8, 2]; a [4, 8, 8] boolean mask picks the 5 True cells, leaving [5, 2]."}
+    {t: "vec", q: "What does this print? A batch of 4 images contains 5 occupied cells in total.<pre><code>output = model(images)            # [4, 8, 8, 8]\nobj = target[:, 0] > 0.5          # [4, 8, 8]\npred_xy = output[:, 1:3].permute(0, 2, 3, 1)[obj]\nprint(tuple(pred_xy.shape))</code></pre>", fmt: "dim0, dim1", a: [5,2], tol: 0, why: "permute gives [4, 8, 8, 2]; a [4, 8, 8] boolean mask picks the 5 True cells, leaving [5, 2]."},
+    {"t": "bug", "q": "The detector head should apply a sigmoid to channels 0–4 and a softmax over the 3 class channels of each cell, returning [B, 8, 8, 8]. It raises <code>RuntimeError: Sizes of tensors must match except in dimension 3. Expected size 5 but got size 3 for tensor number 1 in the list.</code> There are exactly 2 bugs.", "lines": ["def forward(self, x):", "    out = self.net(x)", "    cls = out[:, 5:8].softmax(dim=-1)", "    return torch.cat([out[:, :5].sigmoid(), cls], dim=-1)"], "bugs": [[3], [4]], "fixes": ["    cls = out[:, 5:8].softmax(dim=1)", "    return torch.cat([out[:, :5].sigmoid(), cls], dim=1)"], "fix": "Both operations act on the channel axis, dim=1 of [B, C, H, W]. With dim=−1 the softmax normalizes across the 8 columns of the grid, so a cell's 3 class probabilities no longer sum to 1, and the concat tries to join a 5-channel and a 3-channel tensor along the width."},
+    {"t": "bug", "q": "Part of yolo_loss. After training, empty background cells still output high confidence, so nearly every cell passes the 0.3 score threshold. The gradient of loss_obj also reaches pred_wh, although the IoU target is meant to be a constant. There are exactly 2 bugs.", "lines": ["obj = target[:, 0] > 0.5", "noobj = ~obj", "pred_conf = output[:, 0]", "pred_wh = output[:, 3:5].permute(0, 2, 3, 1)[obj]", "true_wh = target[:, 3:5].permute(0, 2, 3, 1)[obj]", "iou = paired_box_iou_torch(to_xyxy(pred_xy, pred_wh), to_xyxy(true_xy, true_wh))", "loss_wh = 5 * ((pred_wh.clamp_min(1e-7).sqrt() - true_wh.clamp_min(1e-7).sqrt()) ** 2).sum()", "loss_obj = ((pred_conf[obj] - iou) ** 2).sum()", "loss_noobj = 0.5 * (pred_conf[obj] ** 2).sum()"], "bugs": [[6], [9]], "fixes": ["iou = paired_box_iou_torch(to_xyxy(pred_xy, pred_wh), to_xyxy(true_xy, true_wh)).detach()", "loss_noobj = 0.5 * (pred_conf[noobj] ** 2).sum()"], "fix": "The IoU target must not carry gradient: wrap it in torch.no_grad() or call .detach(). The no-object term must push the <b>empty</b> cells (~obj) toward 0; with obj it fights loss_obj on the occupied cells and never trains the background."}
   ]
 },
 {
-  id: "gen", name: "vae & diffusion", title: "VAE & diffusion models", tag: "exam section 5 · project 9", glyph: [[1,0,.5],[0,1,0],[.5,0,1]],
+  id: "cnn", name: "cnn training", title: "Training CNNs (modules 12–13)", tag: "fair game in every section · canvas modules 12–13", glyph: [[1,.5,0],[.5,1,.5],[0,.5,1]],
   lessons: [
-    {h: "Generative models and latent variables", b: () => `
-      <p class="lede">Everything so far took an image in and produced something about it. A generative model runs the other way: it produces brand-new images that look like they came from the training set.</p>
-      <p>Write <span class="mono">p(x)</span> for the probability of an image x under the true distribution of, say, faces. A generative model tries to learn this distribution well enough to <b>sample</b> from it. Directly describing p(x) over millions of pixels is hopeless, so both the VAE and diffusion use a two-step recipe built on a hidden variable z, called the <b>latent</b> variable:</p>
-      <ol><li>Draw a latent code z from a simple distribution p(z), usually a standard Gaussian N(0, I). This is called the <b>prior</b>.</li>
-      <li>Push z through a neural network (the <b>decoder</b>) that defines p(x | z), and draw the image from it.</li></ol>
-      ${fig("vae-7", "The four distributions in a VAE and what each one does")}
-      <p>The table above is worth memorizing. The prior p(z) is fixed. The decoder p<sub>θ</sub>(x | z) is learned (θ are its weights). The exact posterior p(z | x), meaning "which codes could have produced this image", is what we would need for training, but it can't be computed. So we train a second network, the <b>encoder</b> q<sub>φ</sub>(z | x), to approximate it (φ are the encoder's weights).</p>
-      <h4>Why we can't just maximize p(x)</h4>
-      <p>Training should make the real images likely. But the likelihood of one image is an integral over every possible code: ${eq("p(x) = ∫ p(z) p(x | z) dz")} With a neural-network decoder, this integral has no closed form. The VAE's whole trick is to replace it with a lower bound that we can compute.</p>
-      ${worked("Let's marginalize a toy model by hand", `
-        <p>Suppose there are only two latent codes, z<sub>1</sub> and z<sub>2</sub>, each with prior probability p(z) = 0.5. For one particular image x, the decoder says p(x | z<sub>1</sub>) = 0.2 and p(x | z<sub>2</sub>) = 0.6.</p>
-        <ol><li>With a discrete z, the integral becomes a sum: p(x) = Σ<sub>z</sub> p(z) p(x | z).</li>
-        <li>p(x) = 0.5 × 0.2 + 0.5 × 0.6 = 0.1 + 0.3 = <b>0.4</b>.</li>
-        <li>By Bayes' rule the exact posterior is p(z<sub>1</sub> | x) = 0.1/0.4 = 0.25 and p(z<sub>2</sub> | x) = 0.3/0.4 = 0.75. With two codes this is easy. With a continuous, high-dimensional z and a neural decoder there are infinitely many terms, which is why we train an encoder to <i>approximate</i> the posterior instead.</li></ol>`)}
-      <h4>Autoencoder versus variational autoencoder</h4>
-      <p>A plain <b>autoencoder</b> squeezes an image into a small code and decodes it back. Its code is a single point, and nothing forces the codes of different images to fill the space nicely, so decoding a random code usually gives garbage. A <b>VAE</b> makes the encoder output a whole Gaussian distribution, with a mean μ and a variance σ², and pushes those Gaussians toward the prior. Then a random code drawn from N(0, I) lands somewhere the decoder knows how to handle.</p>
-      ${fig("vae-14", "The VAE: the encoder outputs (μ, Σ) for z, we sample z, and the decoder outputs a distribution over x")}
-      ${idea("To <b>generate</b> with a trained VAE you only need the decoder: sample z ~ N(0, I), then decode. The encoder is only needed during training.")}`,
-      quick: [{t: "mc", q: "In a VAE, which distribution is fixed rather than learned?", opts: ["The prior p(z)", "The encoder q(z | x)", "The decoder p(x | z)", "The exact posterior p(z | x)"], a: 0, why: "The prior is chosen in advance, usually N(0, I). The encoder and decoder are networks; the exact posterior is intractable."}]},
-
-    {h: "KL divergence and the ELBO", b: () => `
-      <p class="lede">The VAE is trained by maximizing a quantity called the evidence lower bound, or ELBO. Exam question 5.1(a) asks you to derive it, so let's go through it slowly.</p>
-      <h4>KL divergence: a distance between distributions</h4>
-      <p>The Kullback–Leibler divergence measures how badly a distribution Q matches a distribution P:</p>
-      ${eq("KL(P ‖ Q) = Σ<sub>z</sub> P(z) log [ P(z) / Q(z) ]")}
-      ${fig("vae-17", "Three properties of KL: never negative, not symmetric, infinite when Q misses P's support")}
-      <ul><li>It is always <b>≥ 0</b>, and it is 0 only when the two distributions are identical.</li>
-      <li>It is <b>not symmetric</b>: KL(P ‖ Q) and KL(Q ‖ P) are usually different numbers, so the order matters.</li>
-      <li>If P puts probability on an outcome where Q puts zero, the KL is infinite.</li></ul>
-      ${worked("The slide's example: KL in both directions", `
-        <p>P = (0.9, 0.1) and Q = (0.5, 0.5) over two outcomes. Use ln 1.8 ≈ 0.588, ln 0.2 ≈ −1.609, ln(5/9) ≈ −0.588 and ln 5 ≈ 1.609.</p>
-        <ol><li>KL(P ‖ Q) = 0.9 ln(0.9/0.5) + 0.1 ln(0.1/0.5) = 0.9(0.588) + 0.1(−1.609) = 0.529 − 0.161 ≈ <b>0.368</b> nats.</li>
-        <li>KL(Q ‖ P) = 0.5 ln(0.5/0.9) + 0.5 ln(0.5/0.1) = 0.5(−0.588) + 0.5(1.609) ≈ <b>0.511</b> nats.</li>
-        <li>Different numbers, so the order matters. The weights in front of each log always come from the <b>first</b> distribution.</li></ol>`)}
-      <h4>Deriving the ELBO</h4>
-      <p>Start from the log-likelihood of one image, L = log p(x). Because q(z | x) sums to 1 over z, we can multiply by it for free:</p>
-      ${fig("vae-26", "Splitting log p(x) into the lower bound L<sup>v</sup> plus a KL that is ≥ 0")}
-      <ol><li><b>Multiply by 1:</b> log p(x) = Σ<sub>z</sub> q(z | x) log p(x).</li>
-      <li><b>Bayes' rule:</b> p(x) = p(z, x) / p(z | x), so log p(x) = Σ<sub>z</sub> q(z | x) log [ p(z, x) / p(z | x) ].</li>
-      <li><b>Multiply by q/q inside the log</b> and split the log of a product into a sum:
-      Σ<sub>z</sub> q log [ p(z, x) / q(z | x) ] + Σ<sub>z</sub> q log [ q(z | x) / p(z | x) ].</li>
-      <li>The first sum is the lower bound <b>L<sup>v</sup></b>. The second sum is KL(q(z | x) ‖ p(z | x)), which is ≥ 0. So L<sup>v</sup> ≤ log p(x).</li></ol>
-      ${fig("vae-31", "Splitting the lower bound into a KL to the prior and a reconstruction term")}
-      <p>Now split L<sup>v</sup> itself, using the hint p(z, x) = p(z) p(x | z):</p>
-      ${eq("L<sup>v</sup> = Σ<sub>z</sub> q(z | x) log [ p(z) / q(z | x) ] + Σ<sub>z</sub> q(z | x) log p(x | z) = −KL(q(z | x) ‖ p(z)) + E<sub>z~q(z|x)</sub>[ log p(x | z) ]")}
-      <ul><li>The <b>reconstruction term</b> E[log p(x | z)] rewards the decoder for turning the encoder's codes back into the input. With a Gaussian decoder it becomes a squared error between x and the decoded image.</li>
-      <li>The <b>prior-matching (KL) term</b> keeps each encoder Gaussian close to the prior N(0, I). This is what makes random codes decodable.</li></ul>
-      ${fig("vae-19", "Two different KL divergences: the bound gap and the training regularizer")}
-      ${idea("There are two KLs. KL(q(z|x) ‖ p(z|x)) is the <b>gap</b> between the ELBO and log p(x); we can't compute it. KL(q(z|x) ‖ p(z)) is the <b>regularizer</b> inside the ELBO; for Gaussians it has a closed form. The training loss is −ELBO = reconstruction loss + KL to the prior.")}`,
-      quick: [{t: "mc", q: "log p(x) = ELBO + KL(q(z | x) ‖ p(z | x)). What does this tell you?", opts: ["ELBO ≤ log p(x), with equality when q(z|x) equals the true posterior", "ELBO ≥ log p(x)", "The ELBO equals log p(x) whenever the decoder is perfect", "The KL term is the reconstruction loss"], a: 0, why: "The KL is never negative, so the ELBO sits below log p(x). The gap closes when the encoder matches the exact posterior."}]},
-
-    {h: "The Gaussian KL and the reparameterization trick", b: () => `
-      <p class="lede">With a Gaussian encoder and a standard Gaussian prior, the KL term has a closed form. That's the formula behind exam question 5.1(b).</p>
-      <p>The encoder outputs, for each latent dimension, a mean μ and a <b>log-variance</b> ln σ². It predicts the log because a network output can be any real number, while a variance must be positive; σ² = exp(ln σ²) is always positive. For one dimension:</p>
-      ${eq("KL( N(μ, σ²) ‖ N(0, 1) ) = ½ ( μ² + σ² − 1 − ln σ² )")}
-      <p>For a d-dimensional latent with independent dimensions, add this up over the dimensions.</p>
-      ${worked("Worked example: the three encoder outputs from the practice exam", `
-        <ol><li>(μ, ln σ²) = (0, 0): σ² = 1. KL = ½(0 + 1 − 1 − 0) = <b>0</b>. The encoder output is exactly the prior.</li>
-        <li>(2, 0): σ² = 1. KL = ½(4 + 1 − 1 − 0) = <b>2</b>. A shifted mean costs μ²/2.</li>
-        <li>(0, −4): σ² = e<sup>−4</sup> ≈ 0.02. KL = ½(0 + 0.02 − 1 + 4) ≈ <b>1.51</b>. A variance that is too small is also penalized, through the −ln σ² term.</li></ol>`)}
-      ${worked("Which output minimizes the KL?", `
-        <ol><li>Write s = ln σ², so KL = ½(μ² + e<sup>s</sup> − 1 − s).</li>
-        <li>∂KL/∂μ = μ. Setting it to zero gives μ = 0.</li>
-        <li>∂KL/∂s = ½(e<sup>s</sup> − 1). Setting it to zero gives e<sup>s</sup> = 1, so s = ln σ² = 0, meaning σ² = 1.</li>
-        <li>The minimum is at (μ, ln σ²) = (0, 0), the prior itself, with KL = 0. Any departure from the prior costs something.</li></ol>`)}
-      <h4>The reparameterization trick</h4>
-      <p>During training we have to sample z from N(μ, σ²) and then backpropagate the loss into the encoder. But "draw a random number" is not a differentiable operation. The trick is to move the randomness into a separate input:</p>
-      ${eq("ε ~ N(0, I),  z = μ + σ ⊙ ε,  σ = exp(½ ln σ²)")}
-      ${fig("vae-35", "VAE training (encode, sample with the trick, decode, update) and generation")}
-      <p>Now z is a plain differentiable function of μ and σ, with ε held fixed as if it were a constant input. Gradients flow from the decoder's loss through z back into the encoder. The symbol ⊙ means element-by-element multiplication.</p>
-      ${fig("vae-18", "The VAE objective: reconstruction minus the KL to the prior")}
-      ${idea("Two classic bugs: using ln σ² (or σ²) where σ belongs in z = μ + σε, and getting the sign of the ln σ² term in the KL wrong. σ = exp(0.5 · logvar).")}`,
-      quick: [{t: "num", q: "The encoder outputs μ = 1 and ln σ² = ln 4. With ε = −0.5, what is z from the reparameterization trick?", a: 0, tol: .001, why: "σ² = 4 so σ = 2. z = μ + σε = 1 + 2(−0.5) = 0."}]},
-
-    {h: "The forward diffusion process", b: () => `
-      <p class="lede">Diffusion models learn to generate by learning to remove noise. Training starts by destroying real images with noise in a fixed, known way. That fixed corruption is called the forward process.</p>
-      ${fig("diff-13", "The forward process: a real image x₀ becomes pure Gaussian noise x<sub>T</sub> over many steps")}
-      <h4>One small step at a time</h4>
-      <p>At each step t = 1, …, T the image shrinks slightly and gets a little fresh noise. The schedule β<sub>t</sub> (the noise variance added at step t) is chosen by hand, for example increasing linearly from 10<sup>−4</sup> to 0.02 over T = 1000 steps in Project 9. Write α<sub>t</sub> = 1 − β<sub>t</sub> for the fraction of signal variance kept.</p>
-      ${eq("x<sub>t</sub> = √α<sub>t</sub> · x<sub>t−1</sub> + √β<sub>t</sub> · ε<sub>t</sub>,  ε<sub>t</sub> ~ N(0, I)")}
-      <p>No neural network is involved here. The forward process has nothing to learn.</p>
-      <h4>Jumping to any step in one go</h4>
-      <p>Chaining Gaussian steps gives another Gaussian, so we never have to simulate all the earlier steps. Define the cumulative product ᾱ<sub>t</sub> = α<sub>1</sub> · α<sub>2</sub> ⋯ α<sub>t</sub> (read "alpha bar"). Then:</p>
-      ${eq("x<sub>t</sub> = √ᾱ<sub>t</sub> · x<sub>0</sub> + √(1 − ᾱ<sub>t</sub>) · ε,  ε ~ N(0, I)")}
-      ${fig("diff-35", "The closed form q(x<sub>t</sub> | x<sub>0</sub>) and the signal-to-noise ratio")}
-      <p>ᾱ<sub>t</sub> starts near 1 (almost all signal) and falls toward 0 (almost all noise). The two coefficients always satisfy (√ᾱ)² + (√(1 − ᾱ))² = 1, which is why this is called <b>variance preserving</b>: if x<sub>0</sub> has unit variance, so does every x<sub>t</sub>. The <b>signal-to-noise ratio</b> is SNR(t) = ᾱ<sub>t</sub> / (1 − ᾱ<sub>t</sub>).</p>
-      ${worked("Let's noise one pixel", `
-        <p>Three steps with α = 0.9, 0.8, 0.5. Clean value x<sub>0</sub> = 5, noise sample ε = −1.</p>
-        <ol><li>ᾱ<sub>3</sub> = 0.9 × 0.8 × 0.5 = <b>0.36</b>.</li>
-        <li>√ᾱ<sub>3</sub> = 0.6 and √(1 − ᾱ<sub>3</sub>) = √0.64 = 0.8.</li>
-        <li>x<sub>3</sub> = 0.6 × 5 + 0.8 × (−1) = 3 − 0.8 = <b>2.2</b>.</li>
-        <li>SNR = 0.36 / 0.64 = 0.5625.</li></ol>`)}
-      ${fig("diff-38", "Two conventions: additive noise x₀ + σε versus variance preserving (DDPM)")}
-      ${idea("In code, alpha_bars = torch.cumprod(1 − betas, dim=0), and alpha_bars[t] has shape [B]. It must be reshaped to [B, 1, 1, 1] before multiplying an image batch [B, C, H, W].")}`,
-      quick: [{t: "num", q: "α<sub>1</sub> = 0.8 and α<sub>2</sub> = 0.8. What is ᾱ<sub>2</sub>?", a: 0.64, tol: .001, why: "ᾱ is the running product: 0.8 × 0.8 = 0.64."}]},
-
-    {h: "Training: predict the noise (or v)", b: () => `
-      <p class="lede">The network ε<sub>θ</sub>(x<sub>t</sub>, t) is shown a noisy image and the step number, and it learns to tell us what noise was added. Because we added the noise ourselves, we know the right answer.</p>
-      ${fig("diff-40", "Training is supervised regression on the noise")}
-      <ol><li>Draw a real image x<sub>0</sub> and a random step t.</li>
-      <li>Draw ε ~ N(0, I) and build x<sub>t</sub> directly with the closed form.</li>
-      <li>Predict ε<sub>θ</sub>(x<sub>t</sub>, t).</li>
-      <li>Minimize the squared error ‖ε − ε<sub>θ</sub>(x<sub>t</sub>, t)‖² and backpropagate.</li></ol>
-      ${fig("diff-46", "One network handles every noise level, so it must be told t")}
-      <p>The same network serves all 1000 noise levels, so it must be given t. At low noise the clean image is almost visible. At high noise many clean images are compatible with what it sees, so it must rely on what faces usually look like.</p>
-      <h4>Three things the network could predict</h4>
-      <p>Because x<sub>t</sub> = √ᾱ x<sub>0</sub> + √(1 − ᾱ) ε, knowing any one of (ε, x<sub>0</sub>) together with x<sub>t</sub> gives the other:</p>
-      ${eq("x̂<sub>0</sub> = ( x<sub>t</sub> − √(1 − ᾱ<sub>t</sub>) · ε̂ ) / √ᾱ<sub>t</sub>")}
-      <p>Project 9 predicts a third quantity, the <b>velocity</b> v, which has unit scale at every t:</p>
-      ${eq("v = √ᾱ<sub>t</sub> · ε − √(1 − ᾱ<sub>t</sub>) · x<sub>0</sub>")}
-      <p>To turn a v prediction back into noise, substitute x<sub>0</sub> = (x<sub>t</sub> − √(1 − ᾱ)ε)/√ᾱ into v and solve. The x<sub>0</sub> terms cancel neatly because ᾱ + (1 − ᾱ) = 1:</p>
-      ${eq("ε = √(1 − ᾱ<sub>t</sub>) · x<sub>t</sub> + √ᾱ<sub>t</sub> · v,  x<sub>0</sub> = √ᾱ<sub>t</sub> · x<sub>t</sub> − √(1 − ᾱ<sub>t</sub>) · v")}
-      ${worked("Check the conversions on our pixel", `
-        <p>ᾱ = 0.36, x<sub>0</sub> = 5, ε = −1, x<sub>t</sub> = 2.2 (from the last article).</p>
-        <ol><li>v = 0.6 × (−1) − 0.8 × 5 = −0.6 − 4 = <b>−4.6</b>.</li>
-        <li>ε from v: 0.8 × 2.2 + 0.6 × (−4.6) = 1.76 − 2.76 = <b>−1</b>. ✓</li>
-        <li>x<sub>0</sub> from v: 0.6 × 2.2 − 0.8 × (−4.6) = 1.32 + 3.68 = <b>5</b>. ✓</li>
-        <li>x̂<sub>0</sub> from ε: (2.2 − 0.8 × (−1)) / 0.6 = 3 / 0.6 = <b>5</b>. ✓</li></ol>`)}
-      <h4>Why not just predict ε?</h4>
-      <p>From x̂<sub>0</sub> = (x<sub>t</sub> − √(1 − ᾱ)ε̂)/√ᾱ, an error δ in ε̂ becomes an error of δ · √(1 − ᾱ)/√ᾱ in x̂<sub>0</sub>. When ᾱ is tiny (very noisy steps) that factor is huge: about 160 at t = 999 in Project 9. The v target avoids this blow-up.</p>
-      ${idea("The training loss is plain MSE. The two classic bugs are feeding the network x<sub>0</sub> instead of x<sub>t</sub>, and comparing its output with the wrong target (x<sub>t</sub> or x<sub>0</sub> instead of ε or v).")}`,
-      quick: [{t: "mc", q: "A network predicts v. Which expression gives the predicted noise?", opts: ["√(1 − ᾱ)·x<sub>t</sub> + √ᾱ·v", "√ᾱ·x<sub>t</sub> − √(1 − ᾱ)·v", "(x<sub>t</sub> − √ᾱ·v) / √(1 − ᾱ)", "√ᾱ·v − √(1 − ᾱ)·x<sub>t</sub>"], a: 0, why: "Substitute x₀ into the definition of v and solve for ε. The second option is x₀, not ε."}]},
-
-    {h: "Sampling: DDPM and DDIM", b: () => `
-      <p class="lede">At test time we start from pure noise x<sub>T</sub> ~ N(0, I) and use the trained network over and over to walk back to a clean image.</p>
-      ${fig("diff-44", "DDPM ancestral sampling and the clean-image estimate x̂₀")}
-      <h4>DDPM: stochastic, one step at a time</h4>
-      ${eq("x<sub>t−1</sub> = (1/√α<sub>t</sub>) ( x<sub>t</sub> − β<sub>t</sub>/√(1 − ᾱ<sub>t</sub>) · ε<sub>θ</sub>(x<sub>t</sub>, t) ) + √β<sub>t</sub> · z,  z ~ N(0, I)")}
-      <p>Each step removes a bit of the predicted noise and then adds a little fresh noise z (none on the very last step). DDPM has to visit every one of the T steps.</p>
-      <h4>DDIM: deterministic, can skip steps</h4>
-      <p>DDIM (with η = 0) first estimates the clean image, then re-noises that estimate to the earlier step t′ using the <b>same</b> predicted noise:</p>
-      ${eq("x̂<sub>0</sub> = ( x<sub>t</sub> − √(1 − ᾱ<sub>t</sub>) ε̂ ) / √ᾱ<sub>t</sub>,  x<sub>t′</sub> = √ᾱ<sub>t′</sub> · x̂<sub>0</sub> + √(1 − ᾱ<sub>t′</sub>) · ε̂")}
-      <p>No new randomness is added, so the same starting noise always gives the same image, and t′ can be many steps earlier (50 steps instead of 1000). At the final step, t′ = −1 means ᾱ = 1, so the output is exactly x̂<sub>0</sub>.</p>
-      ${worked("One DDIM step by hand", `
-        <p>ᾱ<sub>t</sub> = 0.36, x<sub>t</sub> = 2.2, the network predicts ε̂ = −1, and the next step has ᾱ<sub>t′</sub> = 0.64.</p>
-        <ol><li>x̂<sub>0</sub> = (2.2 − 0.8 × (−1)) / 0.6 = 5.</li>
-        <li>x<sub>t′</sub> = √0.64 × 5 + √0.36 × (−1) = 0.8 × 5 − 0.6 = <b>3.4</b>.</li></ol>`)}
-      <h4>The practice-exam bug</h4>
-      <p>If the last line of a DDIM step re-noises with ᾱ<sub>t</sub> instead of ᾱ<sub>t′</sub>, it computes √ᾱ<sub>t</sub> x̂<sub>0</sub> + √(1 − ᾱ<sub>t</sub>) ε̂, which is exactly x<sub>t</sub> again (that's how x̂<sub>0</sub> was defined). Every step returns its input, so the "sample" equals the starting noise.</p>
-      <h4>Why many small steps?</h4>
-      <p>From pure noise, many different clean images are equally plausible. A network trained with squared error predicts their <b>average</b>, which is a blurry blob. A small step only commits to a little detail; the next prediction, made from a less noisy input, can then be sharper. Many small steps let the sample settle on one specific image instead of the mean of all of them.</p>
-      ${idea("The time grid matters too: torch.linspace(999, 0, n).long() <b>truncates</b> (749.25 → 749), while .round().long() rounds. Project 9 rounds.")}`,
-      quick: [{t: "mc", q: "A DDIM step returns √ᾱ<sub>t</sub>·x̂<sub>0</sub> + √(1 − ᾱ<sub>t</sub>)·ε̂, using the <b>current</b> step's ᾱ. What happens?", opts: ["Each step returns x<sub>t</sub> unchanged, so the output equals the input noise", "The samples become blurry but recognizable", "The sampler becomes stochastic", "It works but needs more steps"], a: 0, why: "Plugging x̂₀ back in with the same ᾱ just reverses the x̂₀ formula and gives x_t again."}]},
-
-    {h: "Conditioning, guidance and latent diffusion", b: () => `
-      <p class="lede">The last pieces turn a diffusion model into a practical image generator: work in a compressed latent space, and steer the output with a label or text.</p>
-      <h4>Latent diffusion</h4>
-      ${fig("diff-61", "Latent diffusion: an autoencoder compresses images; diffusion runs on the latents")}
-      <p>A pretrained autoencoder maps an image to a much smaller latent. In Project 9, TAESD maps a 3 × 128 × 128 face (49,152 numbers) to a 4 × 16 × 16 latent (1,024 numbers), 48 times fewer. Diffusion is trained and run entirely on latents, and the decoder turns the final latent back into pixels. The autoencoder's encoder compresses; the forward process adds noise. They are different things with different jobs.</p>
-      <h4>Conditioning and classifier-free guidance</h4>
-      <p>The network can take a condition y (a class label like "smiling", or text) as an extra input: ε<sub>θ</sub>(x<sub>t</sub>, t, y). During training, the label is replaced by a special <b>null label</b> ∅ with probability 0.1, so the same network also learns the unconditional prediction ε<sub>θ</sub>(x<sub>t</sub>, t, ∅). At sampling time, guidance with scale w extrapolates away from the unconditional prediction:</p>
-      ${eq("ε̃ = ε<sub>θ</sub>(x<sub>t</sub>, t, ∅) + w · ( ε<sub>θ</sub>(x<sub>t</sub>, t, y) − ε<sub>θ</sub>(x<sub>t</sub>, t, ∅) )")}
-      <ul><li>w = 0 gives the unconditional model.</li><li>w = 1 gives the plain conditional model.</li><li>w &gt; 1 exaggerates whatever makes the image look like y (stronger label, less variety).</li></ul>
-      ${worked("Guidance on one number", `<p>ε<sub>u</sub> = 0.2, ε<sub>c</sub> = 0.5, w = 3. ε̃ = 0.2 + 3 × (0.5 − 0.2) = <b>1.1</b>.</p>`)}
-      <h4>Diffusion as an image prior (SDEdit)</h4>
-      <p>To edit a rough image, encode it, noise it part of the way to a step t<sub>0</sub> with the forward process, then denoise from t<sub>0</sub> with DDIM. A small t<sub>0</sub> keeps the input's details; a large t<sub>0</sub> keeps only the coarse layout and lets the model invent the rest.</p>
-      ${idea("In code, the unconditional pass must use the null label (NULL_CLASS), not y. If both passes use y, their difference is zero and w has no effect.")}`,
-      quick: [{t: "num", q: "Classifier-free guidance with ε<sub>u</sub> = 0.4, ε<sub>c</sub> = 0.1, w = 2. What is ε̃?", a: -0.2, tol: .001, why: "0.4 + 2 × (0.1 − 0.4) = 0.4 − 0.6 = −0.2."}]}
+    {h: "Layers, the forward pass and backprop", b: () => `
+      <p class="lede">Staff said on Ed that Canvas modules 12 and 13 are fair game, because they replaced the lectures Prof. Shi had to cancel. They explain how a convolutional network is built and trained, which is the machinery under Projects 7 and 8.</p>
+      <p>A CNN turns a raw RGB image into a prediction by stacking a few kinds of layer, each a simple operation:</p>
+      <ul><li><b>Convolutional layer:</b> a 2-D convolution, a sliding window of <b>learned</b> weights. Early layers learn low-level structure (oriented edges, colors, corners); deep layers learn object parts.</li>
+      <li><b>Fully connected layer:</b> a matrix multiplication.</li>
+      <li><b>Pooling layer:</b> subsampling. Max pooling slides a window over the grid and keeps the largest value in each window.</li>
+      <li><b>Activation:</b> a nonlinearity such as the sigmoid, so that the stack is a highly non-linear function of the pixels.</li></ul>
+      ${fig("m121-21", "Max pooling: a 2 × 2 window slides over the grid and keeps each window's maximum")}
+      <h4>Learning the weights: backpropagation</h4>
+      <p>Training compares the prediction with the true label and runs gradient descent: compute the gradient of the loss with respect to every weight, then step against it, <span class="mono">w<sub>new</sub> = w<sub>old</sub> − η·∂L/∂w</span>. Backpropagation computes these gradients with the chain rule, from the output back to the input. Each layer does two jobs: it computes the gradient for its own weights, and it passes a gradient back to the layer before it.</p>
+      <p>The lecture's example has 5 classes. The network predicts (0.5, 0, 0.1, 0.2, 0.1) for a penguin (class 1), whose label is (1, 0, 0, 0, 0). The error sent back from the output is prediction − label = (−0.5, 0, 0.1, 0.2, 0.1). Stepping against it raises the true class's score and lowers the others, and both changes reduce the loss.</p>
+      <p>A convolutional layer uses the same filter at every position, so a filter weight's gradient collects contributions from every position the window visited. The gradient is then averaged over the images in the training batch before the update.</p>
+      ${fig("m124-36", "A pooling layer learns nothing; its gradient goes back only to the input that was the maximum")}
+      <h4>Pooling in the backward pass</h4>
+      <p>Max pooling has no weights, so it learns nothing. In the backward pass, the gradient arriving at a pooled output goes back to the one input that was the maximum in the forward pass. Every other input in that window gets 0.</p>
+      ${worked("Worked example: max pooling forward and backward", `
+        <p>The lecture's grid [[1, 2, 3], [4, 5, 6], [7, 8, 9]], with a 2 × 2 window and stride 1.</p>
+        <ol><li>Forward: the four windows have maxima 5, 6, 8 and 9, so the output is [[5, 6], [8, 9]].</li>
+        <li>Backward through the bottom-right window [[5, 6], [8, 9]], which produced 9: if the gradient arriving at that output is 0.3, the window's inputs receive [[0, 0], [0, 0.3]]. Only the 9 gets it.</li></ol>`)}
+      ${idea("Conv = learned sliding window, FC = matrix multiply, max pool = largest value per window (no weights), activation = nonlinearity. Backprop runs the chain rule from the loss back to the input; max pooling routes each gradient to the input that was the max.")}`,
+      quick: [{t: "vec", q: "Max pooling, 2 × 2 window, stride 2, on [[1, 3, 2, 0], [4, 2, 1, 5], [0, 1, 3, 2], [2, 6, 1, 1]]. Output, row by row?", fmt: "4 numbers", a: [4,5,6,3], tol: 0, why: "Window maxima: {1, 3, 4, 2} → 4, {2, 0, 1, 5} → 5, {0, 1, 2, 6} → 6, {3, 2, 1, 1} → 3."}]},
+    {h: "Vanishing gradients: the loss and the activation", b: () => `
+      <p class="lede">Module 13 asks why networks sometimes learn very slowly, and traces it to one factor in the chain rule: the derivative of the sigmoid.</p>
+      <h4>A single neuron with the L2 loss</h4>
+      <p>Take one neuron: z = wx + b and a = σ(z). With the L2 loss L = ½(σ(z) − y)², the chain rule gives</p>
+      ${eq("∂L/∂w = (σ(z) − y) · σ′(z) · x, &nbsp;&nbsp; σ′(z) = σ(z)(1 − σ(z)) ≤ 0.25")}
+      ${fig("m132-14", "L2 loss on a sigmoid neuron: the σ′(z) factor is tiny where the sigmoid is flat")}
+      <p>When the neuron is confidently wrong, σ(z) is near 0 or 1, where the sigmoid is flat, so σ′(z) is almost 0. The error is large but the gradient is tiny, so learning is slow at the start. This is the <b>vanishing gradient</b> problem.</p>
+      <h4>Cross-entropy removes the factor</h4>
+      <p>We want a loss whose gradient has no σ′ in it. Cross-entropy, L = −[y ln a + (1 − y) ln(1 − a)], has ∂L/∂a = (a − y)/(a(1 − a)), and multiplying by σ′(z) = a(1 − a) cancels the denominator:</p>
+      ${eq("∂L/∂w = x · (a − y)")}
+      ${fig("m133-15", "Cross-entropy: no sigmoid derivative in the gradient, so learning is fast from the start")}
+      <p>The same holds for softmax with cross-entropy over K classes: ∂L/∂z<sub>k</sub> = p<sub>k</sub> − y<sub>k</sub>. In PyTorch, <span class="mono">F.cross_entropy</span> takes raw logits and contains the softmax, so the model must not apply its own softmax first.</p>
+      ${worked("Worked example: a confidently wrong neuron", `
+        <p>x = 1, target y = 0, output a = 0.98.</p>
+        <ol><li>L2: (0.98 − 0) · (0.98 · 0.02) · 1 ≈ <b>0.0192</b>.</li>
+        <li>Cross-entropy: 1 · (0.98 − 0) = <b>0.98</b>, about 50 times larger.</li></ol>
+        <p>This is practice exam question 4.4 in another form: YOLO's confidence is a sigmoid, and BCE corrects a confident mistake far faster than squared error.</p>`)}
+      <h4>Deep networks: one factor per layer</h4>
+      <p>In a chain of layers, the gradient for an early weight is a product with one σ′(z)·w factor per layer. Weights are initialized small (for example, Gaussian with standard deviation 0.01) and σ′ ≤ 0.25, so each factor is far below 1. The gradient therefore shrinks <b>exponentially</b> toward the early layers: the layers near the output learn quickly while the early ones barely learn.</p>
+      ${fig("m136-13", "Each layer multiplies the gradient by about |0.01|: an exponential decrease toward the early layers")}
+      <h4>Fix 1: ReLU</h4>
+      <p>An activation must be non-linear and differentiable, and ideally it should not cause vanishing gradients. The sigmoid and tanh are flat at both ends. ReLU, f(z) = max(0, z), has derivative 1 for every positive input, so it does not shrink the backward signal, and networks with ReLU train significantly faster. It does not remove the problem entirely, because the weights still multiply.</p>
+      ${fig("m135-11", "Sigmoid and tanh have small derivatives at both ends; ReLU's derivative is constant")}
+      <h4>Fix 2: deep supervision</h4>
+      <p>Add loss functions to <b>intermediate</b> layers through small side outputs that also predict the label. Backprop runs as usual, but gradients now arrive from several losses, so the early layers get a short path. The lecture reports less vanishing gradient, more discriminative features, and lower test error without overfitting. U-Net's skip connections give gradients a short path for the same reason.</p>
+      ${fig("m138-12", "Deep supervision: side layers lat1–lat3 produce predictions from intermediate features")}
+      ${worked("Worked example: shapes in the lecture's network", `
+        <p>Input 1 × 28 × 28. conv1 = Conv2d(1, 20, 5), pool1 = MaxPool2d(2, 2), conv2 = Conv2d(20, 50, 5), pool2 = MaxPool2d(2, 2).</p>
+        <ol><li>conv1: 28 − 5 + 1 = 24, so 20 × 24 × 24. pool1: 20 × 12 × 12. That is why the first side output is Linear(12·12·20, 10).</li>
+        <li>conv2: 12 − 5 + 1 = 8, so 50 × 8 × 8. pool2: 50 × 4 × 4 = <b>800</b>, matching fc1 = Linear(800, 500) and the side output Linear(4·4·50, 10).</li></ol>`)}
+      ${idea("L2 + sigmoid has a σ′ factor that vanishes when the neuron is confidently wrong; cross-entropy cancels it (∂L/∂w = x(a − y)). In deep nets the σ′·w factors multiply, so early layers starve. Fixes: ReLU, deep supervision.")}`,
+      quick: [{t: "num", q: "What is the largest value of σ′(z) = σ(z)(1 − σ(z))?", a: 0.25, tol: .0001, why: "At z = 0: 0.5 · 0.5 = 0.25."}]},
+    {h: "Exploding gradients, momentum and batch norm", b: () => `
+      <p class="lede">The opposite failure, and two tools that make training both faster and steadier.</p>
+      <h4>Exploding gradients</h4>
+      <p>If each layer's factor is larger than 1 in size, the product grows exponentially instead: a factor of 2 over 10 layers is 2<sup>10</sup> = 1024. Updates then jump wildly and training becomes unstable. This is one of the most common training problems. The two fixes are to <b>reduce the learning rate</b> and to <b>clip the gradients</b>.</p>
+      <h4>Momentum</h4>
+      <p>Plain SGD can zig-zag across a narrow valley. Momentum adds a velocity v that remembers the direction the parameters have been moving:</p>
+      ${eq("plain SGD: w ← w − η∇L &nbsp;&nbsp;&nbsp; momentum: v ← μv − η∇L, &nbsp; w ← w + v")}
+      <p>Components of the gradient that keep flipping sign cancel out in v, and components that point the same way every step build up. The path to the minimum becomes more direct, so learning is faster and more stable. PyTorch's <span class="mono">SGD(..., momentum=0.9)</span> does the same thing. Learning-rate decay is the companion idea: big steps early, smaller steps near the minimum. Project 7's MultiStepLR multiplied the rate by 0.1 at epochs 6 and 12.</p>
+      ${fig("m1310-15", "SGD zig-zags across the valley; with momentum the path is more direct")}
+      ${worked("Worked example: momentum in a steady direction", `
+        <p>μ = 0.9, η = 0.1, v starts at 0, and the gradient is 1 at every step.</p>
+        <ol><li>v = 0.9·0 − 0.1 = −0.1.</li><li>v = 0.9·(−0.1) − 0.1 = −0.19.</li><li>v = 0.9·(−0.19) − 0.1 = <b>−0.271</b>.</li></ol>
+        <p>The step keeps growing toward −η/(1 − μ) = −1, ten times plain SGD's step of −0.1.</p>`)}
+      <h4>Batch normalization</h4>
+      <p>Training uses mini-batches, and samples differ from batch to batch. Small parameter changes are also amplified as the network gets deeper, so each layer's input distribution keeps shifting, and the layers must keep re-adapting. That slows training. Batch norm fixes the statistics of each feature over the mini-batch:</p>
+      ${eq("μ<sub>B</sub> = mean of x over the batch, &nbsp; σ²<sub>B</sub> = mean of (x − μ<sub>B</sub>)², &nbsp; x̂ = (x − μ<sub>B</sub>) / √(σ²<sub>B</sub> + ε), &nbsp; y = γx̂ + β")}
+      ${fig("m1312-9", "Normalize each feature over the mini-batch, then scale and shift with the learned γ and β")}
+      <p>Forcing zero mean and unit variance alone could cost representational power. For example, it would keep a sigmoid's inputs near 0, where the sigmoid is almost linear. So γ and β are learned with the other weights, and the layer can choose its own scale and offset. Batch norm fits into backprop like any other layer and makes training much faster.</p>
+      <p>In a conv layer the "feature" is a channel: one mean and variance per channel, over the batch and all positions (N, H, W). Layer norm uses one per image (over C, H, W), and instance norm one per image and channel (over H, W). In <span class="mono">model.train()</span> the batch statistics are used; in <span class="mono">model.eval()</span> the running averages are used instead.</p>
+      ${worked("Worked example: batch norm by hand", `
+        <p>One feature over a batch of 4: x = [2, 2, 6, 6], γ = 3, β = 0.5 (ignore ε).</p>
+        <ol><li>μ<sub>B</sub> = 4 and σ²<sub>B</sub> = (4 + 4 + 4 + 4)/4 = 4, so σ = 2.</li>
+        <li>x̂ = (x − 4)/2 = [−1, −1, 1, 1].</li>
+        <li>y = 3x̂ + 0.5 = <b>[−2.5, −2.5, 3.5, 3.5]</b>.</li></ol>`)}
+      <h4>The module's take-aways</h4>
+      <ul><li>The right loss matters (cross-entropy).</li><li>The right activation matters (ReLU).</li><li>Deep supervision reduces vanishing gradients.</li><li>A lower learning rate and gradient clipping prevent exploding gradients.</li><li>Momentum makes learning faster and more stable.</li><li>Batch normalization speeds up training significantly.</li></ul>
+      ${idea("Exploding: factors > 1 multiply; fix with a smaller learning rate or gradient clipping. Momentum: v ← μv − η∇L, w ← w + v. Batch norm: normalize per feature (per channel) over the batch, then y = γx̂ + β with γ, β learned.")}`,
+      quick: [{t: "vec", q: "Batch norm on x = [3, 5, 3, 5] with γ = 0.5 and β = 2 (ignore ε). Output y?", fmt: "4 numbers", a: [1.5,2.5,1.5,2.5], tol: .001, why: "μ = 4, σ² = 1, x̂ = [−1, 1, −1, 1], y = 0.5x̂ + 2."}]}
   ],
   practice: [
-    {t: "num", q: "A 1-D Gaussian encoder outputs (μ, ln σ²) = (3, 0). Prior N(0, 1). KL term?", a: 4.5, tol: .01, why: "½(9 + 1 − 1 − 0) = 4.5."},
-    {t: "num", q: "Encoder output (μ, ln σ²) = (1, −2). Use e<sup>−2</sup> ≈ 0.135. KL to N(0, 1)?", a: 1.0675, tol: .01, why: "½(1 + 0.135 − 1 + 2) = ½(2.135) ≈ 1.07."},
-    {t: "vec", q: "KL(N(μ, σ²) ‖ N(0, 1)) = ½(μ² + σ² − 1 − ln σ²). Which (μ, ln σ²) minimizes it?", fmt: "μ, ln σ²", a: [0, 0], tol: 0, why: "∂/∂μ = μ = 0 and ∂/∂(ln σ²) = ½(σ² − 1) = 0 so σ² = 1, ln σ² = 0."},
-    {t: "num", q: "Discrete KL(P ‖ Q) with P = (½, ½) and Q = (¼, ¾). Use ln 2 ≈ 0.693 and ln(2/3) ≈ −0.405.", a: 0.144, tol: .003, why: "½ ln(0.5/0.25) + ½ ln(0.5/0.75) = ½(0.693) + ½(−0.405) = 0.144."},
-    {t: "num", q: "Reparameterization: μ = 2, ln σ² = 0, ε = 0.3. z?", a: 2.3, tol: .001, why: "σ = exp(0) = 1, so z = 2 + 0.3."},
-    {t: "num", q: "α<sub>1</sub> = 0.9, α<sub>2</sub> = 0.8, α<sub>3</sub> = 0.5. ᾱ<sub>3</sub>?", a: 0.36, tol: .001, why: "0.9 × 0.8 × 0.5 = 0.36."},
-    {t: "num", q: "ᾱ<sub>t</sub> = 0.36, x<sub>0</sub> = 5, ε = −1. x<sub>t</sub> by the closed form?", a: 2.2, tol: .001, why: "0.6 × 5 + 0.8 × (−1) = 2.2."},
-    {t: "num", q: "ᾱ<sub>t</sub> = 0.36, x<sub>t</sub> = 2.2, predicted ε̂ = −1. x̂<sub>0</sub>?", a: 5, tol: .001, why: "(2.2 + 0.8)/0.6 = 5."},
-    {t: "num", q: "Same pixel (ᾱ = 0.36, x<sub>0</sub> = 5, ε = −1). Velocity v = √ᾱ·ε − √(1 − ᾱ)·x<sub>0</sub>?", a: -4.6, tol: .001, why: "0.6(−1) − 0.8(5) = −4.6."},
-    {t: "num", q: "ᾱ = 0.36, x<sub>t</sub> = 2.2, the network outputs v = −4.6. Predicted ε?", a: -1, tol: .001, why: "√(1 − ᾱ)x_t + √ᾱ v = 1.76 − 2.76 = −1."},
-    {t: "vec", q: "A different pixel: ᾱ<sub>t</sub> = 0.64, x<sub>t</sub> = 2.2, and the network outputs v = −0.4. Recover ε and x<sub>0</sub>.", fmt: "ε, x₀", a: [1, 2], tol: .001, why: "ε = √(1−ᾱ)x_t + √ᾱ v = 0.6(2.2) + 0.8(−0.4) = 1.32 − 0.32 = 1. x₀ = √ᾱ x_t − √(1−ᾱ) v = 0.8(2.2) + 0.6(0.4) = 1.76 + 0.24 = 2."},
-    {t: "num", q: "KL(P ‖ Q) with P = (0.9, 0.1), Q = (0.5, 0.5). Use ln 1.8 ≈ 0.588 and ln 0.2 ≈ −1.609.", a: 0.368, tol: .003, why: "0.9(0.588) + 0.1(−1.609) = 0.529 − 0.161 ≈ 0.368. (Swapping the order gives ≈ 0.511.)"},
-    {t: "mc", q: "In a DDIM sampler the final step has t′ = −1. What should ᾱ<sub>t′</sub> be, and what does the step return?", opts: ["1, so it returns x̂₀", "0, so it returns ε̂", "ᾱ₀, so it returns x₀ with a little noise", "ᾱ_t, so it returns x_t"], a: 0, why: "t′ = −1 is the clean image: √1·x̂₀ + √0·ε̂ = x̂₀. Using 0 returns the noise prediction."},
-    {t: "num", q: "One DDIM step: ᾱ<sub>t</sub> = 0.36, x<sub>t</sub> = 2.2, ε̂ = −1, ᾱ<sub>t′</sub> = 0.64. x<sub>t′</sub>?", a: 3.4, tol: .001, why: "x̂₀ = 5, then 0.8 × 5 + 0.6 × (−1) = 3.4."},
-    {t: "num", q: "First DDPM step uses t = 1 with α<sub>1</sub> = ᾱ<sub>1</sub> = 0.64 (β = 0.36). x<sub>1</sub> = 2, ε̂ = 1. The mean of x<sub>0</sub>, i.e. (x<sub>t</sub> − β/√(1 − ᾱ)·ε̂)/√α?", a: 1.75, tol: .001, why: "(2 − 0.36/0.6)/0.8 = 1.4/0.8 = 1.75."},
-    {t: "num", q: "A single forward step: x<sub>t−1</sub> = 1, α<sub>t</sub> = 0.64, β<sub>t</sub> = 0.36, ε<sub>t</sub> = 0.5. x<sub>t</sub>?", a: 1.1, tol: .001, why: "√0.64 × 1 + √0.36 × 0.5 = 0.8 + 0.3."},
-    {t: "num", q: "An ε-predicting model errs by δ in ε̂. At ᾱ = 0.2, by what factor is δ multiplied in x̂<sub>0</sub>?", a: 2, tol: .01, why: "√(1 − ᾱ)/√ᾱ = √0.8/√0.2 = √4 = 2."},
-    {t: "num", q: "SNR(t) = ᾱ/(1 − ᾱ) at ᾱ = 0.36?", a: 0.5625, tol: .001, why: "0.36/0.64."},
-    {t: "vec", q: "What does <code>torch.linspace(999, 0, 5).long()</code> contain?", fmt: "5 integers", a: [999, 749, 499, 249, 0], tol: 0, why: "linspace gives 999, 749.25, 499.5, 249.75, 0; .long() truncates toward zero. .round().long() would give 500 and 250."},
-    {t: "vec", q: "Project 9: how many numbers in one TAESD latent (4 × 16 × 16), and in one 3 × 128 × 128 face?", fmt: "latent, image", a: [1024, 49152], tol: 0, why: "4·16·16 = 1024; 3·128·128 = 49152, 48× more."},
-    {t: "mc", q: "Classifier-free guidance with w = 0 gives…", opts: ["The unconditional prediction", "The conditional prediction", "Zero noise", "Twice the conditional prediction"], a: 0, why: "ε_u + 0 · (ε_c − ε_u) = ε_u."},
-    {t: "mc", q: "How does the network learn the unconditional prediction ε<sub>θ</sub>(x<sub>t</sub>, t, ∅) in Project 9?", opts: ["Labels are replaced by a null class with probability 0.1 during training", "A second network is trained without labels", "The label is set to 0", "It is computed by averaging over both labels at test time"], a: 0, why: "Label dropout trains one network for both."},
-    {t: "mc", q: "Which statement about DDPM vs DDIM (η = 0) is true?", opts: ["DDIM is deterministic and can skip steps; DDPM adds fresh noise each step", "DDPM is deterministic; DDIM adds noise", "Both must visit all T steps", "DDIM needs a differently trained network"], a: 0, why: "DDIM reuses the same trained ε network but takes deterministic, larger steps."},
-    {t: "mc", q: "Which KL is the regularizer inside the VAE's ELBO?", opts: ["KL(q(z|x) ‖ p(z))", "KL(q(z|x) ‖ p(z|x))", "KL(p(z) ‖ p(x|z))", "KL(p(x) ‖ q(z|x))"], a: 0, why: "The encoder is pulled toward the prior. The KL to the exact posterior is the bound gap."},
-    {t: "explain", q: "<b>Short answer.</b> (a) What does the forward process do during training? (b) How is a new image generated at test time?", model: "(a) Given a real image x₀, pick a random step t and noise ε ~ N(0, I) and build x_t = √ᾱ_t x₀ + √(1 − ᾱ_t) ε directly in one step (no network involved). The network is trained to predict ε (or v) from x_t and t with a squared-error loss; the forward process supplies the noisy input and the known target. (b) Start from x_T ~ N(0, I) and repeatedly apply the network: predict the noise, remove part of it to get x_{t−1} (DDPM adds a little fresh noise; DDIM does not), stepping t down to 0. The final x₀ is the sample (decoded by the autoencoder for latent diffusion).", points: ["Forward: x_t = √ᾱ x₀ + √(1−ᾱ) ε sampled directly, no learning", "The sampled ε is the regression target", "Reverse: start from N(0, I), denoise step by step with the network", "Ends at x₀ (decode if latent)"]},
-    {t: "explain", q: "<b>Short answer.</b> The network can estimate x₀ from any x<sub>t</sub>. Why generate with many small steps instead of one jump from x<sub>T</sub> to x₀?", model: "From pure noise, many clean images are equally consistent with x_T. A network trained with squared error predicts the conditional mean E[x₀ | x_t], the average of all those images, which is a blurry blob. Taking a small step commits to only a little structure; the next prediction is made from a less noisy input where fewer images are plausible, so it can be sharper. Repeating this lets the sample settle on one specific, detailed image.", points: ["At high noise many x₀ are plausible", "MSE gives their average: blurry", "Small steps refine from less noisy inputs, so detail is added gradually"]},
-    {t: "explain", q: "<b>Derivation.</b> Starting from L<sub>v</sub> = Σ<sub>z</sub> q(z | x) log [ p(z, x) / q(z | x) ], split it into a reconstruction term and a prior-matching term. Hint: p(z, x) = p(z) p(x | z).", model: "Substitute p(z, x) = p(z) p(x | z): L_v = Σ_z q(z|x) log [ p(z) p(x|z) / q(z|x) ]. The log of a product is a sum of logs: L_v = Σ_z q(z|x) log [ p(z) / q(z|x) ] + Σ_z q(z|x) log p(x|z). The first sum is −Σ_z q log [ q(z|x)/p(z) ] = −KL(q(z|x) ‖ p(z)), the prior-matching term. The second is E_{z~q(z|x)}[ log p(x|z) ], the reconstruction term. So L_v = E_q[log p(x|z)] − KL(q(z|x) ‖ p(z)).", points: ["Substitute p(z,x) = p(z) p(x|z)", "Split the log into two sums", "First sum = −KL(q(z|x) ‖ p(z)) (flip the fraction)", "Second sum = E_q[log p(x|z)] (reconstruction)"]},
-    {t: "explain", q: "<b>Derivation.</b> Show that log p(x) = L<sub>v</sub> + KL(q(z | x) ‖ p(z | x)), and explain why this makes L<sub>v</sub> a lower bound.", model: "log p(x) = Σ_z q(z|x) log p(x) because q sums to 1 over z. By Bayes' rule p(x) = p(z,x)/p(z|x), so log p(x) = Σ_z q log [ p(z,x)/p(z|x) ]. Multiply inside by q(z|x)/q(z|x): Σ_z q log [ p(z,x)/q(z|x) ] + Σ_z q log [ q(z|x)/p(z|x) ] = L_v + KL(q(z|x) ‖ p(z|x)). A KL divergence is always ≥ 0, so L_v ≤ log p(x), with equality when q(z|x) equals the exact posterior p(z|x). Maximizing L_v therefore pushes up the likelihood.", points: ["Multiply by Σ q(z|x) = 1", "Bayes: p(x) = p(z,x)/p(z|x)", "Multiply by q/q and split the log", "KL ≥ 0 so L_v ≤ log p(x); equal when q = true posterior"]},
-    {t: "explain", q: "<b>Short answer.</b> Why can training sample x<sub>t</sub> for a random t in one step, while generation must go through many steps?", model: "During training x₀ is known, and the forward process is a fixed Gaussian chain, so q(x_t | x₀) = N(√ᾱ_t x₀, (1−ᾱ_t) I) in closed form: draw ε and build x_t directly, no network needed. At generation time x₀ is unknown; we only have x_T ~ N(0, I). The reverse step depends on the network's prediction from the current state, so we must apply it repeatedly (DDPM every step, DDIM a shorter grid), each step from a slightly less noisy state.", points: ["Training knows x₀: closed form x_t = √ᾱ x₀ + √(1−ᾱ) ε", "Forward process is fixed, no network", "Generation doesn't know x₀; starts at N(0, I)", "Must iterate network predictions step by step"]},
-    {t: "explain", q: "<b>Short answer.</b> Why does a VAE need the reparameterization trick?", model: "Training needs gradients of the loss with respect to the encoder outputs μ and σ, but z is drawn randomly from N(μ, σ²) and sampling is not differentiable. Writing z = μ + σ ⊙ ε with ε ~ N(0, I) drawn independently moves the randomness into an input; z is then a differentiable function of μ and σ, so backpropagation reaches the encoder.", points: ["Sampling blocks gradients", "z = μ + σε with ε ~ N(0, I) as a fixed input", "Gradients flow to μ and σ (the encoder)"]}
+    {"t": "vec", "q": "Max pooling with a 2 × 2 window and stride 2 on <table class=\"mat\"><tr><td>1</td><td>3</td><td>2</td><td>0</td></tr><tr><td>4</td><td>2</td><td>1</td><td>5</td></tr><tr><td>0</td><td>1</td><td>3</td><td>2</td></tr><tr><td>2</td><td>6</td><td>1</td><td>1</td></tr></table> What is the 2 × 2 output, row by row?", "fmt": "4 numbers", "a": [4, 5, 6, 3], "tol": 0, "why": "The windows are {1, 3, 4, 2} → 4, {2, 0, 1, 5} → 5, {0, 1, 2, 6} → 6 and {3, 2, 1, 1} → 3."},
+    {"t": "vec", "q": "Same pooling. The gradient arriving at the output is [[1, 2], [3, 4]]. What is the gradient at the 4 × 4 input, row by row?", "fmt": "16 numbers", "a": [0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 4, 0, 0, 3, 0, 0], "tol": 0, "why": "Pooling has no weights. Each output's gradient goes back only to the input that was the maximum: the 4 at (row 1, col 0) gets 1, the 5 at (1, 3) gets 2, the 6 at (3, 1) gets 3, the 3 at (2, 2) gets 4. Everything else gets 0."},
+    {"t": "vec", "q": "3 classes. The network predicts (0.1, 0.6, 0.3) for an image of class 3, whose label is (0, 0, 1). What error vector prediction − label is sent back from the output?", "fmt": "3 numbers", "a": [0.1, 0.6, -0.7], "tol": 0.001, "why": "Gradient descent moves against it: the true class's score goes up (−0.7 becomes an increase) and the others go down, and both lower the loss."},
+    {"t": "num", "q": "What is the largest value the sigmoid's derivative σ′(z) = σ(z)(1 − σ(z)) can take?", "a": 0.25, "tol": 0.0001, "why": "At z = 0, σ = 0.5, so σ′ = 0.5 · 0.5 = 0.25. Every sigmoid layer multiplies the backward gradient by at most 0.25."},
+    {"t": "vec", "q": "A single sigmoid neuron with input x = 1 and target y = 0 outputs a = 0.98. What is ∂L/∂w for L = ½(a − y)² and for cross-entropy?", "fmt": "L2, cross-entropy", "a": [0.0192, 0.98], "tol": 0.001, "why": "L2: (a − y)·σ′(z)·x = 0.98 · (0.98 · 0.02) · 1 ≈ 0.0192. Cross-entropy: x(a − y) = 0.98, about 50 times larger, because the σ′ factor cancels. The neuron is confidently wrong, and only cross-entropy gives it a strong push."},
+    {"t": "num", "q": "Each layer's backward factor σ′(z)·w is about 0.1. By what factor is the gradient at the first of 4 such layers smaller than at the top?", "a": 10000, "tol": 0, "why": "0.1⁴ = 1/10,000. The decrease is exponential in depth, so the early layers barely learn: the vanishing gradient problem."},
+    {"t": "num", "q": "Now each layer's factor is about 2. How many times larger is the gradient after 10 layers?", "a": 1024, "tol": 0, "why": "2¹⁰ = 1024. That is an exploding gradient: the updates jump around and training becomes unstable."},
+    {"t": "mc", "q": "Why does ReLU, max(0, z), help with vanishing gradients compared with the sigmoid or tanh?", "opts": ["Its derivative is 1 for every positive input, so it doesn't shrink the backward signal", "Its output is always between 0 and 1", "It has no derivative, so no gradient is lost", "It normalizes each mini-batch"], "a": 0, "why": "The sigmoid and tanh flatten out at both ends, where their derivatives are tiny. ReLU's derivative is constant on the positive side. The lecture still notes that ReLU alone doesn't remove the problem entirely."},
+    {"t": "mc", "q": "What is deep supervision?", "opts": ["Adding loss functions on intermediate layers (side outputs), so gradients flow back from several losses", "Training with more labeled data", "Supervising the network with a teacher network", "Freezing the early layers"], "a": 0, "why": "Each side output gives the early layers a short gradient path. The lecture's results: less vanishing gradient, more discriminative features, and lower test error without overfitting."},
+    {"t": "mc", "q": "Which two fixes does Module 13 give for exploding gradients?", "opts": ["Reduce the learning rate and clip the gradients", "Use more layers and a sigmoid", "Remove batch norm and use L2 loss", "Increase the learning rate and add momentum"], "a": 0, "why": "Both keep a single update from jumping too far. Momentum and batch norm are presented as ways to make training faster and more stable."},
+    {"t": "num", "q": "Momentum with v ← μv − η·g, then w ← w + v. Here μ = 0.9, η = 0.1, v starts at 0, and the gradient is g = 1 at every step. What is v after 3 steps?", "a": -0.271, "tol": 0.0005, "why": "v = −0.1, then 0.9·(−0.1) − 0.1 = −0.19, then 0.9·(−0.19) − 0.1 = −0.271. In a steady direction the step keeps growing toward −η/(1 − μ) = −1, ten times plain SGD's step, while directions that flip sign cancel out."},
+    {"t": "vec", "q": "Batch norm on one feature over a mini-batch of 4: x = [2, 2, 6, 6], γ = 3, β = 0.5 (ignore ε). What is the output y?", "fmt": "4 numbers", "a": [-2.5, -2.5, 3.5, 3.5], "tol": 0.001, "why": "μ = 4 and σ² = (4 + 4 + 4 + 4)/4 = 4, so x̂ = (x − 4)/2 = [−1, −1, 1, 1]. Then y = 3x̂ + 0.5."},
+    {"t": "vec", "q": "Batch norm on x = [3, 5, 3, 5] with γ = 0.5 and β = 2 (ignore ε). What is y?", "fmt": "4 numbers", "a": [1.5, 2.5, 1.5, 2.5], "tol": 0.001, "why": "μ = 4, σ² = 1, x̂ = [−1, 1, −1, 1], y = 0.5x̂ + 2."},
+    {"t": "mc", "q": "Why does batch norm end with the learned scale and shift y = γx̂ + β?", "opts": ["Forcing every feature to mean 0 and variance 1 can cost representational power (sigmoid inputs near 0 make it almost linear); γ and β let the network undo that", "To make the output a probability", "To speed up the matrix multiplication", "Because the variance can be negative"], "a": 0, "why": "γ and β are learned during training like any other weights, so the layer can choose its own mean and spread."},
+    {"t": "mc", "q": "For a conv layer with output [N, C, H, W], which values does batch norm average over to get one mean?", "opts": ["One mean per channel, over N, H and W", "One mean per image, over C, H and W", "One mean per pixel, over N", "One mean for the whole tensor"], "a": 0, "why": "Per channel over the batch and all positions. The per-image version (over C, H, W) is layer norm; per image and channel (over H, W) is instance norm."},
+    {"t": "num", "q": "The lecture's deep-supervision network takes a 1 × 28 × 28 image through Conv2d(1, 20, 5), MaxPool2d(2, 2), Conv2d(20, 50, 5) and MaxPool2d(2, 2). How many numbers go into fc1 after flattening?", "a": 800, "tol": 0, "why": "28 → 24 (5×5 conv, no padding) → 12 (pool) → 8 (conv) → 4 (pool). 50 channels × 4 × 4 = 800, which is why the slide has nn.Linear(800, 500). Its first side output takes 12·12·20 = 2880 numbers."},
+    {"t": "num", "q": "How many parameters does <code>nn.Conv2d(20, 50, 5)</code> have, including the bias?", "a": 25050, "tol": 0, "why": "50 · 20 · 5 · 5 = 25,000 weights plus 50 biases."},
+    {"t": "vec", "q": "Softmax with cross-entropy: the predicted probabilities are p = (0.7, 0.2, 0.1) and the true class is the second one. What is ∂L/∂z for the three logits?", "fmt": "3 numbers", "a": [0.7, -0.8, 0.1], "tol": 0.001, "why": "∂L/∂z<sub>k</sub> = p<sub>k</sub> − y<sub>k</sub>. No sigmoid or softmax derivative is left in it, so learning isn't slowed (Module 13.4)."},
+    {"t": "explain", "q": "<b>Short answer.</b> Why does a sigmoid neuron trained with the L2 loss learn slowly when it is confidently wrong, and how does cross-entropy fix it?", "model": "With L = ½(σ(z) − y)², the gradient is (σ(z) − y)·σ′(z)·x. When the neuron is confidently wrong, σ(z) is near 0 or 1, where the sigmoid is flat and σ′(z) is close to 0, so the gradient vanishes even though the error is large. Cross-entropy, −[y ln a + (1 − y) ln(1 − a)], has ∂L/∂a = (a − y)/(a(1 − a)), which cancels σ′(z) = a(1 − a), giving ∂L/∂w = x(a − y). The gradient is proportional to the error, so big mistakes get big corrections.", "points": ["L2 gradient has the factor σ′(z)", "σ′ ≈ 0 when the sigmoid saturates, so a confident mistake learns slowly", "Cross-entropy cancels σ′: ∂L/∂w = x(a − y), proportional to the error"]},
+    {"t": "explain", "q": "<b>Short answer.</b> Why do the early layers of a deep sigmoid network learn much more slowly than the late ones, and what can you do about it?", "model": "Backprop multiplies one factor σ′(z)·w per layer on the way down. With σ′ ≤ 0.25 and small initial weights, each factor is well below 1, so the gradient shrinks exponentially toward the early layers (the vanishing gradient). Fixes from Module 13: use ReLU, whose derivative is 1 for positive inputs; use deep supervision, adding losses on intermediate layers so the early layers get a short gradient path; batch normalization also speeds training. Using cross-entropy instead of L2 removes the output layer's σ′ factor.", "points": ["One σ′(z)·w factor per layer, each < 1", "The gradient decreases exponentially toward early layers", "Fixes: ReLU, deep supervision (also cross-entropy at the output, batch norm)"]},
+    {"t": "explain", "q": "<b>Short answer.</b> What problem does batch normalization address, what does it compute, and why are γ and β needed?", "model": "Mini-batches differ, and small parameter changes are amplified through a deep network, so each layer's input distribution keeps shifting and the layers must keep re-adapting, which slows training. Batch norm normalizes each feature over the mini-batch: x̂ = (x − μ_B)/√(σ²_B + ε). It then applies a learned scale and shift, y = γx̂ + β, because forcing every feature to zero mean and unit variance can reduce what the layer can represent (for example, it keeps sigmoid inputs in their almost-linear region). It fits into backprop and makes training much faster.", "points": ["Shifting input distributions between layers/batches slow training", "Normalize per feature over the mini-batch with μ_B, σ²_B (+ε)", "Learned γ, β restore representational power"]}
   ],
   code: [
-    {t: "bug", q: "q_sample should return x<sub>t</sub> for a batch x0 of shape [8, 4, 16, 16] and t of shape [8]. It crashes with <code>RuntimeError: The size of tensor a (8) must match the size of tensor b (16) at non-singleton dimension 3</code>. There are exactly 2 bugs.",
-     lines: ["def q_sample(x0, t, noise, alpha_bars):", "    ab = alpha_bars[t]", "    return ab.sqrt() * x0 + (1 - ab) * noise"], bugs: [[2], [3]],
-     fixes: ["    ab = alpha_bars[t].view(-1, 1, 1, 1)", "    return ab.sqrt() * x0 + (1 - ab).sqrt() * noise"], fix: "alpha_bars[t] has shape [8]; it must be [8, 1, 1, 1] to broadcast against the batch. The noise coefficient is √(1 − ᾱ), not 1 − ᾱ, so x_t keeps unit variance."},
-    {t: "bug", q: "An ε-prediction training loss. Training drives the loss down, but sampling gives garbage. There are exactly 2 bugs.",
-     lines: ["def diffusion_loss(model, x0, t, noise, alpha_bars):", "    x_t = q_sample(x0, t, noise, alpha_bars)", "    pred = model(x0, t)", "    return F.mse_loss(pred, x_t)"], bugs: [[3], [4]],
-     fixes: ["    pred = model(x_t, t)", "    return F.mse_loss(pred, noise)"], fix: "The network must see the noisy input x_t (at test time it never sees x₀), and its target is the noise we sampled, not x_t."},
-    {t: "bug", q: "A VAE loss. During training the KL term goes negative and logvar runs off to −∞. There are exactly 2 bugs.",
-     lines: ["def vae_loss(x, encoder, decoder):", "    mu, logvar = encoder(x)", "    eps = torch.randn_like(mu)", "    z = mu + logvar * eps", "    x_hat = decoder(z)", "    recon = F.mse_loss(x_hat, x, reduction='sum')", "    kl = 0.5 * torch.sum(mu**2 + logvar.exp() - 1 + logvar)", "    return recon + kl"], bugs: [[4], [7]],
-     fixes: ["    z = mu + torch.exp(0.5 * logvar) * eps", "    kl = 0.5 * torch.sum(mu**2 + logvar.exp() - 1 - logvar)"], fix: "The reparameterization uses σ = exp(½ logvar), not the log-variance. The Gaussian KL is ½(μ² + σ² − 1 − ln σ²); with +logvar the loss rewards logvar → −∞."},
-    {t: "bug", q: "DDIM from x_T. The output is not an image: it equals the network's last noise prediction. There is exactly 1 bug.",
-     lines: ["def ddim_step(eps, x_t, t, t_prev, alpha_bars):", "    ab = alpha_bars[t]", "    ab_prev = alpha_bars[t_prev] if t_prev >= 0 else torch.tensor(0.0)", "    x0 = (x_t - (1 - ab).sqrt() * eps) / ab.sqrt()", "    return ab_prev.sqrt() * x0 + (1 - ab_prev).sqrt() * eps"], bugs: [[3]],
-     fixes: ["    ab_prev = alpha_bars[t_prev] if t_prev >= 0 else torch.tensor(1.0)"], fix: "t_prev = −1 is the clean image, where ᾱ = 1, so the last step returns x̂₀. With ᾱ = 0 it returns 0·x̂₀ + 1·ε."},
-    {t: "bug", q: "DDIM with v-prediction (line 11 is correct). The returned samples equal x_T exactly. There is exactly 1 bug.",
-     lines: ["@torch.no_grad()", "def ddim_sample(model, x_T, alpha_bars, num_steps=50, y=None):", "    T = len(alpha_bars)", "    ts = torch.linspace(T - 1, 0, num_steps).long()", "    x = x_T", "    for i in range(num_steps):", "        t = ts[i]", "        ab = alpha_bars[t]", "        ab_prev = alpha_bars[ts[i + 1]] if i + 1 < num_steps else torch.tensor(1.0)", "        v = model(x, t, y)", "        eps = (1 - ab).sqrt() * x + ab.sqrt() * v", "        x0 = (x - (1 - ab).sqrt() * eps) / ab.sqrt()", "        x = ab.sqrt() * x0 + (1 - ab).sqrt() * eps", "    return x"], bugs: [[13]],
-     fixes: ["        x = ab_prev.sqrt() * x0 + (1 - ab_prev).sqrt() * eps"], fix: "Re-noising with the current ᾱ undoes line 12 exactly, so x never changes. The step must move to the earlier level ᾱ_prev."},
-    {t: "bug", q: "Classifier-free guidance. Changing w has no effect on the samples at all. There are exactly 2 bugs.",
-     lines: ["def guided_eps(model, x, t, y, w):", "    eps_c = model(x, t, y)", "    eps_u = model(x, t, y)", "    return eps_c + w * (eps_c - eps_u)"], bugs: [[3], [4]],
-     fixes: ["    eps_u = model(x, t, torch.full_like(y, NULL_CLASS))", "    return eps_u + w * (eps_c - eps_u)"], fix: "The unconditional pass needs the null label; with y twice the difference is 0. Guidance starts from ε_u, so that w = 0 is unconditional and w = 1 is conditional."},
-    {t: "fill", q: "Convert a v prediction to noise. <code>ab</code> is ᾱ<sub>t</sub> as a tensor, already broadcastable.", src: "eps = ____",
-     accept: ["(1-ab).sqrt()*x+ab.sqrt()*v", "ab.sqrt()*v+(1-ab).sqrt()*x", "torch.sqrt(1-ab)*x+torch.sqrt(ab)*v", "torch.sqrt(ab)*v+torch.sqrt(1-ab)*x", "(1-ab)**0.5*x+ab**0.5*v", "ab**0.5*v+(1-ab)**0.5*x"], model: "(1 - ab).sqrt() * x + ab.sqrt() * v"},
-    {t: "fill", q: "Linear schedule: <code>betas</code> is a [T] tensor. Build ᾱ for every step.", src: "alpha_bars = ____",
-     accept: ["torch.cumprod(1-betas,dim=0)", "torch.cumprod(1-betas,0)", "(1-betas).cumprod(0)", "(1-betas).cumprod(dim=0)"], model: "torch.cumprod(1 - betas, dim=0)"}
+    {"t": "bug", "q": "<code>batch_norm</code> should match PyTorch's training-mode batch norm for a [N, C, H, W] input, with one γ and β per channel. For an [8, 16, 32, 32] input it raises <code>RuntimeError: The size of tensor a (32) must match the size of tensor b (16) at non-singleton dimension 3</code>. Once that is fixed, a channel whose values are all equal comes out as NaN, and the other channels are normalized with the wrong statistics. There are exactly 3 bugs.", "lines": ["def batch_norm(x, gamma, beta, eps=1e-5):", "    mu = x.mean(dim=(0, 2, 3), keepdim=True)", "    var = ((x - mu) ** 2).mean(dim=(1, 2, 3), keepdim=True)", "    x_hat = (x - mu) / var.sqrt()", "    return gamma.view(1, -1, 1, 1) * x_hat + beta"], "bugs": [[3], [4], [5]], "fixes": ["    var = ((x - mu) ** 2).mean(dim=(0, 2, 3), keepdim=True)", "    x_hat = (x - mu) / (var + eps).sqrt()", "    return gamma.view(1, -1, 1, 1) * x_hat + beta.view(1, -1, 1, 1)"], "fix": "The variance must be taken over the same axes as the mean: batch and space, one value per channel (dim=(1, 2, 3) is per image, which is layer norm). ε keeps a constant channel from dividing 0 by 0. β is per channel, so it needs the same view as γ; a bare [C] tensor is lined up with the width. With the three fixes it matches F.batch_norm in training mode (checked by running it)."},
+    {"t": "bug", "q": "A classifier for 10 classes trained with <code>F.cross_entropy</code>. Training is very slow, and the loss never drops below about 1.46, even on images the network gets right. There is exactly 1 bug.", "lines": ["def forward(self, x):", "    z = self.fc2(self.fc1(self.features(x).flatten(1)).relu())", "    return z.softmax(dim=1)", "", "loss = F.cross_entropy(model(images), labels)"], "bugs": [[3]], "fixes": ["    return z"], "fix": "F.cross_entropy takes raw logits and applies the softmax itself (the lecture's deep-supervision code notes the same thing). Here the softmax runs twice, so its inputs are squeezed into [0, 1]. Even a perfect one-hot output gives softmax probability e/(e + 9) ≈ 0.23 for the true class, so the loss can't fall below −ln 0.23 ≈ 1.46, and the gradients are small."},
+    {"t": "fill", "q": "Momentum update: given the velocity <code>v</code>, momentum <code>mu</code>, learning rate <code>lr</code> and gradient <code>grad</code>, compute the new velocity (then <code>w = w + v</code>).", "src": "v = ____", "accept": ["mu*v-lr*grad", "-lr*grad+mu*v", "mu*v-grad*lr", "v*mu-lr*grad"], "model": "mu * v - lr * grad"},
+    {"t": "fill", "q": "ReLU of a tensor <code>z</code> using a function from the exam's reference table.", "src": "out = ____", "accept": ["z.clamp_min(0)", "z.clamp(min=0)", "torch.clamp(z,min=0)", "torch.clamp_min(z,0)", "torch.relu(z)", "z.relu()", "F.relu(z)"], "model": "z.clamp_min(0)"},
+    {"t": "vec", "q": "What does this print?<pre><code>a = torch.tensor([0.5, 0.9, 0.99])\nprint(a * (1 - a))</code></pre>", "fmt": "3 numbers", "a": [0.25, 0.09, 0.0099], "tol": 0.0005, "why": "If a = σ(z), then a(1 − a) is σ′(z). As the sigmoid saturates, its derivative drops from 0.25 to about 0.01."}
   ]
 }
 ];
 
+const OFFICIAL = [
+{
+"id": "1.1a",
+"u": "morph",
+"t": "vec",
+"q": "<b>1.1 (a)</b> In Figure 1, A = (8, 12), B = (4, 4), C = (12, 6), with A ↔ α, B ↔ β, C ↔ γ. Find the point for each barycentric coordinate, in this order: (2/3, 1/6, 1/6), (1/6, 2/3, 1/6), (5/12, 1/12, 1/2).<figure class=\"slide\"><img src=\"slides/practice-fig1.png\" alt=\"Practice exam Figure 1: triangle A = (8, 12), B = (4, 4), C = (12, 6) with points p1, p2, p3\" loading=\"lazy\"><figcaption>Figure 1 of the practice exam</figcaption></figure>",
+"fmt": "x, y for each row, in order (6 numbers)",
+"a": [
+8,
+9.666666666666666,
+6,
+5.666666666666667,
+9.666666666666666,
+8.333333333333334
+],
+"tol": 0.01,
+"why": "Official key: (2/3, 1/6, 1/6) → p<sub>2</sub> = (8, 9.67); (1/6, 2/3, 1/6) → p<sub>1</sub> = (6, 5.67); (5/12, 1/12, 1/2) → p<sub>3</sub> = (9.67, 8.33). For example (2/3)(8, 12) + (1/6)(4, 4) + (1/6)(12, 6) = (16/3 + 2/3 + 2, 8 + 2/3 + 1) = (8, 29/3).",
+"official": true
+},
+{
+"id": "1.1b",
+"u": "morph",
+"t": "vec",
+"q": "<b>1.1 (b)</b> The triangle is transformed so that A = (6, 12), B = (12, 6), C = (12, 24). Compute the new positions of p<sub>1</sub> = (1/6, 2/3, 1/6), p<sub>2</sub> = (2/3, 1/6, 1/6) and p<sub>3</sub> = (5/12, 1/12, 1/2), keeping their positions relative to the vertices.",
+"fmt": "p1 x, y, p2 x, y, p3 x, y",
+"a": [
+11,
+10,
+8,
+13,
+9.5,
+17.5
+],
+"tol": 0.01,
+"why": "Official key: same coordinates, new vertices: p<sub>1</sub> = (11, 10), p<sub>2</sub> = (8, 13), p<sub>3</sub> = (9.5, 17.5). For p<sub>1</sub>: (1/6)(6, 12) + (2/3)(12, 6) + (1/6)(12, 24) = (1 + 8 + 2, 2 + 4 + 4).",
+"official": true
+},
+{
+"id": "1.2",
+"u": "morph",
+"t": "bug",
+"q": "<b>1.2</b> The function computes the barycentric coordinates of every pixel with respect to the Delaunay triangulation <code>Tri</code> of the intermediate shape; <code>ABC_Inter_inv_set[k]</code> is the inverse of triangle k's matrix [[a<sub>x</sub>, b<sub>x</sub>, c<sub>x</sub>], [a<sub>y</sub>, b<sub>y</sub>, c<sub>y</sub>], [1, 1, 1]]. Line 20 has no error. For the pixel (4, 5) in the triangle A = (2, 1), B = (10, 1), C = (2, 9), it returns (α, β, γ) = (5.75, 0.25, 4.125). The expected result is (0.25, 0.25, 0.5). There are exactly 2 bugs (a bug may span more than one line).",
+"lines": [
+"def get_barycentric_coordinates(size_H, size_W,",
+"                                 Tri, ABC_Inter_inv_set):",
+"    \"\"\"",
+"    Computes alpha, beta, gamma",
+"    size_H - Height of Image",
+"    size_W - Width of Image",
+"    Tri - Delaunay triangulation (generated from scipy.spatial)",
+"    ABC_Inter_inv_set - Stack of all inverted ABC matrices",
+"    \"\"\"",
+"",
+"    # Generate x, y meshgrid",
+"    x, y = np.meshgrid(np.arange(size_W), np.arange(size_H))",
+"    x = x.flatten()",
+"    y = y.flatten()",
+"",
+"    # all points in img (size_H*size_W, 2) as x,y system",
+"    empty_points = np.array(list(zip(x, y)))",
+"",
+"    # Find the tris where these points live in, NO ERROR IN THIS LINE",
+"    find_simplex_tris = Tri.find_simplex(empty_points)",
+"",
+"    # compute alpha, beta, gamma",
+"    all_Inter_inv_ABC = ABC_Inter_inv_set[find_simplex_tris]",
+"",
+"    alpha = all_Inter_inv_ABC[:, 0, 0] * empty_points[:, 0] + \\",
+"            all_Inter_inv_ABC[:, 0, 1] * empty_points[:, 1] + \\",
+"            all_Inter_inv_ABC[:, 0, 2] * empty_points[:, -1]",
+"",
+"    beta = all_Inter_inv_ABC[:, 1, 0] * empty_points[:, 0] + \\",
+"           all_Inter_inv_ABC[:, 1, 1] * empty_points[:, 1] + \\",
+"           all_Inter_inv_ABC[:, 1, 2] * 1",
+"",
+"    gamma = all_Inter_inv_ABC[:, 0, 2] * empty_points[:, 0] + \\",
+"            all_Inter_inv_ABC[:, 1, 2] * empty_points[:, 1] + \\",
+"            all_Inter_inv_ABC[:, 2, 2] * 1",
+"",
+"    return alpha, beta, gamma"
+],
+"bugs": [
+[
+27
+],
+[
+33,
+34
+]
+],
+"fixes": [
+"            all_Inter_inv_ABC[:, 0, 2] * 1",
+"    gamma = all_Inter_inv_ABC[:, 2, 0] * empty_points[:, 0] + \\\n            all_Inter_inv_ABC[:, 2, 1] * empty_points[:, 1] + \\"
+],
+"fix": "Official key: line 27: the third entry of [x, y, 1] is 1, not y: <code>all_Inter_inv_ABC[:, 0, 2] * 1</code>. Lines 33–34: γ must use <b>row</b> 2 of the inverse, not column 2: [:, 2, 0] and [:, 2, 1] instead of [:, 0, 2] and [:, 1, 2].",
+"official": true
+},
+{
+"id": "1.3a",
+"u": "morph",
+"t": "explain",
+"q": "<b>1.3 (a)</b> What is the benefit of using barycentric coordinates, as opposed to pure x-y pairs, for image morphing? (1–2 sentences)",
+"model": "Barycentric coordinates are unchanged by the affine map between corresponding triangles, so the same (α, β, γ) gives the corresponding point in every image; x-y pairs do not carry over.",
+"points": [
+"(α, β, γ) are unchanged by the affine map between corresponding triangles",
+"So the same weights give the corresponding point in every image; x-y pairs don't"
+],
+"official": true
+},
+{
+"id": "1.3b",
+"u": "morph",
+"t": "explain",
+"q": "<b>1.3 (b)</b> Why should a triangulation be consistent with the boundaries within an image (for example, the outline of a face)? (1–2 sentences)",
+"model": "Each triangle gets one affine map, so a triangle that crosses a boundary (e.g., face and background) smears it. Points along boundaries keep each triangle inside one region.",
+"points": [
+"Each triangle gets one affine map",
+"A triangle across a boundary smears the two regions",
+"Points along the boundary keep each triangle in one region"
+],
+"official": true
+},
+{
+"id": "2.1a",
+"u": "blend",
+"t": "explain",
+"q": "<b>2.1 (a)</b> Blend the masked source pixels into the target with Poisson blending. The index matrix numbers the pixels inside the mask row by row; these are the unknowns f<sub>1</sub>, …, f<sub>7</sub>, and we solve Af = b.<div class=\"matwrap\">s = <table class=\"mat\"><tr><td>6</td><td>5</td><td>2</td><td>1</td><td>2</td></tr><tr><td>1</td><td>3</td><td>4</td><td>3</td><td>5</td></tr><tr><td>2</td><td>5</td><td>1</td><td>2</td><td>4</td></tr><tr><td>1</td><td>3</td><td>2</td><td>4</td><td>2</td></tr><tr><td>2</td><td>4</td><td>3</td><td>4</td><td>8</td></tr></table> t = <table class=\"mat\"><tr><td>7</td><td>2</td><td>3</td><td>6</td><td>2</td></tr><tr><td>5</td><td>1</td><td>4</td><td>1</td><td>8</td></tr><tr><td>7</td><td>3</td><td>2</td><td>5</td><td>6</td></tr><tr><td>2</td><td>5</td><td>7</td><td>6</td><td>2</td></tr><tr><td>3</td><td>7</td><td>2</td><td>3</td><td>9</td></tr></table> Laplacian = <table class=\"mat\"><tr><td>0</td><td>-1</td><td>0</td></tr><tr><td>-1</td><td>4</td><td>-1</td></tr><tr><td>0</td><td>-1</td><td>0</td></tr></table></div><div class=\"matwrap\">mask = <table class=\"mat\"><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>1</td><td>1</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>1</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></table> index = <table class=\"mat\"><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>1</td><td>2</td><td>0</td></tr><tr><td>0</td><td>3</td><td>4</td><td>5</td><td>0</td></tr><tr><td>0</td><td>6</td><td>7</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></table></div>Find the matrix A. Drawing it is sufficient: write it on paper, then compare.",
+"modelHtml": "<table class=\"mat\"><tr><td>4</td><td>-1</td><td>0</td><td>-1</td><td>0</td><td>0</td><td>0</td></tr><tr><td>-1</td><td>4</td><td>0</td><td>0</td><td>-1</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>4</td><td>-1</td><td>0</td><td>-1</td><td>0</td></tr><tr><td>-1</td><td>0</td><td>-1</td><td>4</td><td>-1</td><td>0</td><td>-1</td></tr><tr><td>0</td><td>-1</td><td>0</td><td>-1</td><td>4</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>-1</td><td>0</td><td>0</td><td>4</td><td>-1</td></tr><tr><td>0</td><td>0</td><td>0</td><td>-1</td><td>0</td><td>-1</td><td>4</td></tr></table>",
+"points": [
+"4 on the diagonal",
+"−1 for each pair of in-mask neighbors: f1–f2, f1–f4, f2–f5, f3–f4, f3–f6, f4–f5, f4–f7, f6–f7",
+"Diagonal neighbors (like f5 and f7) don't count; A is symmetric"
+],
+"official": true
+},
+{
+"id": "2.1b",
+"u": "blend",
+"t": "vec",
+"q": "<b>2.1 (b)</b> Blend the masked source pixels into the target with Poisson blending. The index matrix numbers the pixels inside the mask row by row; these are the unknowns f<sub>1</sub>, …, f<sub>7</sub>, and we solve Af = b.<div class=\"matwrap\">s = <table class=\"mat\"><tr><td>6</td><td>5</td><td>2</td><td>1</td><td>2</td></tr><tr><td>1</td><td>3</td><td>4</td><td>3</td><td>5</td></tr><tr><td>2</td><td>5</td><td>1</td><td>2</td><td>4</td></tr><tr><td>1</td><td>3</td><td>2</td><td>4</td><td>2</td></tr><tr><td>2</td><td>4</td><td>3</td><td>4</td><td>8</td></tr></table> t = <table class=\"mat\"><tr><td>7</td><td>2</td><td>3</td><td>6</td><td>2</td></tr><tr><td>5</td><td>1</td><td>4</td><td>1</td><td>8</td></tr><tr><td>7</td><td>3</td><td>2</td><td>5</td><td>6</td></tr><tr><td>2</td><td>5</td><td>7</td><td>6</td><td>2</td></tr><tr><td>3</td><td>7</td><td>2</td><td>3</td><td>9</td></tr></table> Laplacian = <table class=\"mat\"><tr><td>0</td><td>-1</td><td>0</td></tr><tr><td>-1</td><td>4</td><td>-1</td></tr><tr><td>0</td><td>-1</td><td>0</td></tr></table></div><div class=\"matwrap\">mask = <table class=\"mat\"><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>1</td><td>1</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>1</td><td>0</td></tr><tr><td>0</td><td>1</td><td>1</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></table> index = <table class=\"mat\"><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>1</td><td>2</td><td>0</td></tr><tr><td>0</td><td>3</td><td>4</td><td>5</td><td>0</td></tr><tr><td>0</td><td>6</td><td>7</td><td>0</td><td>0</td></tr><tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></table></div>Find the vector b. Show your calculations.",
+"fmt": "b1, …, b7",
+"a": [
+11,
+14,
+19,
+-9,
+8,
+9,
+5
+],
+"tol": 0,
+"why": "Official key: b<sub>i</sub> = source Laplacian + target values of neighbors outside the mask: 7 + 4, 0 + 14, 11 + 8, −9 + 0, −4 + 12, 0 + 9, −3 + 8, so b = [11, 14, 19, −9, 8, 9, 5]ᵀ. For f<sub>1</sub> (row 1, column 2): 4·4 − (2 + 1 + 3 + 3) = 7, and its outside neighbors are 3 (up) and 1 (left) in t.",
+"official": true
+},
+{
+"id": "2.2a",
+"u": "blend",
+"t": "vec",
+"q": "<b>2.2 (a)</b> Suppose the images in 2.1 are RGB and we use the same mask. What are the shapes of A and b? Does A change from one color channel to another?",
+"fmt": "A rows, A cols, b rows, b cols",
+"a": [
+7,
+7,
+7,
+3
+],
+"tol": 0,
+"why": "Official key: A: 7 × 7, the same for all channels (it depends only on the mask). b: 7 × 3, one column per channel.",
+"official": true
+},
+{
+"id": "2.2b",
+"u": "blend",
+"t": "explain",
+"q": "<b>2.2 (b)</b> What are the 5 steps you would follow to find the result image when using Poisson image blending?",
+"model": "Index the masked pixels; build A; compute b for each channel; solve Af = b; write f into the target.",
+"points": [
+"Index the masked pixels",
+"Build A",
+"Compute b for each channel",
+"Solve Af = b",
+"Write f into the target"
+],
+"official": true
+},
+{
+"id": "3.1a",
+"u": "pose",
+"t": "vec",
+"q": "<b>3.1 (a)</b> A top-down hand pose estimator crops a square around the detected hand and resizes it to 112 × 112; the network outputs 21 heatmaps of 112 × 112, each a Gaussian with peak 1 and σ = 2 at its joint. The detector returns the box (x<sub>1</sub>, y<sub>1</sub>, x<sub>2</sub>, y<sub>2</sub>) = (412, 150, 524, 230). The crop has the box's center and side 1.5 × the box's longer side. Find the crop's top-left corner and side length.",
+"fmt": "x, y, side",
+"a": [
+384,
+106,
+168
+],
+"tol": 0,
+"why": "Official key: side 1.5 · 112 = 168, centered at (468, 190): top-left (384, 106).",
+"official": true
+},
+{
+"id": "3.1b",
+"u": "pose",
+"t": "vec",
+"q": "<b>3.1 (b)</b> Same crop. The index fingertip is at (450, 160) in the original image. Where is the peak of its target heatmap, and what is the target value 2 heatmap pixels to the right of the peak? (e<sup>−1/2</sup> ≈ 0.61)",
+"fmt": "x, y, value",
+"a": [
+44,
+36,
+0.61
+],
+"tol": 0.005,
+"why": "Official key: scale 112/168 = 2/3: ((450 − 384)·2/3, (160 − 106)·2/3) = (44, 36). Two pixels away: e<sup>−4/8</sup> = e<sup>−1/2</sup> ≈ 0.61.",
+"official": true
+},
+{
+"id": "3.1c",
+"u": "pose",
+"t": "explain",
+"q": "<b>3.1 (c)</b> Same crop. The thumb tip is at (600, 160). Where would it be in the heatmap? The data loader gives this joint a keypoint weight of 0, so it is left out of the loss. Why is this better than training on an all-zero target heatmap for it?",
+"model": "The thumb maps to x = (600 − 384)·2/3 = 144 > 111, outside the crop. An all-zero target would teach “no thumb”; weight 0 removes it from the loss.",
+"points": [
+"(144, 36): x = 144 is past the last column (111), outside the crop",
+"An all-zero target teaches “no thumb”, a false label",
+"Weight 0 removes the joint from the loss"
+],
+"official": true
+},
+{
+"id": "3.2",
+"u": "pose",
+"t": "bug",
+"q": "<b>3.2</b> This ShallowUNet should follow the U-Net design: a contracting path, an expansive path with skip connections, and heatmaps at the input's resolution. ConvBlock(c_in, c_out) is two 3×3 convolutions with padding 1, each followed by batch norm and ReLU, so it keeps the spatial size. It is built with ShallowUNet(in_channel=3, out_channel=21, D=16) and called on (1, 3, 128, 128). It raises at line 29: <code>RuntimeError: Sizes of tensors must match except in dimension 3. Expected size 128 but got size 64 for tensor number 1 in the list.</code> The expected output shape is (1, 21, 128, 128). There are exactly 3 bugs, each breaking a U-Net principle (spatial resolution, encoder–decoder symmetry, or skip connections).",
+"lines": [
+"class ShallowUNet(nn.Module):",
+"    def __init__(self, in_channel=3, out_channel=21, D=16):",
+"        super().__init__()",
+"        # Contracting path",
+"        self.conv_down1 = ConvBlock(in_channel, D)",
+"        self.conv_down2 = ConvBlock(D, D * 2)",
+"        self.conv_down3 = ConvBlock(D * 2, D * 4)",
+"        self.conv_bottleneck = ConvBlock(D * 4, D * 8)",
+"",
+"        # Expansive path",
+"        self.conv_up1 = ConvBlock(D * 8 + D * 4, D * 4)",
+"        self.conv_up2 = ConvBlock(D * 4 + D * 2, D * 2)",
+"        self.conv_up3 = ConvBlock(D * 2 + D, D)",
+"",
+"        # Output head",
+"        self.conv_out = nn.Conv2d(D, out_channel, kernel_size=1, stride=2, bias=False)",
+"",
+"        # Pooling and upsampling",
+"        self.maxpool = nn.MaxPool2d(2)",
+"        self.upsample = nn.Upsample(scale_factor=4, mode='bilinear',",
+"                                    align_corners=False)",
+"",
+"    def forward(self, x):",
+"        conv_d1 = self.conv_down1(x)",
+"        conv_d2 = self.conv_down2(self.maxpool(conv_d1))",
+"        conv_d3 = self.conv_down3(self.maxpool(conv_d2))",
+"        conv_b = self.conv_bottleneck(self.maxpool(conv_d3))",
+"",
+"        conv_u1 = self.conv_up1(torch.cat([self.upsample(conv_b), conv_d3], dim=-1))",
+"        conv_u2 = self.conv_up2(torch.cat([self.upsample(conv_u1), conv_d2], dim=1))",
+"        conv_u3 = self.conv_up3(torch.cat([self.upsample(conv_u2), conv_d1], dim=1))",
+"",
+"        out = self.conv_out(conv_u3)",
+"        return out"
+],
+"bugs": [
+[
+16
+],
+[
+20,
+21
+],
+[
+29
+]
+],
+"fixes": [
+"        self.conv_out = nn.Conv2d(D, out_channel, kernel_size=1, stride=1, bias=False)",
+"        self.upsample = nn.Upsample(scale_factor=2, mode='bilinear',",
+"        conv_u1 = self.conv_up1(torch.cat([self.upsample(conv_b), conv_d3], dim=1))"
+],
+"fix": "Official key: line 16: stride=1 (stride 2 halves the output). Lines 20–21: scale_factor=2 (each stage undoes one 2× pool). Line 29: torch.cat([...], dim=1) (concatenate channels, not width).",
+"official": true
+},
+{
+"id": "3.3a",
+"u": "pose",
+"t": "explain",
+"q": "<b>3.3 (a)</b> Why do we need skip connections in the U-Net architecture?",
+"model": "Pooling discards spatial detail: the bottleneck knows which joint but only roughly where. Skip connections pass high-resolution encoder features to the decoder, so the heatmaps are precise (and gradients reach early layers more easily).",
+"points": [
+"Pooling discards spatial detail; the bottleneck knows which joint but only roughly where",
+"Skips pass high-resolution encoder features to the decoder → precise heatmaps",
+"Gradients reach early layers more easily"
+],
+"official": true
+},
+{
+"id": "3.3b",
+"u": "pose",
+"t": "explain",
+"q": "<b>3.3 (b)</b> Why does the network predict one heatmap per joint instead of directly regressing the 42 numbers (x<sub>j</sub>, y<sub>j</sub>) of the 21 joints with a fully connected output layer?",
+"model": "Heatmaps keep the output spatial, so the convolutions only answer “is joint j here?” at each pixel, with dense supervision. Regressing coordinates requires a hard, global image-to-number mapping, discards spatial structure, needs many FC parameters, and cannot represent uncertainty or several candidate locations.",
+"points": [
+"Heatmaps keep the output spatial: “is joint j here?” at each pixel, dense supervision",
+"Regression is a hard global mapping that discards spatial structure and needs many FC parameters",
+"Regression can't represent uncertainty or several candidates"
+],
+"official": true
+},
+{
+"id": "4.1a",
+"u": "det",
+"t": "vec",
+"q": "<b>4.1 (a)</b> A 128 × 128 image is split into an 8 × 8 grid of 16 × 16 cells, one box per cell: channel 0 confidence, 1–2 center offset ÷ 16, 3–4 width and height ÷ 128, 5–7 class probabilities. Classes: 0 = pedestrian, 1 = traffic light, 2 = car. Labels write each box into the cell containing its center. Score = confidence × highest class probability. Post-processing drops scores below a threshold, then runs NMS per class (keep the best, remove same-class boxes with IoU &gt; 0.5). A kept detection is a TP if its IoU with an unmatched same-class ground truth is ≥ 0.5.<br><br>Ground truth: G<sub>1</sub> = (0, 34, 26, 46, 54), G<sub>2</sub> = (0, 38, 22, 50, 50), G<sub>3</sub> = (2, 70, 84, 110, 116), G<sub>4</sub> = (2, 80, 84, 120, 116). The network is perfect (every cell outputs exactly its training label) and the score threshold is 0.3. Which cell (row, column) is responsible for each box? Compute IoU(G<sub>3</sub>, G<sub>4</sub>).",
+"fmt": "G1 row, col, G2 row, col, G3 row, col, G4 row, col, IoU",
+"a": [
+2,
+2,
+2,
+2,
+6,
+5,
+6,
+6,
+0.6
+],
+"tol": 0.001,
+"why": "Official key: G<sub>1</sub>, G<sub>2</sub>: cell (2, 2); G<sub>3</sub>: (6, 5); G<sub>4</sub>: (6, 6). IoU(G<sub>3</sub>, G<sub>4</sub>) = 960/1600 = 0.6. The centers are (40, 40), (44, 36), (90, 100) and (100, 100); the intersection is 30 × 32 = 960 and each box is 40 × 32 = 1280.",
+"official": true
+},
+{
+"id": "4.1b",
+"u": "det",
+"t": "explain",
+"q": "<b>4.1 (b)</b> A 128 × 128 image is split into an 8 × 8 grid of 16 × 16 cells, one box per cell: channel 0 confidence, 1–2 center offset ÷ 16, 3–4 width and height ÷ 128, 5–7 class probabilities. Classes: 0 = pedestrian, 1 = traffic light, 2 = car. Labels write each box into the cell containing its center. Score = confidence × highest class probability. Post-processing drops scores below a threshold, then runs NMS per class (keep the best, remove same-class boxes with IoU &gt; 0.5). A kept detection is a TP if its IoU with an unmatched same-class ground truth is ≥ 0.5.<br><br>Ground truth: G<sub>1</sub> = (0, 34, 26, 46, 54), G<sub>2</sub> = (0, 38, 22, 50, 50), G<sub>3</sub> = (2, 70, 84, 110, 116), G<sub>4</sub> = (2, 80, 84, 120, 116). The network is perfect (every cell outputs exactly its training label) and the score threshold is 0.3. Which ground-truth boxes are detected? Explain what causes each miss. Would lowering the score threshold to 0 recover any of them?",
+"model": "One of G1/G2 and one of G3/G4 are detected. G1 and G2 share a cell, which stores one box; NMS removes one car (same class, IoU 0.6 > 0.5). Lowering the score threshold recovers neither.",
+"points": [
+"One of G1/G2 and one of G3/G4 are detected",
+"G1 and G2 share cell (2, 2), which stores one box",
+"NMS removes one car: same class, IoU 0.6 > 0.5",
+"A lower threshold recovers neither"
+],
+"official": true
+},
+{
+"id": "4.1c",
+"u": "det",
+"t": "explain",
+"q": "<b>4.1 (c)</b> For each cause in (b), propose one change to the detector or its post-processing that fixes it, and give one cost of that change.",
+"model": "Collision: several boxes (anchors) per cell or a finer grid; cost: more outputs and more background imbalance. NMS: higher IoU threshold or Soft-NMS; cost: more duplicate boxes, lower precision.",
+"points": [
+"Collision: more boxes/anchors per cell or a finer grid; cost: more outputs, more background imbalance",
+"NMS: higher IoU threshold or Soft-NMS; cost: more duplicates, lower precision"
+],
+"official": true
+},
+{
+"id": "4.2a",
+"u": "det",
+"t": "vec",
+"q": "<b>4.2 (a)</b> A test set has 4 ground-truth pedestrians. Two detectors each output six detections, in score order 0.95, 0.90, 0.80, 0.70, 0.60, 0.50. Detector A: TP, TP, FP, TP, FP, FP. Detector B: FP, TP, TP, TP, FP, FP. Compute the precision and recall of each detector at score threshold 0.65.",
+"fmt": "precision A, recall A, precision B, recall B",
+"a": [
+0.75,
+0.75,
+0.75,
+0.75
+],
+"tol": 0.001,
+"why": "Official key: both: precision = 3/4, recall = 3/4 (the top four detections hold 3 TPs out of 4 ground truths).",
+"official": true
+},
+{
+"id": "4.2b",
+"u": "det",
+"t": "vec",
+"q": "<b>4.2 (b)</b> Same detectors. List (recall, precision) after each detection in rank order, and compute the AP of each. AP = Σ<sub>k</sub> (R<sub>k</sub> − R<sub>k−1</sub>)·P<sub>interp</sub>(R<sub>k</sub>) over the distinct recall values reached, with R<sub>0</sub> = 0, where P<sub>interp</sub>(r) is the highest precision at any recall ≥ r.",
+"fmt": "AP_A, AP_B",
+"a": [
+0.6875,
+0.5625
+],
+"tol": 0.005,
+"why": "Official key: A: (1/4, 1), (1/2, 1), (1/2, 2/3), (3/4, 3/4), (3/4, 3/5), (3/4, 1/2); AP<sub>A</sub> = ¼(1 + 1 + ¾) = 11/16 ≈ 0.69. B: (0, 0), (1/4, 1/2), (1/2, 2/3), (3/4, 3/4), (3/4, 3/5), (3/4, 1/2); AP<sub>B</sub> = ¼(¾ + ¾ + ¾) = 9/16 ≈ 0.56.",
+"official": true
+},
+{
+"id": "4.2c",
+"u": "det",
+"t": "explain",
+"q": "<b>4.2 (c)</b> The two detectors tie in (a). Why does AP rank them differently? Why can neither detector reach AP = 1?",
+"model": "AP rewards ranking: A's most confident detections are correct, B's top detection is a false positive. Neither finds the fourth pedestrian, so recall never exceeds 3/4.",
+"points": [
+"AP rewards ranking: A's most confident detections are correct, B's top one is an FP",
+"Neither finds the 4th pedestrian, so recall stops at 3/4"
+],
+"official": true
+},
+{
+"id": "4.3",
+"u": "det",
+"t": "bug",
+"q": "<b>4.3</b> NMS for the detections of one class; boxes are (x1, y1, x2, y2) tuples. For boxes = [(0, 0, 40, 40), (5, 0, 45, 40), (80, 80, 120, 120)] and scores = [0.9, 0.8, 0.7], nms returns [2]. The expected result is [0, 2]: box 1 duplicates box 0, and box 2 overlaps neither. There are exactly 2 bugs.",
+"lines": [
+"def iou(a, b):",
+"    x1, y1 = min(a[0], b[0]), min(a[1], b[1])",
+"    x2, y2 = min(a[2], b[2]), min(a[3], b[3])",
+"    inter = max(0, x2 - x1) * max(0, y2 - y1)",
+"    area_a = (a[2] - a[0]) * (a[3] - a[1])",
+"    area_b = (b[2] - b[0]) * (b[3] - b[1])",
+"    return inter / (area_a + area_b - inter)",
+"",
+"def nms(boxes, scores, iou_thresh=0.5):",
+"    order = np.argsort(scores)",
+"    keep = []",
+"    while len(order) > 0:",
+"        i = order[0]",
+"        keep.append(i)",
+"        rest = order[1:]",
+"        ious = np.array([iou(boxes[i], boxes[j]) for j in rest])",
+"        order = rest[ious <= iou_thresh]",
+"    return keep"
+],
+"bugs": [
+[
+2
+],
+[
+10
+]
+],
+"fixes": [
+"    x1, y1 = max(a[0], b[0]), max(a[1], b[1])",
+"    order = np.argsort(scores)[::-1]"
+],
+"fix": "Official key: line 2: the intersection's top-left is the max of the corners. Line 10: sort by descending score, <code>np.argsort(scores)[::-1]</code>.",
+"official": true
+},
+{
+"id": "4.4a",
+"u": "det",
+"t": "explain",
+"q": "<b>4.4 (a)</b> A cell's confidence is C = σ(a) = 1/(1 + e<sup>−a</sup>), with σ′(a) = σ(a)(1 − σ(a)), and its target is C<sub>gt</sub>. For L<sub>BCE</sub> = −[C<sub>gt</sub> log C + (1 − C<sub>gt</sub>) log(1 − C)] and L<sub>SE</sub> = (C − C<sub>gt</sub>)², derive ∂L/∂a in terms of C and C<sub>gt</sub>.",
+"modelHtml": "BCE: ∂L/∂a = C − C<sub>gt</sub>. SE: ∂L/∂a = 2(C − C<sub>gt</sub>)·C(1 − C).",
+"points": [
+"BCE: ∂L/∂C = −C<sub>gt</sub>/C + (1 − C<sub>gt</sub>)/(1 − C); times C(1 − C) gives C − C<sub>gt</sub>",
+"SE: 2(C − C<sub>gt</sub>) times σ′ = C(1 − C)"
+],
+"official": true
+},
+{
+"id": "4.4b",
+"u": "det",
+"t": "vec",
+"q": "<b>4.4 (b)</b> An empty background cell (C<sub>gt</sub> = 0) wrongly outputs C = 0.99. Compute |∂L/∂a| under each loss. Which loss corrects this mistake faster, and why?",
+"fmt": "BCE, SE",
+"a": [
+0.99,
+0.0196
+],
+"tol": 0.002,
+"why": "Official key: BCE 0.99, SE ≈ 0.02 (2 · 0.99 · 0.99 · 0.01 = 0.0196): BCE corrects it faster. SE's gradient vanishes when the sigmoid saturates.",
+"official": true
+}
+];
+
 const REF = [
-["Delaunay(pts)", "scipy.spatial. <code>.simplices</code> is (nTri, 3) point indices; reuse them for im1, im2 and the intermediate points."],
-["Tri.find_simplex(P)", "P is (N, 2) as (x, y). Returns the triangle index, or −1 outside (and S[−1] silently picks the last triangle)."],
-["np.linalg.inv(M)", "Invert the intermediate [[Ax,Bx,Cx],[Ay,By,Cy],[1,1,1]] only; source matrices stay un-inverted."],
-["np.einsum('nij,nj->ni', M, P)", "Batched matrix × vector: one 3×3 per pixel times [x, y, 1]."],
-["interp2(v, xq, yq)", "Course helper (bilinear). x = columns first, then y = rows."],
-["scipy.sparse.lil_matrix((N, N))", "Cheap to fill entry by entry; convert with <code>.tocsr()</code> before solving."],
-["scipy.sparse.linalg.spsolve(A, b)", "Solves the sparse system Af = b; call once per color channel."],
-["np.where(indexes)", "(rows, cols) of the nonzero entries in row-major order, which matches the 1…N numbering."],
-["np.arange(1, n + 1)", "Poisson indexes start at 1; 0 means outside the mask."],
-["np.stack([r, g, b], axis=-1)", "(N,) ×3 → (N, 3), the shape of <code>result[sel]</code>."],
-["np.clip(x, 0, 255)", "Before uint8: 263 → 7 and −4 → 252 otherwise."],
-["nn.Conv2d(c_in, c_out, k, stride=s, padding=p)", "H_out = ⌊(H + 2p − k)/s⌋ + 1. k=3, p=1, s=1 keeps the size. Weights: c_out·c_in·k·k (+ c_out bias)."],
+{h: "printed on the real exam", note: "From the first two pages staff posted on Ed on Dec 1. Six of these calls (randint, rand, randn_like, where, view, mse_loss) come from Project 9's diffusion code, which is no longer on the exam, and TF.rotate appears in none of the projects. They can still show up inside the four remaining sections, so every one of them is drilled somewhere in the units.", rows: [
+["np.zeros((H, W))", "Zeros of shape (H, W): rows first. The shape is one tuple; <code>np.zeros(H, W)</code> reads W as a dtype and raises."],
+["np.linalg.inv(M), A @ B", "Inverse and matrix product. Morphing inverts only the intermediate matrixABC; the source matrix stays plain."],
+["np.linalg.solve(A, b)", "x with Ax = b, without forming the inverse. Same answer as inv(A) @ b. Small Poisson systems Af = b, or barycentric weights: solve(matrixABC(P, tri), [x, y, 1]). An N × 3 b solves all three channels at once."],
+["np.arange(N)", "0, 1, …, N − 1. Poisson indexes need 1…N: np.arange(1, N + 1)."],
+["Tri = Delaunay(P); Tri.simplices", "(M, 3) array: row k holds the indices into P of triangle k's vertices. One list of index triples serves image 1, image 2 and the intermediate shape."],
+["Tri.find_simplex([x, y])", "Index of the triangle containing (x, y), or −1 outside every triangle (and simplices[−1] silently picks the last one)."],
+["matrixABC(P, tri)", "[[a<sub>x</sub>, b<sub>x</sub>, c<sub>x</sub>], [a<sub>y</sub>, b<sub>y</sub>, c<sub>y</sub>], [1, 1, 1]] for tri = [a, b, c]. Times [α, β, γ]ᵀ gives [x, y, 1]ᵀ."],
+["interp2(I, xq, yq)", "Samples I at fractional positions. xq = columns, yq = rows; passing (ys, xs) is the classic bug."],
+["x.permute(0, 2, 3, 1)", "[B, C, H, W] → [B, H, W, C], so a [B, H, W] mask of cells can select rows of C channels."],
+["x[mask], ~mask", "A [B, H, W] boolean mask on [B, H, W, C] gives [K, C] for the K True cells. ~mask selects the empty cells (yolo_loss's noobj)."],
+["torch.cat([a, b], dim=-1)", "dim=−1 joins box coordinates ([K, 2] + [K, 2] → [K, 4] in to_xyxy). U-Net skips and the detector head concatenate channels: dim=1."],
+["x.sqrt(), x.clamp_min(m)", "YOLO's √w, √h. clamp_min(1e-7) keeps √ and the IoU union away from 0; clamp_min(0) is the intersection clamp, and z.clamp_min(0) is ReLU."],
+["x.softmax(dim=1)", "Class channels of a [B, C, H, W] output: each cell's class probabilities sum to 1. dim=−1 would normalize across the grid's columns."],
+["x.detach()", "Same values, no gradient: the IoU confidence target in yolo_loss (or compute it under torch.no_grad())."],
+["x.view(B, 1, 1, 1)", "Puts a per-image value on the batch axis so it broadcasts over [B, C, H, W]. A bare [B] tensor lines up with the width instead."],
+["torch.randint(lo, hi, (B,))", "B integers in [lo, hi): hi is excluded. Angles from −30 to 30 inclusive: randint(−30, 31, (B,))."],
+["torch.rand(B), torch.randn_like(x)", "Uniform [0, 1) per image (torch.rand(B) &lt; 0.5 is a per-image coin flip); Gaussian noise shaped like x (moves no pixels, so keypoints stay put)."],
+["torch.where(cond, a, b)", "Elementwise pick. A per-image [B] condition needs .view(B, 1, 1, 1) first."],
+["F.mse_loss(pred, target)", "Mean of (pred − target)² over all elements, so zeroed invalid joints still count in the denominator."],
+["paired_box_iou_torch(a, b)", "IoU of row i of a with row i of b (not all pairs), both [K, 4] xyxy. Project 8 provides it; it clamps with clamp_min."],
+["TF.rotate(x, angle)", "Rotates counterclockwise as seen on screen. With y pointing down, offset (dx, dy) from the center goes to (dx cos θ + dy sin θ, −dx sin θ + dy cos θ). Rotate the keypoints too."],
+["optimizer.zero_grad(), loss.backward(), optimizer.step()", "Clear old gradients (they accumulate otherwise), compute new ones, update the weights. In that order."]]},
+{h: "printed on the practice exam", rows: [
+["X, Y = np.meshgrid(xs, ys)", "Shape (len(ys), len(xs)); X[i, j] = xs[j]. meshgrid(arange(W), arange(H)) gives x then y."],
+["np.arange(n), a.flatten()", "0…n − 1; entries row by row, so flat index k is row k // W, column k % W."],
+["Tri.find_simplex(P)", "For an (N, 2) array of (x, y) points: each point's triangle, or −1."],
+["np.argsort(a), a[::-1]", "Ascending indices; reverse for highest score first (NMS)."],
+["a[mask]", "Entries where the boolean mask is True."],
+["nn.Conv2d(c_in, c_out, kernel_size, stride=1)", "H<sub>out</sub> = ⌊(H + 2p − k)/s⌋ + 1. kernel_size=1, stride=2 halves the size (the practice exam's head bug)."],
 ["nn.MaxPool2d(2)", "Halves H and W (floor for odd sizes: 25 → 12)."],
-["nn.Upsample(scale_factor=2, mode='bilinear', align_corners=False)", "Doubles H and W, no weights. Must mirror each pool (×2, not ×4)."],
-["torch.cat([a, b], dim=1)", "Tensors are (N, C, H, W): dim=1 stacks channels. All other dims must match. dim=0 is batch, dim=-1 is width."],
-["nn.Sigmoid()", "Squeezes the head's output into (0, 1), matching heatmap targets with peak 1."],
-["np.argmax(hm.reshape(B, K, -1), axis=2)", "Flat index of each heatmap's max. x = idx % W (column), y = idx // W (row)."],
-["np.unravel_index(idx, (H, W))", "Returns (row, col) = (y, x): note the order."],
-["optimizer.zero_grad(); loss.backward(); optimizer.step()", "Gradients accumulate unless cleared; backward computes them; step updates weights."],
-["model.train() / model.eval()", "Switch batch norm (batch stats vs running stats) and dropout. They don't stop gradients: use torch.no_grad()."],
-["x.to(device)", "Model, inputs, targets and weights must all be on the same device."],
-["np.argsort(-scores, kind='stable')", "Indices for <b>descending</b> score. Plain argsort is ascending, so order[0] would be the WORST box."],
-["boxes[boxes[:, 1] >= t]", "Boolean masking keeps rows where the mask is True, in input order. Shape (K, 6)."],
-["max(0, x2 - x1)", "Clamp intersection width/height, or disjoint boxes give a positive 'overlap'."],
-["x // 16, x % 16", "Cell index and position inside the cell. Row from y, column from x."],
-["t.permute(0, 2, 3, 1)[mask]", "[B, C, H, W] → [B, H, W, C]; an [B, H, W] bool mask leaves (num_true, C)."],
-["torch.sigmoid / softmax(dim=1)", "Sigmoid for confidence and box channels (each in 0–1); softmax across the class channels."],
-["nn.BCELoss vs nn.BCEWithLogitsLoss", "BCELoss takes probabilities (after sigmoid); WithLogits takes raw a and applies the sigmoid itself. Don't sigmoid twice."],
-["torch.no_grad() / x.detach()", "Stop-gradient: the IoU confidence target is a constant, not something to optimize."],
+["nn.Upsample(scale_factor=s, mode='bilinear')", "Multiplies H and W by s; must be 2 to undo each 2× pool."],
+["torch.cat([a, b], dim=d)", "All other dimensions must match; dim=−1 is the last."],
+["torch.linspace(start, end, n)", "n evenly spaced values, end included. .long() truncates (6.67 → 6)."],
+["x.sqrt(), @torch.no_grad()", "Elementwise √; run a function without tracking gradients (validation, inference)."]]},
+{h: "also in the projects", rows: [
+["np.einsum('nij,nj->ni', M, P)", "Batched matrix × vector: one 3×3 per pixel times [x, y, 1]."],
+["scipy.sparse.lil_matrix((N, N)), .tocsr()", "Cheap to fill entry by entry; convert before solving."],
+["scipy.sparse.linalg.spsolve(A, b)", "Sparse Af = b; once per color channel."],
+["np.where(indexes)", "(rows, cols) of nonzero entries in row-major order, matching the 1…N numbering."],
+["np.stack([r, g, b], axis=-1), np.clip(x, 0, 255)", "(N,) × 3 → (N, 3) for result[sel]; clip before uint8, or 263 → 7 and −4 → 252."],
+["nn.Sigmoid()", "Squeezes heatmaps into (0, 1), matching targets with peak 1."],
+["np.argmax(hm.reshape(B, K, -1), axis=2)", "Flat index of each heatmap's max: x = idx % W, y = idx // W."],
+["model.train() / model.eval()", "Batch norm uses batch statistics vs running averages. Neither stops gradients."],
+["np.argsort(-scores, kind='stable')", "Descending order directly."],
 ["np.cumsum(tp), np.cumsum(1 - tp)", "Running TP and FP counts for the PR curve; recall divides by num_gt."],
-["np.argmax(grid[5:, r, c])", "Predicted class index (0 pedestrian, 1 traffic light, 2 car); score = conf × that probability."],
-["torch.randn_like(x)", "Gaussian noise with x's shape, dtype and device. torch.randn(shape, generator=g) for reproducible noise (CPU, then .to(device))."],
-["torch.cumprod(1 - betas, dim=0)", "Running product: alpha_bars[t] = α₀·α₁⋯α_t. The DDPM ᾱ schedule in one line."],
-["alpha_bars[t].view(-1, 1, 1, 1)", "t is a [B] tensor, so alpha_bars[t] is [B]. Reshape before multiplying a [B, C, H, W] batch, or broadcasting fails (or silently lines up with the wrong axis)."],
-["x.sqrt(), (1 - ab).sqrt()", "Elementwise √. The forward-process coefficients are √ᾱ and √(1 − ᾱ), not ᾱ and 1 − ᾱ."],
-["torch.linspace(start, end, n).long()", "n values, end inclusive. .long() truncates toward zero (749.25 → 749); .round().long() rounds."],
-["@torch.no_grad()", "Sampling needs no gradients: saves memory and time. Training must not use it."],
-["torch.exp(0.5 * logvar)", "σ from the encoder's log-variance. Used in z = μ + σ·ε."],
-["F.mse_loss(pred, target)", "Mean squared error. Diffusion target: the sampled noise (or v), never x_t."],
-["torch.full_like(y, NULL_CLASS)", "A batch of null labels for the unconditional pass of classifier-free guidance."],
-["torch.tensor(1.0) for t_prev = −1", "ᾱ of the clean image is 1, so the last DDIM step returns x̂₀."]
+["F.cross_entropy(logits, y)", "Takes raw logits and applies the softmax itself: don't softmax first (Module 13.8)."]]}
 ];
 
 const SHEET = [
@@ -1214,6 +1625,7 @@ const SHEET = [
 ["blend","b = 4s − Σ(all 4 source nbrs) + Σ target values of OUT-of-mask nbrs"],
 ["blend","RGB: A same N×N for all channels, b N×3 (3 solves); 5 steps: index, A, b, solve, reconstruct+clip"],
 ["blend","Mixing: per direction keep larger |source diff| vs |target diff|; flattening: target grads only on edges"],
+["blend","Practice 2.1: b = [11, 14, 19, −9, 8, 9, 5]; np.linalg.solve(A, b) = inv(A) @ b; np.zeros((N, N)) takes a tuple"],
 ["pose","Top-down: detect → square crop (side 1.5·max(w,h), same center) → resize → heatmaps → map back"],
 ["pose","Into crop: (x − x_TL)·s, s = out/side. Back: x_TL + x_crop/s. Outside [0, out) → weight 0"],
 ["pose","Target: exp(−d²/2σ²), σ=2 → e^(−d²/8): 2 px 0.61, (2,2) 0.37, 4 px 0.14; peak 1; stride: int(x/stride + 0.5)"],
@@ -1221,6 +1633,7 @@ const SHEET = [
 ["pose","Conv size ⌊(H+2p−k)/s⌋+1; input divisible by 2^(#pools)"],
 ["pose","Skip connections = spatial detail + gradient flow; heatmaps vs FC regression (equivariance, dense supervision)"],
 ["pose","Dice loss per joint × weight; decode x = idx % W, y = idx // W; zero_grad → backward → step"],
+["pose","TF.rotate is CCW on screen (y down): (dx, dy) → (dx cos θ + dy sin θ, −dx sin θ + dy cos θ); per-image values .view(B, 1, 1, 1); randint hi excluded"],
 ["det","Box formats: corners ↔ center/size; x = column, y = row"],
 ["det","IoU = inter/(A + B − inter); inter uses max of starts, min of ends, clamp 0"],
 ["det","Encode: cell = (⌊cy/16⌋, ⌊cx/16⌋); offsets (c mod 16)/16; sizes ÷128; one-hot class"],
@@ -1231,23 +1644,19 @@ const SHEET = [
 ["det","P = TP/dets, R = TP/GT; TP needs IoU ≥ 0.5 with an unmatched GT; duplicates are FP"],
 ["det","AP = Σ (Rk − Rk−1)·max precision at recall ≥ Rk; worked 0.625 example"],
 ["det","Limits & fixes: collisions, small objects → finer grid, anchors, FPN; focal (1 − pt)^γ; SOLO k = iS + j"],
-["gen","VAE: prior p(z), decoder p(x|z), encoder q(z|x) ≈ intractable p(z|x); generate = sample z, decode"],
-["gen","ELBO derivation: ×Σq=1, Bayes, ×q/q, split log → L_v + KL(q‖p(z|x)) ≥ 0"],
-["gen","L_v = E_q[log p(x|z)] − KL(q(z|x) ‖ p(z)) using p(z,x) = p(z)p(x|z)"],
-["gen","Gaussian KL = ½(μ² + σ² − 1 − ln σ²); min at (0, 0); discrete KL not symmetric"],
-["gen","Reparam: z = μ + exp(½ logvar)·ε, ε ~ N(0, I)"],
-["gen","Forward: x_t = √α_t x_{t−1} + √β_t ε; closed form x_t = √ᾱ x₀ + √(1−ᾱ) ε; ᾱ = Πα; SNR = ᾱ/(1−ᾱ)"],
-["gen","x̂₀ = (x_t − √(1−ᾱ) ε)/√ᾱ; v = √ᾱ ε − √(1−ᾱ) x₀; ε = √(1−ᾱ) x_t + √ᾱ v; x₀ = √ᾱ x_t − √(1−ᾱ) v"],
-["gen","Training: random t, ε; build x_t; MSE(model(x_t, t), ε or v)"],
-["gen","DDPM step: (x_t − β/√(1−ᾱ) ε)/√α + √β z (no z at t = 0)"],
-["gen","DDIM: x̂₀, then √ᾱ_prev x̂₀ + √(1−ᾱ_prev) ε; ᾱ_{−1} = 1; using ᾱ_t returns x_t (the bug)"],
-["gen","Why many steps: MSE predicts the mean → blur from pure noise"],
-["gen","CFG: ε_u + w(ε_c − ε_u); w = 0 uncond, 1 cond; label dropout 0.1; latent diffusion 4×16×16"],
-["all","Exam conventions: x = column (right), y = row (down); ln is natural log; show every step"]
+["det","softmax(dim=1) over class channels; cat dim=1 for channels; IoU target .detach(); noobj = ~obj; paired_box_iou_torch pairs row i with row i"],
+["cnn","Layers: conv (learned sliding window), FC (matrix multiply), max pool (no weights; gradient goes to the max only), activation"],
+["cnn","Output error = prediction − label; w ← w − η∂L/∂w; conv gradients averaged over the batch"],
+["cnn","L2 + sigmoid: ∂L/∂w = (σ − y)σ′(z)x, σ′ ≤ 0.25 → vanishes when saturated; CE: ∂L/∂w = x(a − y); softmax+CE: p − y"],
+["cnn","Deep nets: one σ′·w factor per layer → exponential decrease; fixes ReLU (derivative 1), deep supervision (side losses)"],
+["cnn","Exploding (factors > 1): lower learning rate, clip gradients. Momentum v ← μv − η∇L, w ← w + v"],
+["cnn","Batch norm: x̂ = (x − μ_B)/√(σ²_B + ε), y = γx̂ + β (learned); per channel over N, H, W; eval uses running stats"],
+["all","Exam conventions: x = column (right), y = row (down); ln is natural log; show every step"],
+["all","Sections: morphing 15, blending 20, pose 15, detection 20, reflection 5 = 75 points"]
 ];
 
 const KEY = "cgovind:cis5810:exam2";
-let S = {read: {}, prac: {}, code: {}, sheet: {}};
+let S = {read: {}, prac: {}, code: {}, sheet: {}, off: {}};
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const app = document.getElementById("app");
@@ -1328,12 +1737,12 @@ function renderQ(host, q, done) {
   }
 
   if (q.t === "explain") {
-    const ta = el("textarea"); ta.id = "explain"; ta.placeholder = "write your answer the way you would on the exam…";
+    const ta = el("textarea"); ta.id = "explain"; ta.placeholder = q.modelHtml ? "scratch space: work it out on paper or here…" : "write your answer the way you would on the exam…";
     const show = btn("compare with model answer", "pillbtn go");
     card.append(ta, row(show));
     show.onclick = () => {
       show.parentNode.remove(); ta.readOnly = true;
-      selfGrade('<div class="verdict">model answer</div><div class="why">' + esc(q.model) + '</div><div class="why"><b>a full-credit answer hits:</b><ul>' + q.points.map(p => "<li>" + p + "</li>").join("") + "</ul></div>",
+      selfGrade('<div class="verdict">' + (q.official ? "official answer key" : "model answer") + '</div><div class="why">' + (q.modelHtml || esc(q.model)) + "</div>" + (q.points ? '<div class="why"><b>a full-credit answer hits:</b><ul>' + q.points.map(p => "<li>" + p + "</li>").join("") + "</ul></div>" : ""),
         () => done(true, fb), () => done(false, fb), "I hit every point", "I missed a point");
     };
   }
@@ -1376,7 +1785,7 @@ function renderQ(host, q, done) {
     chk.onclick = () => {
       chk.parentNode.remove();
       const allowed = new Set(q.bugs.flat());
-      const linesOk = [...picked].every(n => allowed.has(n)) && q.bugs.every(gr => gr.filter(n => picked.has(n)).length === 1);
+      const linesOk = [...picked].every(n => allowed.has(n)) && q.bugs.every(gr => gr.some(n => picked.has(n)));
       lines.forEach((b, i) => {
         const n = i + 1; b.disabled = true;
         if (picked.has(n)) b.classList.add(allowed.has(n) ? "isbug" : "notbug");
@@ -1394,7 +1803,7 @@ function renderQ(host, q, done) {
       const cmp = btn("compare with the model fix", "pillbtn go"); fx.append(row(cmp)); card.append(fx);
       cmp.onclick = () => {
         cmp.parentNode.remove(); fx.querySelectorAll("input").forEach(i => i.readOnly = true);
-        selfGrade('<div class="verdict">model fix</div><div class="model">' + esc(q.fixes.join("\n")) + '</div><div class="why">' + q.fix + "</div>",
+        selfGrade('<div class="verdict">' + (q.official ? "official fix" : "model fix") + '</div><div class="model">' + esc(q.fixes.join("\n")) + '</div><div class="why">' + q.fix + "</div>",
           () => done(true, fb), () => done(false, fb), "my fix matches", "mine was wrong");
       };
     };
@@ -1428,12 +1837,13 @@ const BLURB = {
   blend: "the Poisson equation, building A and b, boundary conditions, mixing gradients",
   pose: "top-down crops, Gaussian heatmaps, U-Net sizes and skips, decoding joints",
   det: "IoU, YOLO grid labels, NMS, precision–recall and AP, detection losses",
-  gen: "the ELBO and KL, reparameterization, forward noising, DDPM/DDIM, v-prediction"
+  cnn: "layers and backprop, vanishing and exploding gradients, ReLU, deep supervision, momentum, batch norm"
 };
 const TOOLS = [
-  {id: "format", name: "exam format", mark: "?", desc: "what the paper looks like, question by question"},
-  {id: "mock", name: "mock exam", mark: "✓", desc: "15 mixed questions, scored by section"},
-  {id: "ref", name: "functions", mark: "np", desc: "the numpy, scipy and pytorch calls the bugs hide in"},
+  {id: "official", name: "practice exam", mark: "PE", desc: "sections 1–4 of the posted practice exam, graded against the released key"},
+  {id: "format", name: "exam format", mark: "?", desc: "the real paper's five sections and 75 points"},
+  {id: "mock", name: "mock exam", mark: "✓", desc: "15 questions weighted like the real paper"},
+  {id: "ref", name: "functions", mark: "np", desc: "the real exam's reference table, the practice exam's, and the projects'"},
   {id: "sheet", name: "cheat sheet", mark: "A4", desc: "checklist for your handwritten page"}
 ];
 function mglyph(k) {
@@ -1446,12 +1856,12 @@ function steps(u) {
     .map(([t, d]) => `<span class="step ${d ? "on" : ""}"><i></i>${t}</span>`).join("") + "</span>";
 }
 function topbar() {
-  const items = [["home", "units"], ["format", "exam format"], ["mock", "mock exam"], ["ref", "functions"], ["sheet", "cheat sheet"]];
+  const items = [["home", "units"], ["official", "practice exam"], ["format", "exam format"], ["mock", "mock exam"], ["ref", "functions"], ["sheet", "cheat sheet"]];
   const cur = view.page === "unit" ? "home" : view.page;
   return `<header class="topbar"><div class="in"><button class="brand" data-go="home"><span class="sq"><i></i><i></i><i></i><i></i></span>cis 5810 · exam 2</button>
     <nav class="nav">${items.map(([p, t]) => `<button data-go="${p}" aria-current="${cur === p}">${t}</button>`).join("")}</nav></div></header>`;
 }
-function bindGo() { app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go({page: b.dataset.go})); }
+function bindGo() { app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go({page: b.dataset.go, ex: 0})); }
 function countdown() {
   const exam = new Date("2026-12-03T15:30:00-05:00"), now = new Date();
   const day = d => new Date(d.toLocaleString("en-US", {timeZone: "America/New_York"})).setHours(0, 0, 0, 0);
@@ -1482,7 +1892,7 @@ function renderHome() {
       <div>
         <div class="eyebrow">computer vision · fall 2026</div>
         <h1>exam 2, <em>start to finish</em></h1>
-        <p class="sub">Read each unit's articles with the lecture slides, master a practice round, then clear the code lab. The questions are written in the practice exam's own style.</p>
+        <p class="sub">Read each unit's articles with the lecture slides, master a practice round, then clear the code lab. Then work the official practice exam against its released key. VAE/diffusion is off the exam (Ed, Dec 1).</p>
         <div class="row"><button class="pillbtn go" id="cont">${started ? "continue where you left off →" : "start with image morphing →"}</button><button class="pillbtn" data-go="mock">take a mock exam</button></div>
       </div>
       <aside class="daycard">
@@ -1495,7 +1905,7 @@ function renderHome() {
         <div class="overall"><span class="faint">${done} of ${total} steps done</span><span class="bar-o"><i style="width:${Math.round(100 * done / total)}%"></i></span></div>
       </aside>
     </section>
-    <div class="sechead"><h2>units</h2><span class="faint">in exam order · morphing through diffusion</span></div>
+    <div class="sechead"><h2>units</h2><span class="faint">in exam order · morphing through object detection, then modules 12–13</span></div>
     <section class="ucards">${UNITS.map(u => `<button class="ucard" data-unit="${u.id}" style="--a:${color(u.id)}">
       <span class="uicon">${mglyph(u.glyph)}</span>
       <span class="top-l"><span class="tag">${u.tag}</span><h3>${u.title}</h3><span class="blurb">${BLURB[u.id]}</span>${steps(u)}</span></button>`).join("")}</section>
@@ -1611,28 +2021,34 @@ function codeView(u, main) {
 function renderFormat() {
   const main = page("format", "what the paper actually looks like", "exam format");
   main.innerHTML = `<article>
-    <p class="lede">The Exam 2 practice exam (posted on Ed with the logistics, Nov 22) is the best guide. It's a handwritten paper in five sections: image morphing, image blending, pose estimation, object detection, and VAE/diffusion. Each section mixes the same four kinds of question as Exam 1.</p>
+    <p class="lede">Staff posted the real exam's first two pages on Ed on Dec 1. Five sections, 75 points. The same day they removed VAE/diffusion: you are responsible for lectures and projects through YOLO and object detection (Project 8).</p>
+    <div class="scroll"><table class="t"><tr><th>section</th><th>topic</th><th>points</th></tr>
+    <tr><td>1</td><td>Image morphing</td><td>15</td></tr><tr><td>2</td><td>Image blending</td><td>20</td></tr>
+    <tr><td>3</td><td>Pose estimation</td><td>15</td></tr><tr><td>4</td><td>Object detection</td><td>20</td></tr>
+    <tr><td>5</td><td>Reflection</td><td>5</td></tr><tr><td></td><td>total</td><td>75</td></tr></table></div>
+    <p>Blending and detection are worth the most. The practice exam had no reflection section and the posted pages don't say what it asks, so there is nothing specific to drill for it.</p>
     <h4>Compute by hand, showing every step</h4>
-    <p>"For computational questions, clearly show all intermediate steps." No calculator, so the numbers are friendly. On the practice paper: barycentric coordinates and moving points to a new triangle, the Poisson matrix A and vector b for a 7-pixel mask, a hand-pose crop and its Gaussian heatmap value, grid-cell responsibility and IoU, precision/recall and AP from a ranked list, BCE versus squared-error gradients, and Gaussian KL values.</p>
+    <p>"For computational questions, clearly show all intermediate steps." No calculator is needed, so the numbers are friendly. On the practice paper: points from barycentric coordinates and moving them to a new triangle; the Poisson matrix A and vector b for a 7-pixel mask; a hand-pose crop, a heatmap peak and a Gaussian value; grid-cell responsibility and IoU; precision, recall and AP from ranked lists; BCE versus squared-error gradients.</p>
     <h4>Short explanations</h4>
-    <p>One or two sentences each: why barycentric coordinates, why the triangulation should follow boundaries, the five steps of Poisson blending, why U-Net needs skip connections, why heatmaps beat direct regression, why diffusion uses many small steps. In the practice banks these are the written questions: answer, then compare against a model answer and its checklist.</p>
+    <p>One or two sentences each: why barycentric coordinates, why the triangulation should follow boundaries, the five steps of Poisson blending, why U-Net needs skip connections, why heatmaps beat direct regression, what causes a missed detection and how to fix it. In the units these are the written questions: answer, then compare against a model answer and its checklist.</p>
     <h4>Debugging code</h4>
-    <p>A function, its input, the wrong output (or the error message) and the expected output, then "there are exactly N bugs: identify the line, write the corrected version." The practice paper's bugs: wrong matrix entries in a barycentric computation, a U-Net with a stride-2 output head, ×4 upsampling and a concat on the wrong dimension, an IoU with min instead of max plus an ascending argsort in NMS, and a DDIM step that uses the current ᾱ instead of the previous one. Staff say there will be debugging questions on any of the project topics.</p>
-    <div class="idea"><b>Rules to remember.</b> Image coordinates are (x, y) with x to the right (column) and y down (row), and ln is the natural log. The exam prints a function reference (meshgrid, find_simplex, argsort, Conv2d, MaxPool2d, Upsample, torch.cat, linspace). You scan your paper and upload it to Gradescope before you leave, then hand in the hard copy.</div>
+    <p>A function, its input, the wrong output (or the error message) and the expected output, then "there are exactly N bugs: identify the line, write the corrected version." The practice paper's bugs: wrong matrix entries in a barycentric computation, a U-Net with a stride-2 output head, ×4 upsampling and a concat on the wrong dimension, and an IoU with min instead of max plus an ascending argsort in NMS. Staff say there will be debugging questions on any of the project topics.</p>
+    <div class="idea"><b>Rules to remember.</b> Image coordinates are (x, y) with x to the right (column) and y down (row), and ln is the natural log. The exam prints a function reference; the functions page has the real exam's table and the practice exam's. Arrive 10 minutes early. When you finish, scan every page and both sides of your cheat sheet into one PDF, upload it to Gradescope before you leave, then hand in the hard copy. A hard copy not handed in scores 0.</div>
     <h4>What's covered</h4>
-    <p>Lectures from image morphing to VAE/diffusion, Projects 5–9, and the practice exam. Anything not covered in lecture or the projects is off the exam. Exam 2: Thursday Dec 3, 3:30–5:00 pm, Towne 100, one handwritten two-sided A4 sheet.</p></article>`;
+    <p>Lectures and projects from image morphing through object detection (Projects 5–8), and the practice exam's sections 1–4. Canvas modules 12 and 13 (convolutional networks and improving CNN learning) are fair game because they replaced cancelled lectures; the other Canvas modules are optional study material. Earlier topics aren't asked directly, but later ones build on them. Anything not covered in lecture or the projects is off the exam. Exam 2: Thursday Dec 3, 3:30–5:00 pm, Towne 100, one handwritten two-sided A4 sheet.</p></article>`;
 }
 
 function renderMock() {
-  const main = page("mock", "15 questions, mixed like the real paper", "mock exam");
+  const main = page("mock", "15 questions, weighted like the real paper", "mock exam");
   if (!mock) {
-    main.innerHTML = `<article><p class="lede">Three questions from each of the five exam sections, one of them a debugging question with a written fix. No hints until you answer. Best done after the units, with scratch paper.</p></article>`;
+    main.innerHTML = `<article><p class="lede">Questions in proportion to the real paper's points: 3 morphing, 4 blending, 3 pose, 4 detection, plus 1 on modules 12–13. Each exam section includes one debugging question with a written fix. No hints until you answer. Best done after the units, with scratch paper.</p></article>`;
     const st = btn("start mock exam →", "pillbtn go"); const r = row(st); r.style.marginTop = "1.2rem"; main.append(r);
     st.onclick = () => {
       const pick = (a, n) => a.slice().sort(() => Math.random() - .5).slice(0, n);
       const qs = [];
+      const COUNT = {morph: 3, blend: 4, pose: 3, det: 4, cnn: 1};
       UNITS.forEach(u => {
-        const n = 3, c = 1;
+        const n = COUNT[u.id] || 0, c = u.id === "cnn" ? 0 : 1;
         pick(u.practice, n - c).forEach(q => qs.push({u: u.id, q}));
         pick(u.code.filter(e => e.t === "bug"), c).forEach(q => qs.push({u: u.id, q}));
       });
@@ -1659,8 +2075,24 @@ function renderMock() {
 }
 
 function renderRef() {
-  const main = page("ref", "the calls the projects use, and the reference table printed on the exam", "functions");
-  main.innerHTML = `<div class="scroll" style="max-width:900px"><table class="reftable"><tr><th>call</th><th>what to remember</th></tr>${REF.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${d}</td></tr>`).join("")}</table></div>`;
+  const main = page("ref", "the reference tables printed on the exams, and the calls the projects use", "functions");
+  main.innerHTML = REF.map(g => `<article><h2>${g.h}</h2>${g.note ? '<p class="faint">' + g.note + "</p>" : ""}<div class="scroll" style="max-width:900px"><table class="reftable"><tr><th>call</th><th>what to remember</th></tr>${g.rows.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${d}</td></tr>`).join("")}</table></div></article>`).join("");
+}
+
+function renderOfficial() {
+  const main = page("official", "sections 1–4, graded against the released answer key", "practice exam");
+  const i = Math.min(view.ex || 0, OFFICIAL.length - 1), q = OFFICIAL[i];
+  main.innerHTML = `<div class="stack" style="max-width:760px"><p class="faint">The practice exam posted on Ed (Nov 22) with the answer key released Nov 28. Section 5 (VAE/diffusion) is left out because it is no longer on the exam. Work each part on paper first, the way you will on Thursday.</p>
+    <div class="row">${OFFICIAL.map((o, j) => `<button class="pillbtn ${j === i ? "go" : ""}" data-ex="${j}">${S.off[o.id] ? "✓ " : ""}${o.id}</button>`).join("")}</div><div class="eyebrow">practice exam ${q.id} · ${unit(q.u).title}</div><div id="qhost"></div></div>`;
+  main.querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { view.ex = +b.dataset.ex; render(); });
+  renderQ(document.getElementById("qhost"), q, (ok, fb) => {
+    if (ok) { S.off[q.id] = true; save(); }
+    const bs = [];
+    if (!ok) { const r = btn("try again"); r.onclick = () => render(); bs.push(r); }
+    if (i + 1 < OFFICIAL.length) { const n = btn("next part →", "pillbtn go"); n.onclick = () => { view.ex = i + 1; render(); window.scrollTo(0, 0); }; bs.push(n); }
+    else { const d = btn("back to units", "pillbtn go"); d.onclick = () => go({page: "home"}); bs.push(d); }
+    fb.append(row(...bs));
+  });
 }
 
 function renderSheet() {
@@ -1668,12 +2100,12 @@ function renderSheet() {
   const names = {all: "everything"}; UNITS.forEach(u => names[u.id] = u.title);
   const groups = [...new Set(SHEET.map(s => s[0]))];
   main.innerHTML = `<article><p class="lede">Tick items off as you write them onto your sheet. Writing it by hand is studying too.</p>${groups.map(g => `<div class="sheet"><h4>${names[g]}</h4>${SHEET.map((s, k) => s[0] !== g ? "" :
-    `<label for="sh${k}"><input type="checkbox" id="sh${k}" data-k="${k}" ${S.sheet[k] ? "checked" : ""}><span>${s[1]}</span></label>`).join("")}</div>`).join("")}</article>`;
-  main.querySelectorAll("[data-k]").forEach(c => c.onchange = () => { S.sheet[c.dataset.k] = c.checked; save(); });
+    `<label for="sh${k}"><input type="checkbox" id="sh${k}" data-k="${k}" ${S.sheet[s[1]] ? "checked" : ""}><span>${s[1]}</span></label>`).join("")}</div>`).join("")}</article>`;
+  main.querySelectorAll("[data-k]").forEach(c => c.onchange = () => { S.sheet[SHEET[c.dataset.k][1]] = c.checked; save(); });
 }
 
 function render() {
-  ({home: renderHome, unit: renderUnit, format: renderFormat, mock: renderMock, ref: renderRef, sheet: renderSheet}[view.page])();
+  ({home: renderHome, unit: renderUnit, official: renderOfficial, format: renderFormat, mock: renderMock, ref: renderRef, sheet: renderSheet}[view.page])();
 }
 render();
 </script>
