@@ -360,7 +360,7 @@ def require_name(f):
     @wraps(f)
     def wrapped(*a, **kw):
         if not get_current_user() and not session.get("guest_name"):
-            return redirect(url_for("login_page", next=request.path))
+            return redirect(url_for("login_page", next=request.full_path.rstrip("?")))
         return f(*a, **kw)
     return wrapped
 
@@ -662,6 +662,13 @@ PRESENCE_BY_ENDPOINT = {
 # Auth routes
 # ---------------------------------------------------------------------------
 
+def _safe_next(nxt):
+    """A path on this site to return to after signing in, or "" for anything else."""
+    nxt = nxt or ""
+    ok = nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt
+    return nxt if ok and all(ord(c) >= 32 for c in nxt) else ""
+
+
 @app.route("/login", methods=["GET"])
 def login_page():
     """Only an *account* is sent away, and a guest is not one.
@@ -671,9 +678,10 @@ def login_page():
     made that link look broken. `?signup=1` is what the nav carries outside a
     portal, and it opens the register form rather than the login one.
     """
+    nxt = _safe_next(request.args.get("next"))
     if get_current_user():
-        return redirect(request.args.get("next") or url_for("lobbies"))
-    return render_template("login.html", next=request.args.get("next", ""),
+        return redirect(nxt or url_for("lobbies"))
+    return render_template("login.html", next=nxt,
                            signup=bool(request.args.get("signup")))
 
 

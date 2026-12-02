@@ -189,9 +189,16 @@ def require_login(f):
     @wraps(f)
     def wrapped(*a, **kw):
         if not get_current_user() and not session.get("guest_name"):
-            return redirect(url_for("login_page"))
+            return redirect(url_for("login_page", next=request.full_path.rstrip("?")))
         return f(*a, **kw)
     return wrapped
+
+
+def _safe_next(nxt):
+    """A path on this site to return to after signing in, or "" for anything else."""
+    nxt = nxt or ""
+    ok = nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt
+    return nxt if ok and all(ord(c) >= 32 for c in nxt) else ""
 
 
 # Addresses under cgovind.com/accounts that are pages rather than people.
@@ -257,9 +264,10 @@ def login_page():
     # who has decided to make a real one, and this is the page that makes it;
     # sending them back to the lobbies made that link do nothing at all.
     # `?signup=1` is what the nav link carries, and it opens the sign-up tab.
+    nxt = _safe_next(request.args.get("next"))
     if get_current_user():
-        return redirect(url_for("lobbies"))
-    return render_template("login.html",
+        return redirect(nxt or url_for("lobbies"))
+    return render_template("login.html", next=nxt,
                            signup=bool(request.args.get("signup")))
 
 

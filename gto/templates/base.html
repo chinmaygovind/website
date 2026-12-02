@@ -18,7 +18,7 @@
   </nav>
   <div class="who">
     {% if user %}<span class="name">{{ user.username }}</span>
-    {% else %}<a class="signin" href="{{ main_site }}/accounts/login">Sign in</a>{% endif %}
+    {% else %}<a class="signin" href="{{ main_site }}/accounts/login?next={{ ('https://' ~ request.host ~ request.full_path.rstrip('?'))|urlencode }}">Sign in</a>{% endif %}
     <button id="gear" class="gear" title="Settings" aria-label="Settings">&#9881;</button>
   </div>
 </header>

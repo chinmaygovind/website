@@ -105,9 +105,9 @@
          portal's own, so the word that matches what happens is theirs. Still
          one link and one route - `login.html` is the thing that branches. #}
       {% if not portal and is_guest %}
-        <a href="/login?signup=1">{{ icn(icon_in) }}Sign up</a>
+        <a href="/login?signup=1&next={{ request.full_path.rstrip('?')|urlencode }}">{{ icn(icon_in) }}Sign up</a>
       {% else %}
-        <a href="/login">{{ icn(icon_in) }}{% if portal %}Sign in{% else %}Log in{% endif %}</a>
+        <a href="/login?next={{ request.full_path.rstrip('?')|urlencode }}">{{ icn(icon_in) }}{% if portal %}Sign in{% else %}Log in{% endif %}</a>
       {% endif %}
     {% endif %}
   </div>

@@ -6,7 +6,7 @@
   {% if not user %}
     <h1 class="head">Nothing to show yet</h1>
     <p class="sub">Stats follow your cgovind.com account.
-      <a href="{{ main_site }}/accounts/login">Sign in</a> and everything you play
+      <a href="{{ main_site }}/accounts/login?next={{ ('https://' ~ request.host ~ request.full_path.rstrip('?'))|urlencode }}">Sign in</a> and everything you play
       from then on is kept.</p>
   {% else %}
     <h1 class="head">{{ summary.headline or "Nothing yet." }}</h1>

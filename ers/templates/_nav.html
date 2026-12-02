@@ -12,9 +12,9 @@
       <a href="/account" class="{% if active_page == 'account' %}active{% endif %}">Account</a>
       <a href="/logout">Log out</a>
     {% elif is_guest %}
-      <a href="/login?signup=1">Sign up</a>
+      <a href="/login?signup=1&next={{ request.full_path.rstrip('?')|urlencode }}">Sign up</a>
     {% else %}
-      <a href="/login">Log in</a>
+      <a href="/login?next={{ request.full_path.rstrip('?')|urlencode }}">Log in</a>
     {% endif %}
   </div>
 </nav>

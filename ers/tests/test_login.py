@@ -43,8 +43,8 @@ def test_the_nav_offers_a_guest_a_sign_up(client):
     """The nav only exists on the signed-in pages, so a guest is who sees this."""
     _guest(client)
     html = client.get("/lobbies").get_data(as_text=True)
-    assert '<a href="/login?signup=1">Sign up</a>' in html
-    assert '<a href="/login">Log in</a>' not in html
+    assert '<a href="/login?signup=1&next=/lobbies">Sign up</a>' in html
+    assert '>Log in</a>' not in html
 
 
 def test_the_page_opens_on_log_in_by_default(client):
@@ -74,3 +74,12 @@ def test_an_account_is_still_sent_to_the_lobbies(client):
     resp = client.get("/login")
     assert resp.status_code == 302
     assert "/lobbies" in resp.headers["Location"]
+
+
+def test_logging_in_returns_to_the_page_that_asked(client):
+    """The nav link and the login page both carry `next` back to where you were."""
+    _guest(client)
+    assert 'next=/lobbies' in client.get("/lobbies").get_data(as_text=True)
+    html = client.get("/login?next=/leaderboard").get_data(as_text=True)
+    assert 'const NEXT = "/leaderboard"' in html
+    assert 'const NEXT = ""' in client.get("/login?next=//evil.example").get_data(as_text=True)

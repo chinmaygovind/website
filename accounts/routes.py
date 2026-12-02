@@ -20,6 +20,7 @@ The session cookie is the games'. There is no separate accounts login state.
 import os
 import sys
 from datetime import datetime
+from urllib.parse import urlsplit
 
 from flask import (Blueprint, abort, current_app, jsonify, redirect,
                    render_template, request, send_from_directory, session, url_for)
@@ -260,10 +261,29 @@ def avatar(name):
 # Signing in
 # ---------------------------------------------------------------------------
 
+def _next():
+    """Where to send someone once they are signed in: the page that sent them here.
+
+    Only a path on this site or an https address on cgovind.com or one of its
+    subdomains (chat, gto) is followed. Anything else is dropped, or the login
+    page would bounce a freshly signed-in visitor to whatever site a link named.
+    """
+    nxt = request.args.get("next") or request.form.get("next") or ""
+    if "\\" in nxt or any(ord(c) < 32 for c in nxt):
+        return ""
+    if nxt.startswith("/") and not nxt.startswith("//"):
+        return nxt
+    u = urlsplit(nxt)
+    host = (u.hostname or "").lower()
+    if u.scheme == "https" and (host == "cgovind.com" or host.endswith(".cgovind.com")):
+        return nxt
+    return ""
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     """The same credentials as every game - this just sets the same cookie."""
-    nxt = request.args.get("next") or request.form.get("next") or ""
+    nxt = _next()
     if request.method == "GET":
         if current_user():
             return redirect(nxt or url_for("accounts.profile",
@@ -283,11 +303,11 @@ def login():
 
 @bp.route("/register", methods=["GET", "POST"])
 def register():
-    nxt = request.args.get("next") or request.form.get("next") or ""
+    nxt = _next()
     if request.method == "GET":
         if current_user():
-            return redirect(url_for("accounts.profile",
-                                    username=current_user().username))
+            return redirect(nxt or url_for("accounts.profile",
+                                           username=current_user().username))
         return render_template("accounts/login.html", next=nxt, mode="register")
 
     username = (request.form.get("username") or "").strip()

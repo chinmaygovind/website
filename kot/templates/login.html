@@ -53,21 +53,22 @@ document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   document.getElementById('f-' + t.dataset.tab).classList.add('active');
   err.classList.remove('show');
 });
+const NEXT = {{ next|tojson }} || '/lobbies';
 async function post(url, body){
   const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
   return [r.ok, await r.json().catch(()=>({}))];
 }
 document.getElementById('f-login').onsubmit = async e => { e.preventDefault();
   const [ok,d] = await post('/login', {username:li_user.value, password:li_pass.value});
-  ok ? location.href='/lobbies' : showErr(d.error || 'Login failed.');
+  ok ? location.href=NEXT : showErr(d.error || 'Login failed.');
 };
 document.getElementById('f-register').onsubmit = async e => { e.preventDefault();
   const [ok,d] = await post('/register', {username:rg_user.value, email:rg_email.value, password:rg_pass.value});
-  ok ? location.href='/lobbies' : showErr(d.error || 'Could not sign up.');
+  ok ? location.href=NEXT : showErr(d.error || 'Could not sign up.');
 };
 document.getElementById('f-guest').onsubmit = async e => { e.preventDefault();
   const [ok,d] = await post('/guest', {name:gu_name.value});
-  ok ? location.href='/lobbies' : showErr(d.error || 'Enter a name.');
+  ok ? location.href=NEXT : showErr(d.error || 'Enter a name.');
 };
 const li_user=document.getElementById('li-user'), li_pass=document.getElementById('li-pass'),
   rg_user=document.getElementById('rg-user'), rg_email=document.getElementById('rg-email'),

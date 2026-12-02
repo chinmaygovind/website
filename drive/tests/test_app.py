@@ -1118,7 +1118,7 @@ def test_a_guest_is_offered_a_login_and_not_a_garage(env):
     """A garage a guest cannot own would be a door onto a locked room."""
     html = env.app.test_client().get("/leaderboard").get_data(as_text=True)
     assert 'href="/garage"' not in html
-    assert 'href="/login"' in html
+    assert 'href="/login?next=' in html
 
 
 def test_a_guest_is_offered_a_sign_up_and_can_reach_it(env):
@@ -1134,7 +1134,7 @@ def test_a_guest_is_offered_a_sign_up_and_can_reach_it(env):
     assert c.post("/guest", json={"name": "Dave"}).get_json()["ok"]
 
     html = c.get("/leaderboard").get_data(as_text=True)
-    assert 'href="/login?signup=1"' in html
+    assert 'href="/login?signup=1&next=/leaderboard"' in html
     assert ">Log in</a>" not in html
 
     resp = c.get("/login?signup=1")

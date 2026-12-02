@@ -22,7 +22,7 @@
         <a href="{{ url_for('accounts.profile', username=me.username) }}">{{ me.display }}</a>
         <a href="{{ url_for('accounts.logout') }}">Log out</a>
       {% else %}
-        <a href="{{ url_for('accounts.login') }}">Log in</a>
+        <a href="{{ url_for('accounts.login', next=request.full_path.rstrip('?')) if request.endpoint not in ('accounts.login', 'accounts.register') else url_for('accounts.login', next=next) }}">Log in</a>
       {% endif %}
     </nav>
   </div>
