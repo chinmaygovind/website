@@ -792,6 +792,7 @@ export function buildTrack(track, T) {
   const solid = new Buf();     // flat-shaded, receives light
   const bright = new Buf();    // unlit accents: kerbs, gate banners
   const soft = new Buf();      // lit but translucent: cloud
+  const glass = new Buf();     // lit and mostly clear: window panes
   const line = track.line;
   let minY = Infinity, maxY = -Infinity;
   const bbox = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
@@ -1551,7 +1552,7 @@ export function buildTrack(track, T) {
   const sc = sceneryFor(track.slug);
   if (sc && sc.props) {
     sc.props({
-      solid, bright, soft, signs, col, track: scenic, pal, bbox, CELL, terrain,
+      solid, bright, soft, glass, signs, col, track: scenic, pal, bbox, CELL, terrain,
       groundY, minY, maxY,
       cfg: pal.building || pal.furniture || null,
       KIND, shade, hsl, mulberry, inside, plate, sheet, solid_plate,
@@ -1711,6 +1712,18 @@ export function buildTrack(track, T) {
       opacity: 0.82, depthWrite: false });
     const m = soft.toMesh(matSoft);
     m.renderOrder = 1;
+    group.add(m);
+  }
+
+  // Glass: what a window pane is, a tint you see straight through. `soft` is
+  // too dense for it (0.82, a cloud), so it is its own mesh, drawn after the
+  // opaque world and both sides of every pane.
+  if (glass.pos.length) {
+    const matGlass = new THREE.MeshLambertMaterial({
+      vertexColors: true, flatShading: true, transparent: true,
+      opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+    const m = glass.toMesh(matGlass);
+    m.renderOrder = 2;
     group.add(m);
   }
 

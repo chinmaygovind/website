@@ -1004,3 +1004,34 @@ New entries, unsorted, until somebody files them. One line is enough.
   into them - brown undersides and the dark under the road, read as holes in
   the dunes. Close a berm's ends with its cross-section, and do not collide the
   cap: its top edge is the road's, and a wall face there kicks every car over it.
+- **A road leaving a round wall on its tangent cuts a gash, not a door.** Lighthouse
+  Point's spiral first ran straight out of the tower and the exit hole spanned a
+  quarter of its circumference. A short outward arc either side of the helix puts
+  the crossing near square-on. And a doorway test with any slack in it opens every
+  panel the helix runs beside, so the wall silently vanishes.
+- **Floating Bed Wars islands, tiled grass squares and a stubby striped drum were
+  "garbage".** Chinmay wants a themed track to look like a place that could exist:
+  a real coastline (a height field off the road), a lighthouse with a real
+  silhouette (taper, gallery, lantern, dome), and nothing decorative that is just a
+  flat coloured square.
+- **A launch that lands back near the land it left reads as not having gone into
+  the water.** Point the take-off at open sea, with the land behind you.
+- **Boost pads on an open area should be small patches, with obstacles to steer
+  round**, not full-width strips across an empty floor.
+- **Solid scenery on the racing line stalls every bot forever.** The bots drive
+  `laptime`'s line, which knows nothing of `scenery.js`, so a crate in Lighthouse
+  Point's wreck had the bot respawn into it 25 times. `kick_check.py` reports it
+  as DID NOT FINISH. Keep a clear channel where the line runs; put obstacles
+  either side of it.
+- **Under water, two kickers close together are one jump.** At under half gravity
+  the car cleared both of Lighthouse Point's trenches in a single hop; space them
+  much further apart than on land, or make it one bigger jump.
+- Underwater jumps and sand humps read as bad, not floaty-fun: Lighthouse Point's trench jump and dune field were both rejected. Underwater interest comes from corners between walls (a reef canyon from the height field), not air.
+- A door cut through a window band merges into one huge opening. Leave a pier of wall either side of a doorway so it reads as a door between two windows.
+- A checkpoint straight after a big landing gets flown over or missed; put it at the exit of the next turn.
+- A wall dropped straight down from a high deck passes through anything that flares out below it: Lighthouse Point's pier walls hung down through the tower's tapered base and showed inside the shaft as a "boulder". Stop such walls where they meet the structure.
+- A sloped height-field wall is a ramp under water, where gravity is low: the car floats up and over it. Give a canyon a real rock face at the road edge with the WALL collider on that face; a collider set back from a coarse sloped height field lets the car sink half into the rock first.
+- Hairpin legs side by side with only a grassy bank between them: the bank is a shortcut. Wall it with a closed block (inner face, outer face, top), never a single sheet: a sheet is cardboard seen from the field behind it, and a lean-out face is only solid where it is collided.
+- Underwater, every rock and coral head the road passes is something a car can float into: draw none without a collider (Lighthouse Point's seabed scatter and arch tops were see-through).
+- Walls placed from a smoothed height (bilinear) miss the drawn terrain, which is flat triangles: on a steep cell they differ by metres and the rock pokes out past the wall. Sample the triangles themselves.
+- Steep height-field ground collided as OFFROAD is passed straight through nose-first (the ground search prefers surfaces aligned with the car). Collided as WALL, its sloped normal pushes the car up it, and a wall triangle under the road edge launches it. What works: a vertical WALL along the contour where each steep drawn triangle rises past road height + 0.5 (Ashore).

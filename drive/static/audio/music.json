@@ -66,10 +66,7 @@
       "playlist": "gauntlet"
     },
     "cove": {
-      "file": "cove.mp3",
-      "artist": "Gabe27",
-      "title": "Sunshine Seaside",
-      "url": "https://www.youtube.com/watch?v=9F4qNC1ocWQ"
+      "playlist": "coast"
     },
     "pillars": {
       "file": "pillars.mp3",
@@ -208,6 +205,9 @@
     },
     "neon": {
       "playlist": "neon"
+    },
+    "ashore": {
+      "playlist": "coast"
     }
   },
   "playlists": {
@@ -533,6 +533,20 @@
         "artist": "MK8DX",
         "title": "Wii Moo Moo Meadows",
         "url": "https://www.youtube.com/watch?v=irAb3lOPAYw"
+      }
+    ],
+    "coast": [
+      {
+        "file": "cove.mp3",
+        "artist": "Gabe27",
+        "title": "Sunshine Seaside",
+        "url": "https://www.youtube.com/watch?v=9F4qNC1ocWQ"
+      },
+      {
+        "file": "dolphin.mp3",
+        "artist": "Atsuko Asahi",
+        "title": "Dolphin Shoals",
+        "url": "https://www.youtube.com/results?search_query=Dolphin+Shoals+Mario+Kart+8"
       }
     ]
   }

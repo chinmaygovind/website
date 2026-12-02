@@ -360,7 +360,7 @@ def memoize_build_track(rt):
 # in a lap it cuts, and this one has no gap wide enough to be one.
 # Snowy Night is new: no board, so no record to take a line off. Run
 # tools/hotlap.py once somebody sets one, then empty this again.
-NO_HOTLAP_YET = {"snowynight", "casino", "superg"}
+NO_HOTLAP_YET = {"snowynight", "casino", "superg", "ashore"}
 
 # Waiting on a board deep enough to cut a standard from - five or so distinct
 # players. Drop the entry, then, on the box:
@@ -368,7 +368,7 @@ NO_HOTLAP_YET = {"snowynight", "casino", "superg"}
 # Empty: every track in the pool now declares its own three times. Kept rather
 # than deleted because it is the escape hatch a brand-new folder needs on the
 # commit that adds it - a track nobody has driven has no board to cut from.
-NO_CUT_MEDALS_YET = {"baku", "silverstone", "monaco", "dino", "monza", "boo", "suzuka", "sepang", "citadel", "singapore", "monument", "starport", "frost", "harbor", "sahara", "harvest"}
+NO_CUT_MEDALS_YET = {"baku", "silverstone", "monaco", "dino", "monza", "boo", "suzuka", "sepang", "citadel", "singapore", "monument", "starport", "frost", "harbor", "sahara", "harvest", "ashore"}
 
 
 # ---------------------------------------------------------------------------
