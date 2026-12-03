@@ -1,59 +1,235 @@
 {% extends "accounts/base.html" %}
-{% block title %}{{ 'Create an account' if mode == 'register' else 'Log in' }} | cgovind{% endblock %}
-{% block pageclass %} narrow{% endblock %}
+{% block title %}Log In | cgovind.com{% endblock %}
+{% block pageclass %} auth-page{% endblock %}
+{% block nav %}{% endblock %}
 
 {% block body %}
-<div class="card">
-  <h2>{{ 'Create an account' if mode == 'register' else 'Log in' }}</h2>
+<main class="auth" data-mode="{{ mode }}">
+  <div class="auth-box">
+  <h1><span class="for-login">log in</span><span class="for-register">sign up</span></h1>
 
-  {% if error %}<div class="warn">{{ error }}</div>{% endif %}
+  <div class="auth-tabs" role="tablist">
+    <button type="button" data-mode="login">log in</button>
+    <button type="button" data-mode="register">sign up</button>
+  </div>
 
-  {% if mode == 'register' %}
-  <form method="post" action="{{ url_for('accounts.register') }}">
-    <input type="hidden" name="next" value="{{ next }}"/>
-    <div class="field">
-      <label for="u">Username</label>
-      <input type="text" id="u" name="username" value="{{ ident or '' }}"
-             autocomplete="username" maxlength="30" required autofocus/>
-      <span class="hint">2–30 characters, starts with a letter. This one is
-        permanent — it's your login and your profile's address.</span>
-    </div>
-    <div class="field">
-      <label for="e">Email</label>
-      <input type="email" id="e" name="email" value="{{ email or '' }}"
-             autocomplete="email" required/>
-      <span class="hint">Only used to get you back in if you forget your password.</span>
-    </div>
-    <div class="field">
-      <label for="p">Password</label>
-      <input type="password" id="p" name="password" autocomplete="new-password"
-             minlength="8" required/>
-    </div>
-    <button class="btn primary wide" type="submit">Create account</button>
-  </form>
-  <p class="muted tiny" style="margin-top:1rem">
-    Already have one? <a href="{{ url_for('accounts.login', next=next) }}">Log in</a>.
-  </p>
-
-  {% else %}
   <form method="post" action="{{ url_for('accounts.login') }}">
     <input type="hidden" name="next" value="{{ next }}"/>
-    <div class="field">
-      <label for="u">Username or email</label>
-      <input type="text" id="u" name="username" value="{{ ident or '' }}"
-             autocomplete="username" required autofocus/>
-    </div>
-    <div class="field">
-      <label for="p">Password</label>
-      <input type="password" id="p" name="password" autocomplete="current-password" required/>
-    </div>
-    <button class="btn primary wide" type="submit">Log in</button>
+    <input type="text" name="username" value="{{ ident or '' }}" aria-label="Username"
+           maxlength="254" required autofocus/>
+    <div class="slide only-register"><div>
+      <input type="email" name="email" value="{{ email or '' }}" placeholder="email"
+             aria-label="Email" autocomplete="email" required/>
+    </div></div>
+    <input type="password" name="password" placeholder="password" aria-label="Password" required/>
+    <button class="btn primary submit" type="submit">log in</button>
   </form>
-  <p class="muted tiny" style="margin-top:1rem">
-    <a href="{{ url_for('accounts.forgot') }}">Forgot your password?</a>
-    &nbsp;|&nbsp;
-    No account? <a href="{{ url_for('accounts.register', next=next) }}">Create one</a>.
-  </p>
-  {% endif %}
-</div>
+  <p class="err{{ ' on' if error }}" aria-live="polite">{{ error or '' }}</p>
+
+  <div class="slide code-box" data-flow="register"><div>
+    <p class="code-note">we sent a code to <b class="code-to"></b></p>
+    <div class="code-row">
+      <input type="text" class="code" placeholder="123456" aria-label="Code from your email"
+             inputmode="numeric" autocomplete="one-time-code" maxlength="6"/>
+      <button class="btn primary verify" type="button">verify</button>
+    </div>
+    <p class="err" aria-live="polite"></p>
+  </div></div>
+
+  <button type="button" class="auth-forgot">forgot your password?</button>
+
+  <div class="slide forgot-box{{ ' open' if forgot }}"><div>
+    <div class="code-row">
+      <input type="text" class="who" placeholder="username or email" aria-label="Username or email"
+             autocomplete="username"/>
+      <button class="btn primary send" type="button">send code</button>
+    </div>
+    <p class="err" aria-live="polite"></p>
+    <div class="slide code-box" data-flow="forgot"><div>
+      <p class="code-note">if there's an account for <b class="code-to"></b>, we emailed it a login code and a link to reset your password</p>
+      <div class="code-row">
+        <input type="text" class="code" placeholder="123456" aria-label="Code from your email"
+               inputmode="numeric" autocomplete="one-time-code" maxlength="6"/>
+        <button class="btn primary verify" type="button">verify</button>
+      </div>
+      <p class="err" aria-live="polite"></p>
+    </div></div>
+  </div></div>
+  </div>
+
+  <aside class="auth-side">
+    <div class="auth-art">
+    <div class="reel" aria-hidden="true">
+      <video class="reel-item on" src="/assets/drive/drive-landscape.mp4" poster="/assets/drive/drive-landscape-poster.jpg"
+             muted playsinline preload="none"></video>
+      <video class="reel-item" src="/assets/ttr/gameplay.mp4" poster="/assets/ttr/gameplay.jpg"
+             muted playsinline preload="none"></video>
+      <video class="reel-item" src="/assets/ers/gameplay.mp4" poster="/assets/ers/gameplay.jpg"
+             muted playsinline preload="none"></video>
+      <video class="reel-item" src="/assets/kot/gameplay.mp4" poster="/assets/kot/gameplay.jpg"
+             muted playsinline preload="none"></video>
+      <video class="reel-item" src="/assets/poker/gameplay.mp4" poster="/assets/poker/gameplay.jpg"
+             muted playsinline preload="none"></video>
+    </div>
+    <span class="doodle d-drive"><img src="/assets/icons/drive.png" data-anim="/assets/icons/drive.gif" alt="Drive"/></span>
+    <span class="doodle d-kot"><img src="/assets/icons/kot.png" data-anim="/assets/icons/kot.gif" alt="King of Tokyo"/></span>
+    <span class="doodle d-ers"><img src="/assets/icons/ers.png" data-anim="/assets/icons/ers.gif" alt="Egyptian Rat Screw"/></span>
+    <span class="doodle d-ttr"><img src="/assets/icons/ttr.png" data-anim="/assets/icons/ttr.gif" alt="Conductor"/></span>
+    <span class="doodle d-poker"><img src="/assets/icons/poker.png" data-anim="/assets/icons/poker.gif" alt="Poker"/></span>
+    </div>
+    <p class="auth-promise">i'm not stealing your data, i promise. signing up just helps me know what pages/features you like most!</p>
+  </aside>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const root = document.querySelector(".auth");
+  const form = root.querySelector("form");
+  const mainErr = form.nextElementSibling;
+  const user = form.elements.username, email = form.elements.email, pw = form.elements.password;
+  const submit = form.querySelector(".submit");
+  const forgotBox = root.querySelector(".forgot-box"), who = forgotBox.querySelector(".who");
+  const sendForgot = forgotBox.querySelector(".send");
+  const urls = { login: "{{ url_for('accounts.login') }}", register: "{{ url_for('accounts.register') }}",
+                 forgot: "{{ url_for('accounts.forgot') }}", signin: "{{ url_for('accounts.signin') }}" };
+  const next = form.elements.next.value, game = "{{ game or '' }}";
+
+  function say(el, msg) {
+    if (msg) el.textContent = msg;
+    el.classList.toggle("on", !!msg);
+  }
+  function hush() { root.querySelectorAll(".err").forEach(el => say(el, "")); }
+
+  async function post(url, fields) {
+    let data = fields;
+    if (!(fields instanceof FormData)) {
+      data = new FormData();
+      for (const k in fields) data.set(k, fields[k]);
+    }
+    const r = await fetch(url, { method: "POST", body: data });
+    return r.json().catch(() => ({ error: "Something went wrong. Try again." }));
+  }
+
+  function flow(button, err, box, url, ask, prove) {
+    const code = box.querySelector(".code"), verify = box.querySelector(".verify");
+    const codeErr = box.querySelector(".err");
+    const f = { sent: false, wait: 0, timer: null, shown: "" };
+    f.label = () => {
+      if (f.wait > 0) button.textContent = "resend in " + f.wait + "s";
+      else button.textContent = f.sent ? "resend code" : "send code";
+      button.disabled = f.wait > 0;
+    };
+    f.send = async () => {
+      hush();
+      button.disabled = true;
+      const res = await post(url, ask());
+      if (res.error) { say(err, res.error); f.label(); return; }
+      f.sent = true;
+      box.querySelector(".code-to").textContent = f.shown;
+      box.classList.add("open");
+      code.value = "";
+      code.focus();
+      f.wait = 30;
+      clearInterval(f.timer);
+      f.timer = setInterval(() => { f.wait--; f.label(); if (f.wait <= 0) clearInterval(f.timer); }, 1000);
+      f.label();
+    };
+    async function check() {
+      if (!/^\d{6}$/.test(code.value)) { say(codeErr, "The code is 6 digits."); return; }
+      say(codeErr, "");
+      verify.disabled = true;
+      const res = await post(url, Object.assign(prove(), { code: code.value, next }));
+      verify.disabled = false;
+      if (res.redirect) location.href = res.redirect;
+      else { say(codeErr, res.error); code.select(); }
+    }
+    verify.addEventListener("click", check);
+    code.addEventListener("input", () => {
+      code.value = code.value.replace(/\D/g, "").slice(0, 6);
+      if (code.value.length === 6) check();
+    });
+    code.addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+    return f;
+  }
+
+  const signup = flow(submit, mainErr, root.querySelector('[data-flow="register"]'), urls.register,
+    () => { signup.shown = email.value.trim().toLowerCase(); return new FormData(form); },
+    () => ({ email: email.value.trim().toLowerCase() }));
+
+  const recover = flow(sendForgot, forgotBox.querySelector(":scope > div > .err"), root.querySelector('[data-flow="forgot"]'), urls.forgot,
+    () => { recover.shown = who.value.trim(); return { username: who.value.trim(), from: game }; },
+    () => ({ username: who.value.trim() }));
+
+  function setMode(mode, quiet) {
+    const reg = mode === "register";
+    root.dataset.mode = mode;
+    form.action = reg ? urls.register : urls.login;
+    email.disabled = !reg;
+    user.placeholder = reg ? "username" : "username or email";
+    user.autocomplete = "username";
+    pw.autocomplete = reg ? "new-password" : "current-password";
+    root.querySelector('[data-flow="register"]').classList.toggle("open", reg && signup.sent);
+    if (reg) forgotBox.classList.remove("open");
+    const q = new URLSearchParams();
+    if (reg) q.set("signup", "1");
+    if (next) q.set("next", next);
+    history.replaceState(null, "", urls.signin + (q.toString() ? "?" + q : ""));
+    if (!quiet) hush();
+    if (reg) signup.label();
+    else { submit.textContent = "log in"; submit.disabled = false; }
+  }
+
+  root.querySelectorAll(".auth-tabs button").forEach(b =>
+    b.addEventListener("click", () => { setMode(b.dataset.mode); user.focus(); }));
+
+  form.addEventListener("submit", e => {
+    if (root.dataset.mode !== "register") return;
+    e.preventDefault();
+    signup.send();
+  });
+
+  root.querySelector(".auth-forgot").addEventListener("click", () => {
+    if (forgotBox.classList.toggle("open")) {
+      if (!who.value) who.value = user.value;
+      who.focus();
+    }
+  });
+  sendForgot.addEventListener("click", () => {
+    if (!who.value.trim()) { say(forgotBox.querySelector(":scope > div > .err"), "Type your username or email."); who.focus(); return; }
+    recover.send();
+  });
+  who.addEventListener("keydown", e => { if (e.key === "Enter") sendForgot.click(); });
+
+  root.querySelectorAll(".doodle img").forEach(img => {
+    const still = img.src;
+    img.parentElement.addEventListener("mouseenter", () => { img.src = img.dataset.anim; });
+    img.parentElement.addEventListener("mouseleave", () => { img.src = still; });
+  });
+
+  const reel = [...root.querySelectorAll(".reel-item")];
+  let shown = 0, cap = null;
+  function show(i) {
+    reel[shown].classList.remove("on");
+    reel[shown].pause();
+    shown = i;
+    const v = reel[shown];
+    v.classList.add("on");
+    v.currentTime = 0;
+    v.play().catch(() => {});
+    clearTimeout(cap);
+    cap = setTimeout(advance, 15000);
+  }
+  function advance() { show((shown + 1) % reel.length); }
+  if (getComputedStyle(root.querySelector(".auth-art")).display !== "none") {
+    reel.forEach(v => v.addEventListener("ended", advance));
+    show(0);
+  }
+
+  setMode(root.dataset.mode, true);
+  if (forgotBox.classList.contains("open")) who.focus();
+  requestAnimationFrame(() => root.classList.add("ready"));
+})();
+</script>
 {% endblock %}

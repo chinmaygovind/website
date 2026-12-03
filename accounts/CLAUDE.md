@@ -85,6 +85,16 @@ pages that were missing from the system that already existed.
 
 ### Getting back in
 
+**Sign-in is one page, `/accounts/signin`** (Dec 2026): log in and sign up
+switch in place, and the old `/accounts/login`, `/accounts/register` and
+`/accounts/forgot` GETs redirect into it (`?signup=1`, `?forgot=1`). **Sign-up
+and "forgot your password?" both mail a six-digit code**, kept hashed in
+`email_codes` (one row per purpose and address, 15 minutes, 5 tries, 30s
+between sends, 8 sends an hour per IP) - in the database rather than the
+session because the session cookie is readable and replayable. A sign-up code
+makes the account; a forgot code logs you straight in, and the same letter
+carries a reset link. The games' own register routes do not ask for a code.
+
 `/accounts/forgot` is what the four login screens link to. **There is no table
 of outstanding tokens**: a link carries a fingerprint of the thing it is allowed
 to change, so *using it destroys it*. A reset link is signed over the current
@@ -332,7 +342,7 @@ deploy used to be. `tests/test_no_drift.py` is the one to know about: five
 services each own a copy of `User` and now of `UserProfile`, which is this
 repo's convention and the right one for five things that deploy separately, but
 a drifted copy is worse than no copy. So every deliberate duplication —
-the rating tiers, Drive's track names, the reserved usernames, the profile
+the rating tiers, the reserved usernames, the profile
 columns, the display-name wiring, the forgot link, the route from a board to a
 profile, `MAIN_SITE_URL` — has a test that **reads the other file** and fails
 when the two stop agreeing.
@@ -353,6 +363,13 @@ as its raw slug — `Race · mountjoy` — until somebody read their own page.
 `source()` now skips only when the *service* is absent (no Python at its top
 level, which is what an uninitialised `ttr/` looks like) and **fails** when a
 file is missing from a service that is checked out, because that is a rename and
-a rename should be loud. The track test reads the folders now, which is the same
-thing the game reads.
+a rename should be loud.
+
+**Drive's track names are no longer a copy at all.** The hand-kept
+`DRIVE_TRACKS` map broke its drift test on nearly every new track (the last
+straw was a single-quoted `slug` the regex did not match), so since Dec 2026
+`gamestats._drive_tracks()` reads `name` out of each `drive/tracks/*/track.py`
+with `ast` - milliseconds, against the 1.7s of importing the pool - and reads
+again whenever the `drive/tracks/` folder's mtime moves, because a drive-only
+deploy does not restart `website`. Adding a track needs nothing here.
 

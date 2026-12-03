@@ -73,17 +73,21 @@ def _indent(text):
 # a reset email is the only part that matters to the person who did not ask
 # for it.
 
-def password_reset(to, name, link, game=None):
-    """`game` is the one the visitor came from, named only when we know it."""
+def password_reset(to, name, link, code, game=None):
+    """A login code and a reset link, from the forgot box. `game` is the one
+    the visitor came from, named only when we know it."""
     return send(
-        to, "Reset your cgovind.com password",
+        to, "Your cgovind.com login code: %s" % code,
         "Hi %s,\n\n"
-        "Someone asked to reset the password on your cgovind.com account%s.\n\n"
-        "Set a new password here:\n%s\n\n"
+        "Someone asked to get back into your cgovind.com account%s.\n\n"
+        "To log in, type this code on the sign-in page:\n\n"
+        "    %s\n\n"
+        "It expires in 15 minutes.\n\n"
+        "Or set a new password here:\n%s\n\n"
         "The link works once and expires in an hour.\n\n"
         "If this wasn't you, you can ignore this email. Your password has not "
-        "changed and the link above is useless to anyone who doesn't get it.\n"
-        % (name, ", the one you use for %s" % game if game else "", link))
+        "changed, and the code and link are useless to anyone who doesn't get it.\n"
+        % (name, ", the one you use for %s" % game if game else "", code, link))
 
 
 def no_account(to, link):
@@ -134,3 +138,13 @@ def password_changed_notice(to, name):
         "The password on your cgovind.com account has just been changed.\n\n"
         "If that was you, there is nothing to do. If it wasn't, reply to this "
         "email.\n" % (name,))
+
+
+def signup_code(to, code):
+    return send(
+        to, "Your cgovind.com code: %s" % code,
+        "Hi,\n\n"
+        "Your code to finish signing up on cgovind.com is:\n\n"
+        "    %s\n\n"
+        "It expires in 15 minutes. If you didn't try to sign up, ignore this "
+        "email and nothing will happen.\n" % (code,))

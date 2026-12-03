@@ -8,6 +8,8 @@ a password, so nearly all of its tests are about what it refuses to do.
 
 import io
 
+import re
+
 import pytest
 from PIL import Image
 
@@ -434,7 +436,7 @@ def test_changing_a_password_needs_the_old_one(client, logged_in, db, capsys):
 
 
 @pytest.mark.parametrize("new, confirm, why", [
-    ("short", "short", "at least 8"),
+    ("", "", "empty"),
     ("longenough1", "longenough2", "don't match"),
 ])
 def test_a_new_password_has_to_be_one(client, logged_in, new, confirm, why):
@@ -505,21 +507,19 @@ def test_a_confirmation_link_loses_to_whoever_took_the_address_first(client, log
 def test_forgot_says_the_same_thing_whoever_asks(client, make_user):
     """Otherwise the box is a way of asking which addresses have accounts."""
     make_user("real", email="real@example.com")
-    known = body(client.post("/accounts/forgot", data={"username": "real@example.com"}))
-    unknown = body(client.post("/accounts/forgot", data={"username": "ghost@example.com"}))
-
-    assert "Check your email" in known and "Check your email" in unknown
-    # The only difference is the address echoed back, which the asker typed.
-    assert known.replace("real@example.com", "X") == unknown.replace("ghost@example.com", "X")
+    for who in ("real@example.com", "ghost@example.com", "nobody", "real"):
+        assert client.post("/accounts/forgot", data={"username": who}).json == {"sent": True}
+    # Asking again too soon is held back, and still says the same thing.
+    assert client.post("/accounts/forgot", data={"username": "real"}).json == {"sent": True}
 
 
 def test_no_mail_goes_to_an_address_with_no_account(client, capsys):
     client.post("/accounts/forgot", data={"username": "ghost@example.com"})
     err = capsys.readouterr().err
-    assert "Reset your cgovind.com password" not in err
+    assert "login code" not in err
     # It is told there is no account instead, so nobody waits on a link.
     assert "No cgovind.com account uses this address" in err
-    assert "/accounts/register" in err
+    assert "/accounts/signin?signup=1" in err
     client.post("/accounts/forgot", data={"username": "nobody"})
     assert "would have sent" not in capsys.readouterr().err
 
@@ -527,18 +527,37 @@ def test_no_mail_goes_to_an_address_with_no_account(client, capsys):
 def test_usernames_are_found_whatever_the_case(client, make_user, capsys):
     make_user("MixedCase", email="mixed@example.com")
     client.post("/accounts/forgot", data={"username": "mixedcase"})
-    assert "Reset your cgovind.com password" in capsys.readouterr().err
+    assert "Your cgovind.com login code" in capsys.readouterr().err
+
+
+def test_the_old_forgot_page_opens_the_box_on_sign_in(client):
+    loc = client.get("/accounts/forgot?from=drive").headers["Location"]
+    assert "/accounts/signin?" in loc and "forgot=1" in loc and "from=drive" in loc
+    assert "from=" not in client.get("/accounts/forgot?from=<b>evil</b>").headers["Location"]
+    assert 'forgot-box open' in body(client.get("/accounts/signin?forgot=1"))
 
 
 def test_the_reset_email_names_the_game_only_when_it_came_from_one(client, make_user, capsys):
     make_user("racer", email="racer@example.com")
-    assert 'value="drive"' in body(client.get("/accounts/forgot?from=drive"))
-    assert 'name="from"' not in body(client.get("/accounts/forgot?from=<b>evil</b>"))
-
     client.post("/accounts/forgot", data={"username": "racer", "from": "drive"})
     assert "cgovind.com account, the one you use for Drive." in capsys.readouterr().err
-    client.post("/accounts/forgot", data={"username": "racer", "from": "nonsense"})
-    assert "on your cgovind.com account.\n" in capsys.readouterr().err
+    make_user("other", email="other@example.com")
+    client.post("/accounts/forgot", data={"username": "other", "from": "nonsense"})
+    assert "into your cgovind.com account.\n" in capsys.readouterr().err
+
+
+def test_the_forgot_code_logs_you_in_once(client, make_user, capsys):
+    make_user("forgetful", email="forgetful@example.com")
+    client.post("/accounts/forgot", data={"username": "forgetful"})
+    code = re.search(r"^\s+(\d{6})$", capsys.readouterr().err, re.M).group(1)
+    assert client.post("/accounts/forgot",
+                       data={"username": "nobody", "code": code}).status_code == 400
+    resp = client.post("/accounts/forgot", data={"username": "FORGETFUL", "code": code})
+    assert resp.json["redirect"].endswith("/accounts/forgetful")
+    assert client.get("/accounts/settings").status_code == 200
+    client.get("/accounts/logout")
+    assert client.post("/accounts/forgot",
+                       data={"username": "forgetful", "code": code}).status_code == 400
 
 
 def test_a_reset_link_sets_a_password_and_logs_you_in(client, make_user, db, capsys):
@@ -581,7 +600,7 @@ def test_a_bot_account_is_not_sent_mail(client, make_user, db, capsys):
     db.session.get(User, uid).is_bot = True
     db.session.commit()
     client.post("/accounts/forgot", data={"username": "bot:slapper"})
-    assert "Reset your cgovind.com password" not in capsys.readouterr().err
+    assert "login code" not in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------
@@ -607,6 +626,15 @@ def test_you_can_log_in_with_your_email(client, make_user):
                              "password": "hunter2hunter2"}).status_code == 302
 
 
+def _code_from_log(capsys):
+    return re.search(r"^\s+(\d{6})$", capsys.readouterr().err, re.M).group(1)
+
+
+def _send(client, username="brandnew", email="bn@example.com", password="hunter2hunter2"):
+    return client.post("/accounts/register",
+                       data={"username": username, "email": email, "password": password})
+
+
 @pytest.mark.parametrize("username, why", [
     ("settings", "reserved - it is a page under /accounts"),
     ("x", "too short"),
@@ -614,29 +642,49 @@ def test_you_can_log_in_with_your_email(client, make_user):
     ("has spaces", "not allowed in a username"),
 ])
 def test_registration_refuses_a_username_that_would_not_work(client, username, why):
-    resp = client.post("/accounts/register",
-                       data={"username": username, "email": "a@example.com",
-                             "password": "hunter2hunter2"})
-    assert resp.status_code == 400, why
+    assert _send(client, username, "a@example.com").status_code == 400, why
 
 
 def test_registration_will_not_duplicate_an_account(client, make_user):
     make_user("taken", email="taken@example.com")
-    assert client.post("/accounts/register",
-                       data={"username": "TAKEN", "email": "other@example.com",
-                             "password": "hunter2hunter2"}).status_code == 409
-    assert client.post("/accounts/register",
-                       data={"username": "fresh", "email": "TAKEN@example.com",
-                             "password": "hunter2hunter2"}).status_code == 409
+    assert _send(client, "TAKEN", "other@example.com").status_code == 409
+    assert _send(client, "fresh", "TAKEN@example.com").status_code == 409
 
 
-def test_registering_leaves_you_logged_in_at_your_settings(client):
-    resp = client.post("/accounts/register",
-                       data={"username": "brandnew", "email": "bn@example.com",
-                             "password": "hunter2hunter2"})
-    assert resp.status_code == 302
-    assert resp.headers["Location"].endswith("/accounts/settings")
+def test_signing_up_takes_the_emailed_code(client, capsys):
+    assert _send(client).json == {"sent": True}
+    code = _code_from_log(capsys)
+    # Nothing exists until the code comes back.
+    assert client.get("/accounts/settings").status_code == 302
+    resp = client.post("/accounts/register", data={"email": "bn@example.com", "code": code})
+    assert resp.json["redirect"].endswith("/accounts/settings")
     assert client.get("/accounts/settings").status_code == 200
+    client.get("/accounts/logout")
+    assert client.post("/accounts/login", data={"username": "brandnew",
+                       "password": "hunter2hunter2"}).status_code == 302
+
+
+def test_a_wrong_code_is_refused_and_runs_out(client, capsys):
+    _send(client)
+    code = _code_from_log(capsys)
+    wrong = "%06d" % ((int(code) + 1) % 10 ** 6)
+    for _ in range(5):
+        assert client.post("/accounts/register",
+                           data={"email": "bn@example.com", "code": wrong}).status_code == 400
+    # Five misses and even the right code is dead.
+    assert client.post("/accounts/register",
+                       data={"email": "bn@example.com", "code": code}).status_code == 400
+
+
+def test_a_code_cannot_be_asked_for_again_at_once(client):
+    assert _send(client).status_code == 200
+    assert _send(client).status_code == 429
+
+
+def test_the_old_addresses_land_on_the_one_page(client):
+    assert client.get("/accounts/login?next=/x").headers["Location"].endswith("/accounts/signin?next=/x")
+    assert "signup=1" in client.get("/accounts/register").headers["Location"]
+    assert client.get("/accounts/signin?signup").status_code == 200
 
 
 def test_an_upload_far_too_large_is_refused_before_it_is_read(client, logged_in):

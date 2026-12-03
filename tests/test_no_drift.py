@@ -110,52 +110,20 @@ def test_tiers_match_the_games(key, path, class_name):
 
 # --- Drive's track names ----------------------------------------------------
 
-def test_track_names_match_drive():
-    """Copied rather than imported because importing `drive/tracks` builds every
-    ribbon in the pool - about 1.7 seconds - in a process whose other job is
-    serving static files, to learn sixteen strings.
-
-    **This read `drive/tracks.py`, and that file stopped existing.** The pool
-    became one folder per track, `source` skipped a path it could not find, and
-    a skip reads as a pass - so this sat green while Spa, the Costco and Mount
-    Joy were added and a profile showed all three as their slugs. `source`
-    fails on a rename now, and this reads the folders, which are the same thing
-    the game itself reads.
-    """
-    from accounts.gamestats import DRIVE_TRACKS
+def test_every_drive_track_has_a_name_on_profiles():
+    """`gamestats` reads the names from drive's folders, so there is nothing to
+    drift; this checks the reader still finds them. A track folder it cannot
+    read would show its slug on a profile."""
+    from accounts.gamestats import drive_tracks
     if not checked_out("drive"):
         pytest.skip("drive is not checked out here")
+    DRIVE_TRACKS = drive_tracks()
     pool = os.path.join(ROOT, "drive", "tracks")
-    assert os.path.isdir(pool), (
-        "drive is checked out but drive/tracks is not a directory. If the pool "
-        "has moved again, move this test with it rather than letting it skip.")
-    found = {}
-    for folder in sorted(os.listdir(pool)):
-        # A track is a folder with a `track.py` in it; everything else in here
-        # (builder.py, solver.py, __pycache__) is not a track.
-        p = os.path.join(pool, folder, "track.py")
-        if not os.path.exists(p):
-            continue
-        src = open(p).read()
-        slug = re.search(r'^slug\s*=\s*"([^"]+)"', src, re.M)
-        name = re.search(r'^name\s*=\s*"([^"]+)"', src, re.M)
-        assert slug and name, (
-            "drive/tracks/%s/track.py declares no %s"
-            % (folder, "slug" if not slug else "name"))
-        found[slug.group(1)] = name.group(1)
-    # Or a regex that matched nothing would agree with an empty copy of the map.
-    assert len(found) > 10, (
-        "only read %d tracks out of drive/tracks/, which cannot be right - the "
-        "declarations have probably changed shape" % len(found))
-    assert found == DRIVE_TRACKS, (
-        "Drive's track pool and accounts/gamestats.py DRIVE_TRACKS disagree. A "
-        "slug missing from the map is printed raw on a profile.\n"
-        "  only in drive:    %s\n  only in accounts: %s\n"
-        "  spelt differently: %s"
-        % (sorted(set(found) - set(DRIVE_TRACKS)),
-           sorted(set(DRIVE_TRACKS) - set(found)),
-           sorted(s for s in set(found) & set(DRIVE_TRACKS)
-                  if found[s] != DRIVE_TRACKS[s])))
+    folders = {f for f in os.listdir(pool)
+               if os.path.exists(os.path.join(pool, f, "track.py"))}
+    assert len(folders) > 10, "drive/tracks has moved; move gamestats' reader with it"
+    assert set(DRIVE_TRACKS) == folders
+    assert all(isinstance(n, str) and n for n in DRIVE_TRACKS.values())
 
 
 # --- reserved usernames -----------------------------------------------------

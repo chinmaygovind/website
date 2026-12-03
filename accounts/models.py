@@ -110,3 +110,22 @@ class UserProfile(db.Model):
         flag = places.flag_of(self.country, self.us_state,
                               self.flag_pref == "state")
         return flag[0] if flag else None
+
+
+
+class EmailCode(db.Model):
+    """A six-digit code mailed to an address: `signup` (the account is made
+    from this row on verify) or `login` (the forgot box). One row per purpose
+    and address; sending again replaces it. In the database rather than the
+    session because the session is a readable cookie, which would let somebody
+    replay it to reset the attempt count."""
+    __tablename__ = "email_codes"
+
+    purpose = db.Column(db.String(16), primary_key=True)
+    email = db.Column(db.String(255), primary_key=True)
+    username = db.Column(db.String(80), nullable=False)
+    password_hash = db.Column(db.String(255))
+    code_hash = db.Column(db.String(64), nullable=False)
+    tries = db.Column(db.Integer, nullable=False, default=0)
+    ip = db.Column(db.String(64))
+    sent_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

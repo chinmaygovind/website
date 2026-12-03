@@ -17,17 +17,22 @@ Three groups, and the middle one is the reason the other two exist:
 The session cookie is the games'. There is no separate accounts login state.
 """
 
+import hashlib
+import hmac
 import os
+import secrets
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from flask import (Blueprint, abort, current_app, jsonify, redirect,
                    render_template, request, send_from_directory, session, url_for)
 from sqlalchemy import func, or_, text
+from werkzeug.security import generate_password_hash
 
 from . import avatars, gamestats, mail, naming, places, presence, tokens
-from .models import User, UserProfile, db
+from .models import EmailCode, User, UserProfile, db
 
 bp = Blueprint("accounts", __name__, url_prefix="/accounts",
                template_folder="templates", static_folder="static",
@@ -280,15 +285,27 @@ def _next():
     return ""
 
 
+@bp.route("/signin")
+def signin():
+    """Log in and sign up are one page, switched in place by its script."""
+    nxt = _next()
+    if current_user():
+        return redirect(nxt or url_for("accounts.profile",
+                                       username=current_user().username))
+    game = request.args.get("from")
+    return render_template("accounts/login.html", next=nxt,
+                           mode="register" if "signup" in request.args else "login",
+                           forgot="forgot" in request.args,
+                           game=game if game in RESET_FROM else None)
+
+
 @bp.route("/login", methods=["GET", "POST"])
 def login():
-    """The same credentials as every game - this just sets the same cookie."""
+    """The same credentials as every game - this just sets the same cookie.
+    GET is the old address of the sign-in page, linked from the games."""
     nxt = _next()
     if request.method == "GET":
-        if current_user():
-            return redirect(nxt or url_for("accounts.profile",
-                                           username=current_user().username))
-        return render_template("accounts/login.html", next=nxt, mode="login")
+        return redirect(url_for("accounts.signin", next=nxt or None))
 
     ident = (request.form.get("username") or "").strip()
     password = request.form.get("password") or ""
@@ -301,40 +318,112 @@ def login():
     return redirect(nxt or url_for("accounts.profile", username=user.username))
 
 
-@bp.route("/register", methods=["GET", "POST"])
-def register():
-    nxt = _next()
-    if request.method == "GET":
-        if current_user():
-            return redirect(nxt or url_for("accounts.profile",
-                                           username=current_user().username))
-        return render_template("accounts/login.html", next=nxt, mode="register")
+CODE_TTL = timedelta(minutes=15)
+CODE_TRIES = 5
+RESEND_AFTER = timedelta(seconds=30)
+SENDS_PER_IP_HOUR = 8
 
-    username = (request.form.get("username") or "").strip()
-    email = (request.form.get("email") or "").strip().lower()
-    password = request.form.get("password") or ""
 
+def _code_hash(purpose, email, code):
+    key = current_app.config["SECRET_KEY"].encode()
+    msg = "%s:%s:%s" % (purpose, email, code)
+    return hmac.new(key, msg.encode(), hashlib.sha256).hexdigest()
+
+
+def _issue(purpose, email, **fields):
+    """Store a fresh code for `email` and return it, or (None, why) when it is
+    too soon to send another or this address has asked for too many."""
+    now = datetime.utcnow()
+    row = db.session.get(EmailCode, (purpose, email))
+    if row and now - row.sent_at < RESEND_AFTER:
+        return None, "Code already sent. Give it 30 seconds before asking again."
+    ip = _client_ip()
+    if EmailCode.query.filter(EmailCode.ip == ip,
+                              EmailCode.sent_at > now - timedelta(hours=1)).count() >= SENDS_PER_IP_HOUR:
+        return None, "Too many codes from here. Try again in an hour."
+    digits = "%06d" % secrets.randbelow(10 ** 6)
+    row = row or EmailCode(purpose=purpose, email=email)
+    for k, v in fields.items():
+        setattr(row, k, v)
+    row.ip, row.sent_at, row.tries = ip, now, 0
+    row.code_hash = _code_hash(purpose, email, digits)
+    db.session.add(row)
+    db.session.commit()
+    return digits, None
+
+
+def _redeem(purpose, email, code):
+    """The row this code unlocks (deleted, so it works once), or (None, why)."""
+    row = db.session.get(EmailCode, (purpose, email))
+    if not row or datetime.utcnow() - row.sent_at > CODE_TTL or row.tries >= CODE_TRIES:
+        return None, "That code has expired. Send a new one."
+    if not hmac.compare_digest(row.code_hash, _code_hash(purpose, email, code)):
+        row.tries += 1
+        db.session.commit()
+        return None, "That's not the code."
+    found = SimpleNamespace(username=row.username, password_hash=row.password_hash)
+    db.session.delete(row)
+    db.session.commit()
+    return found, None
+
+
+def _client_ip():
+    return (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+
+
+def _signup_problem(username, email, password):
+    """(message, status) for a sign-up that cannot go ahead, else None. 409 for
+    "somebody already has that", 400 for "that is not a valid one", which is
+    the split the four games' own register routes already make."""
     error = (naming.check_username(username) or naming.check_email(email)
              or naming.check_password(password))
-    # 409 for "somebody already has that", 400 for "that is not a valid one",
-    # which is the split the four games' own register routes already make.
-    status = 400
-    if not error and User.query.filter(func.lower(User.username) == username.lower()).first():
-        error, status = ("That username is taken. If it's yours, log in - the same "
-                         "account works on every game here."), 409
-    if not error and User.query.filter(func.lower(User.email) == email).first():
-        error, status = ("There's already an account with that email address. "
-                         "Log in instead."), 409
     if error:
-        return render_template("accounts/login.html", next=nxt, mode="register",
-                               error=error, ident=username, email=email), status
+        return error, 400
+    if User.query.filter(func.lower(User.username) == username.lower()).first():
+        return ("That username is taken. If it's yours, log in - the same "
+                "account works on every game here."), 409
+    if User.query.filter(func.lower(User.email) == email).first():
+        return "There's already an account with that email address. Log in instead.", 409
+    return None
 
-    user = User(username=username, email=email)
-    user.set_password(password)
+
+@bp.route("/register", methods=["GET", "POST"])
+def register():
+    """Two steps, both JSON: without a `code` it checks the form and mails a
+    code; with one it checks the code and makes the account."""
+    nxt = _next()
+    if request.method == "GET":
+        return redirect(url_for("accounts.signin", signup=1, next=nxt or None))
+
+    email = (request.form.get("email") or "").strip().lower()
+    code = (request.form.get("code") or "").strip()
+
+    if not code:
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        problem = _signup_problem(username, email, password)
+        if problem:
+            return jsonify(error=problem[0]), problem[1]
+        digits, why = _issue("signup", email, username=username,
+                             password_hash=generate_password_hash(password))
+        if why:
+            return jsonify(error=why), 429
+        if not mail.signup_code(email, digits):
+            return jsonify(error="Couldn't send the email. Try again in a minute."), 502
+        return jsonify(sent=True)
+
+    pending, why = _redeem("signup", email, code)
+    if why:
+        return jsonify(error=why), 400
+    # Checked again: somebody may have taken the name while the email was in flight.
+    if User.query.filter(func.lower(User.username) == pending.username.lower()).first() \
+            or User.query.filter(func.lower(User.email) == email).first():
+        return jsonify(error="That username or email was just taken. Start again."), 409
+    user = User(username=pending.username, email=email, password_hash=pending.password_hash)
     db.session.add(user)
     db.session.commit()
     _sign_in(user)
-    return redirect(nxt or url_for("accounts.settings"))
+    return jsonify(redirect=nxt or url_for("accounts.settings"))
 
 
 @bp.route("/logout")
@@ -595,42 +684,53 @@ RESET_FROM = {"conductor": "Conductor", "ers": "Egyptian Rat Screw",
 
 @bp.route("/forgot", methods=["GET", "POST"])
 def forgot():
-    """Ask for a reset link.
+    """The forgot box on the sign-in page: mails a login code and a reset link.
 
-    The answer is the same whatever happens - sent, not sent, no such account,
-    mail server down. Anything else turns this box into a way of asking which
-    email addresses have accounts here.
+    Asking always answers `sent`, whatever happens - sent, too soon, no such
+    account, mail server down. Anything else turns this into a way of asking
+    which email addresses have accounts here. GET is the old page's address,
+    which the four games' login screens still link to.
     """
     if request.method == "GET":
-        return render_template("accounts/forgot.html",
-                               game=request.args.get("from") if request.args.get("from") in RESET_FROM else None)
+        return redirect(url_for("accounts.signin", forgot=1,
+                                **{"from": request.args.get("from")} if request.args.get("from") in RESET_FROM else {}))
 
     ident = (request.form.get("username") or "").strip()
+    code = (request.form.get("code") or "").strip()
     user = _find(ident)
+    usable = user and user.email and not user.is_bot
+
+    if code:
+        if not usable:
+            return jsonify(error="That's not the code."), 400
+        _, why = _redeem("login", user.email.lower(), code)
+        if why:
+            return jsonify(error=why), 400
+        _sign_in(user)
+        return jsonify(redirect=_next() or url_for("accounts.profile", username=user.username))
+
     did = "nothing to send"
-    if user and user.email and not user.is_bot:
-        link = url_for("accounts.reset", t=tokens.make_reset(_secret(), user),
-                       _external=True)
-        mail.password_reset(user.email, user.display, link,
-                            RESET_FROM.get(request.form.get("from")))
-        did = "sent a reset"
+    if usable:
+        digits, why = _issue("login", user.email.lower(), username=user.username)
+        if digits:
+            link = url_for("accounts.reset", t=tokens.make_reset(_secret(), user), _external=True)
+            mail.password_reset(user.email, user.display, link, digits,
+                                RESET_FROM.get(request.form.get("from")))
+            did = "sent a code and a reset"
+        else:
+            did = "held back: %s" % why
     elif not user and not naming.check_email(ident):
         # An address with no account still gets a letter, saying so. The page
         # cannot (it would answer "who has an account?"), and silence left
         # people waiting on a link that was never coming.
         # ponytail: mails any address typed in, unthrottled, as the Secret
         # Santa sign-up does. Add a per-address cooldown if it gets abused.
-        mail.no_account(ident, url_for("accounts.register", _external=True))
+        mail.no_account(ident, url_for("accounts.signin", signup=1, _external=True))
         did = "no account, told the address"
     # The visitor is told the same thing every time, so this line is the only
-    # place that says which of the three happened.
+    # place that says which of these happened.
     print("[accounts] forgot: %s" % did, file=sys.stderr, flush=True)
-
-    return render_template("accounts/message.html", title="Check your email",
-                           body="If there's an account for %s, a link to set a new "
-                                "password is on its way. It works once and expires "
-                                "in an hour." % (ident or "that"),
-                           link=url_for("accounts.login"), link_text="Back to log in")
+    return jsonify(sent=True)
 
 
 @bp.route("/reset", methods=["GET", "POST"])

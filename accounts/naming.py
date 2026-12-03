@@ -38,8 +38,6 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # to use it. A name is a name; nobody needs a ``<`` in one.
 _BAD_CHARS = re.compile(r"[\x00-\x1f\x7f<>​-‏‪-‮⁦-⁩]")
 
-MIN_PASSWORD = 8
-
 # Addresses under /accounts/ that are pages rather than people. A username is
 # checked against these at registration so that no account can be created that
 # its own profile URL would not reach.
@@ -91,6 +89,6 @@ def check_email(email):
 
 
 def check_password(password):
-    if len(password or "") < MIN_PASSWORD:
-        return "Password must be at least %d characters." % MIN_PASSWORD
+    if not password:
+        return "Enter a password."
     return None

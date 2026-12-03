@@ -15,6 +15,7 @@
      the front page, and who the site currently thinks they are. #}
   <div class="topbar">
     <a class="home" href="/">← cgovind.com</a>
+    {% block nav %}
     <nav>
       <a href="{{ url_for('accounts.directory') }}"
          class="{{ 'on' if request.endpoint == 'accounts.directory' }}">Players</a>
@@ -25,6 +26,7 @@
         <a href="{{ url_for('accounts.login', next=request.full_path.rstrip('?')) if request.endpoint not in ('accounts.login', 'accounts.register') else url_for('accounts.login', next=next) }}">Log in</a>
       {% endif %}
     </nav>
+    {% endblock %}
   </div>
 
   {# The admin console's own row of links, and the only thing that fills this.

@@ -669,7 +669,7 @@ def serve(path):
         abort(404)
 
     if _login_required(path) and not session.get("user_id"):
-        return redirect("/accounts/login?" + urlparse.urlencode({"next": request.full_path.rstrip("?")}))
+        return redirect("/accounts/signin?" + urlparse.urlencode({"next": request.full_path.rstrip("?")}))
 
     if os.path.isdir(target):
         # Keep relative links correct: /projects/astro -> /projects/astro/

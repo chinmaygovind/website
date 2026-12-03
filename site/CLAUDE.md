@@ -57,6 +57,17 @@ below.
   3. a `.modal` + `.modal-box .modal-<name>` block, left pane = `.pane-title` +
      `.pane-text` (+ `.modal-icon` gif top-right), right pane = `.media` frames
      holding a `.media-img` or a dashed `.placeholder` while art is pending.
+  **Every `<img>` inside a modal is `data-src`, not `src`**, and `openModal`
+  copies it across on first open. Before Nov 2026 the modals' pictures were
+  plain `src` and a first visit downloaded ~22MB of them behind closed boxes;
+  `loading="lazy"` does not fix that, because Chrome still fetches lazy images
+  under `display: none`. The concert carousel likewise waits for its modal's
+  first open before it renders. First load is now ~3MB, almost all the tile
+  hover gifs the script preloads on purpose.
+  **What a modal shows is a JPEG at most 2000px on the long edge** (quality
+  85); the full-size PNG it came from stays beside it as the source, unserved
+  by anything. `ttr/irl_play.jpg` is itself the source, so its served copy is
+  `irl_play-web.jpg`.
   The generic script wires open/close (X, backdrop, Escape) off those classes —
   a new tile needs no JS. Icon sources are GIMP `.xcf` files kept next to the
   exported png/gif in `site/assets/icons/`.
@@ -1123,6 +1134,10 @@ flash the way this page used to. `drive/` is already `block`, for its own reason
   or points off-site (the game subdomains, the resume PDF, YouTube, PennToday).
   That was already true before the unlinked tree was deleted, and it is why
   deleting it cost nothing.
+  **The one exception is the "log in" link in the top-right corner** (Dec
+  2026), which goes to `/accounts/signin?next=/`. It is absolutely positioned
+  outside `.top`, so the header's grid is untouched. It always says "log in":
+  a logged-in visitor who clicks it is sent on to their profile by that page.
 - This site was lifted from `chinmaygovind.github.io/public`. Dead
   Create-React-App references (`%PUBLIC_URL%`, `logo192.png`, `manifest.json`)
   were removed then; the rest of the inheritance went in Aug 2026.

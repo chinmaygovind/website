@@ -41,7 +41,7 @@ from flask import (Blueprint, abort, current_app, jsonify, render_template,
                    request, session, url_for)
 
 from . import gamestats, presence
-from .gamestats import GAMES, GAME_BY_KEY, DRIVE_TRACKS
+from .gamestats import GAMES, GAME_BY_KEY, track_name
 # Package-internal helpers, read from inside the same package. They are the
 # ones that make a query against another service's schema safe - `_rows`
 # swallows the error a missing column raises, `_table_exists` answers for a
@@ -404,7 +404,7 @@ def recent_games(conn, limit=12):
             out.append({"game": "drive", "code": r["code"],
                         "when": _when(r["created_at"]),
                         "players": len(cars) or None,
-                        "detail": DRIVE_TRACKS.get(r["track"], r["track"]),
+                        "detail": track_name(r["track"]),
                         "winner": (cars[0].get("name") if cars
                                    and isinstance(cars[0], dict) else None)})
 
@@ -438,7 +438,7 @@ def cheat_flags(conn, limit=10):
             reasons = {}
         out.append({
             "name": r["username"] or r["name"], "username": r["username"],
-            "track": DRIVE_TRACKS.get(r["track"], r["track"]),
+            "track": track_name(r["track"]),
             "phase": r["phase"], "strikes": r["strikes"] or 0,
             "when": _when(r["created_at"]),
             "reasons": ", ".join("%s×%s" % (k, v) for k, v in

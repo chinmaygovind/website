@@ -34,7 +34,10 @@ keep a whole-game replay whose standings have to be read out of it, and Drive's
 solo record is a personal best per track rather than a game at all.
 """
 
+import ast
+import glob
 import json
+import os
 from datetime import datetime
 
 from sqlalchemy import text
@@ -57,56 +60,45 @@ TIERS = {
 
 
 # Drive's tracks, so a lap on a profile reads "Jump City" rather than
-# "jumpcity". Copied for the same reason and with the same guard as the tiers
-# above: importing `drive/tracks` to ask costs 1.7 seconds of geometry assembly
-# at boot - it builds every ribbon in the pool - in a process whose entire other
-# job is serving static files, to learn sixteen strings.
-# `test_track_names_match_drive` reads the pool and fails when the two disagree.
-#
-# **It went three tracks stale before anybody noticed**, and the guard was green
-# the whole time: it read `drive/tracks.py`, that file became the `drive/tracks/`
-# package, and `source()` *skipped* a file it could not find instead of failing.
-# So Spa, the Costco and Mount Joy were added, and every one of them appeared on
-# a profile as its slug. The guard reads the folders now and cannot skip while
-# drive is checked out.
-DRIVE_TRACKS = {
-    "sunrise": "Sunrise Circuit",
-    "chicane": "Chicane Park",
-    "skyline": "Skyline Sprint",
-    "twist": "Twin Loop",
-    "heights": "Hairpin Heights",
-    "jumpcity": "Jump City",
-    "spiral": "Spiral Ascent",
-    "eight": "Figure Eight",
-    "gauntlet": "The Gauntlet",
-    "cove": "Sandy Cove",
-    "pillars": "Cloudbreak",
-    "rainbow": "Rainbow Road",
-    "spa": "Spa",
-    "costco": "Costco Wholesale",
-    "bigred": "Big Red",
-    "mountjoy": "Mount Joy",
-    "tokyo": "Tokyo Drift",
-    "shroom": "Shroom Street",
-    "silverstone": "Silverstone",
-    "monaco": "Monaco",
-    "dino": "Dino Park",
-    "railway": "Rickety Rails",
-    "boo": "BOO!",
-    "monza": "Monza",
-    "playground": "Playground",
-    "suzuka": "Suzuka",
-    "baku": "Baku",
-    "sepang": "Sepang",
-    "citadel": "Citadel",
-    "frost": "Frost",
-    "harbor": "Harbor",
-    "harvest": "Harvest",
-    "monument": "Monument",
-    "sahara": "Sahara",
-    "singapore": "Marina Bay",
-    "starport": "Starport",
-}
+# "jumpcity". Read from the track folders with `ast` rather than imported:
+# importing `drive/tracks` builds every ribbon in the pool (~1.7s), and parsing
+# the files for one string each takes milliseconds. This was a hand-copied map
+# with a drift test until Dec 2026, and that test broke on every track added -
+# a single-quoted `slug` was enough. The folder name is the slug (drive enforces
+# it), so only `name` is read. No `drive/` (a sparse checkout) is an empty map,
+# and a lap then shows its slug, which is what a miss always did.
+# Re-read when the pool folder's mtime moves, because a drive-only deploy does
+# not restart this service and a new track would otherwise show as its slug.
+_POOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "drive", "tracks")
+_tracks_cache = (None, {})
+
+
+def _drive_tracks(pool=_POOL):
+    names = {}
+    for path in sorted(glob.glob(os.path.join(pool, "*", "track.py"))):
+        with open(path) as f:
+            tree = ast.parse(f.read())
+        for node in tree.body:
+            if (isinstance(node, ast.Assign)
+                    and [getattr(t, "id", None) for t in node.targets] == ["name"]):
+                names[os.path.basename(os.path.dirname(path))] = ast.literal_eval(node.value)
+    return names
+
+
+def drive_tracks():
+    global _tracks_cache
+    try:
+        mtime = os.stat(_POOL).st_mtime
+    except OSError:
+        return {}
+    if _tracks_cache[0] != mtime:
+        _tracks_cache = (mtime, _drive_tracks())
+    return _tracks_cache[1]
+
+
+def track_name(slug):
+    return drive_tracks().get(slug, slug)
 
 
 def tier(game, elo):
@@ -399,7 +391,7 @@ def _drive_recent(conn, uid, limit):
             "when": _when(r["updated_at"]),
             # A track that has since left the pool keeps its slug rather than
             # vanishing - it is still a lap somebody drove.
-            "what": DRIVE_TRACKS.get(r["track"], r["track"]), "kind": "lap",
+            "what": track_name(r["track"]), "kind": "lap",
             "place": None, "of": None,
             "detail": _ms(r["time_ms"]), "medal": medal,
             "delta": None, "won": False,
@@ -424,7 +416,7 @@ def _drive_recent(conn, uid, limit):
                 slug = race.get("track") or ""
                 out.append({
                     "when": _when(race.get("t")),
-                    "what": "Race, " + DRIVE_TRACKS.get(slug, slug or "unknown track"),
+                    "what": "Race, " + (track_name(slug) if slug else "unknown track"),
                     "kind": "race",
                     "place": idx + 1, "of": len(standings),
                     "detail": _ms(ms) if ms else "DNF", "medal": None,

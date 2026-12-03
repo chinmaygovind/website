@@ -214,6 +214,16 @@
         flex-shrink: 0;
       }
       .contact-name { text-decoration: none; }
+      .signin {
+        position: absolute;
+        top: 0.5rem;
+        right: 1rem;
+        color: var(--fg);
+        font-size: 1.3rem;
+        text-decoration: none;
+        zoom: var(--zoom, 1);
+      }
+      .signin:hover { text-decoration: underline; }
 
       .tiles {
         flex: 1;
@@ -1479,6 +1489,7 @@
           justify-content: center;
           column-gap: 1rem;
           row-gap: 0.9rem;
+          padding-top: 2.6rem;
         }
         .welcome { flex: 0 1 auto; min-width: 0; text-align: left; }
         .welcome-tail { margin-top: 0; }
@@ -1619,6 +1630,7 @@
     </script>
   </head>
   <body>
+    <a class="signin" href="/accounts/signin?next=/">log in</a>
     <header class="top">
       <p class="hey">hey!</p>
       <h1 class="welcome">
@@ -1790,12 +1802,12 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/resume.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/resume.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">resume</h2>
             <h3 class="exp-heading">where I've worked</h3>
             <ol class="exp">
               <li class="exp-item">
-                <span class="exp-mark"><img src="assets/icons/whale.png" alt="Penn Whales Research Group" /></span>
+                <span class="exp-mark"><img loading="lazy" data-src="assets/icons/whale.png" alt="Penn Whales Research Group" /></span>
                 <div class="exp-body">
                   <h4 class="exp-org"><button class="exp-open" type="button" data-modal="modal-whale">Penn Whales Research Group</button></h4>
                   <p class="exp-role">Machine Learning Researcher</p>
@@ -1804,7 +1816,7 @@
                 </div>
               </li>
               <li class="exp-item">
-                <span class="exp-mark"><img src="assets/experience/shopify.svg" alt="Shopify" /></span>
+                <span class="exp-mark"><img loading="lazy" data-src="assets/experience/shopify.svg" alt="Shopify" /></span>
                 <div class="exp-body">
                   <h4 class="exp-org"><a class="exp-open" href="https://www.shopify.com/" target="_blank" rel="noopener">Shopify</a></h4>
                   <p class="exp-role">Machine Learning Engineer Intern</p>
@@ -1813,7 +1825,7 @@
                 </div>
               </li>
               <li class="exp-item">
-                <span class="exp-mark"><img src="assets/experience/sig.png" alt="Susquehanna International Group" /></span>
+                <span class="exp-mark"><img loading="lazy" data-src="assets/experience/sig.png" alt="Susquehanna International Group" /></span>
                 <div class="exp-body">
                   <h4 class="exp-org"><a class="exp-open" href="https://sig.com/" target="_blank" rel="noopener">Susquehanna</a></h4>
                   <p class="exp-role">Quantitative Trading Intern</p>
@@ -1833,7 +1845,7 @@
                 target="_blank"
                 rel="noopener"
                 aria-label="Open Chinmay Govind's resume as a PDF"
-              ><img src="assets/resume-preview.png" alt="The first page of Chinmay Govind's resume" /></a>
+              ><img loading="lazy" data-src="assets/resume-preview.png" alt="The first page of Chinmay Govind's resume" /></a>
             </div>
           </div>
         </div>
@@ -1867,26 +1879,26 @@
           </div>
           <div class="pane pane-right">
             <div class="collage">
-              <button class="polaroid" style="--x: 0.3%; --y: 0.3%; --r: 7.2deg; --z: 15" data-photo="assets/about/photo-01.jpg"><img src="assets/about/photo-01.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 25.2%; --y: 1.6%; --r: -5.3deg; --z: 17" data-photo="assets/about/photo-02.jpg"><img src="assets/about/photo-02.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 50.4%; --y: 0.5%; --r: -5.3deg; --z: 15" data-photo="assets/about/photo-03.jpg"><img src="assets/about/photo-03.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 73.0%; --y: -1.5%; --r: 5.3deg; --z: 2" data-photo="assets/about/photo-04.jpg"><img src="assets/about/photo-04.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 1.0%; --y: 19.0%; --r: -0.8deg; --z: 20" data-photo="assets/about/photo-05.jpg"><img src="assets/about/photo-05.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 26.3%; --y: 20.0%; --r: 5.6deg; --z: 3" data-photo="assets/about/photo-06.jpg"><img src="assets/about/photo-06.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 48.2%; --y: 18.1%; --r: -4.4deg; --z: 1" data-photo="assets/about/photo-07.jpg"><img src="assets/about/photo-07.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 75.4%; --y: 18.7%; --r: 1.5deg; --z: 7" data-photo="assets/about/photo-08.jpg"><img src="assets/about/photo-08.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 0.6%; --y: 39.6%; --r: 0deg; --z: 3" data-photo="assets/about/photo-09.jpg"><img src="assets/about/photo-09.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 25.3%; --y: 38.0%; --r: 8.5deg; --z: 3" data-photo="assets/about/photo-10.jpg"><img src="assets/about/photo-10.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 51.6%; --y: 38.2%; --r: -4.6deg; --z: 10" data-photo="assets/about/photo-11.jpg"><img src="assets/about/photo-11.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 71.6%; --y: 39.3%; --r: -6.7deg; --z: 4" data-photo="assets/about/photo-12.jpg"><img src="assets/about/photo-12.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 2.3%; --y: 57.5%; --r: 7.8deg; --z: 1" data-photo="assets/about/photo-13.jpg"><img src="assets/about/photo-13.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 24.0%; --y: 59.9%; --r: -7.6deg; --z: 13" data-photo="assets/about/photo-14.jpg"><img src="assets/about/photo-14.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 53.0%; --y: 57.5%; --r: -7.3deg; --z: 7" data-photo="assets/about/photo-15.jpg"><img src="assets/about/photo-15.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 75.4%; --y: 57.0%; --r: -7.0deg; --z: 11" data-photo="assets/about/photo-16.jpg"><img src="assets/about/photo-16.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: -1.5%; --y: 76.1%; --r: 7.2deg; --z: 5" data-photo="assets/about/photo-17.jpg"><img src="assets/about/photo-17.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 24.2%; --y: 74.7%; --r: -7.5deg; --z: 16" data-photo="assets/about/photo-18.jpg"><img src="assets/about/photo-18.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 48.8%; --y: 76.8%; --r: -0.9deg; --z: 7" data-photo="assets/about/photo-19.jpg"><img src="assets/about/photo-19.jpg" alt="" loading="lazy" /></button>
-              <button class="polaroid" style="--x: 76.5%; --y: 77.7%; --r: -1.4deg; --z: 13" data-photo="assets/about/photo-20.jpg"><img src="assets/about/photo-20.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 0.3%; --y: 0.3%; --r: 7.2deg; --z: 15" data-photo="assets/about/photo-01.jpg"><img data-src="assets/about/photo-01.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 25.2%; --y: 1.6%; --r: -5.3deg; --z: 17" data-photo="assets/about/photo-02.jpg"><img data-src="assets/about/photo-02.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 50.4%; --y: 0.5%; --r: -5.3deg; --z: 15" data-photo="assets/about/photo-03.jpg"><img data-src="assets/about/photo-03.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 73.0%; --y: -1.5%; --r: 5.3deg; --z: 2" data-photo="assets/about/photo-04.jpg"><img data-src="assets/about/photo-04.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 1.0%; --y: 19.0%; --r: -0.8deg; --z: 20" data-photo="assets/about/photo-05.jpg"><img data-src="assets/about/photo-05.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 26.3%; --y: 20.0%; --r: 5.6deg; --z: 3" data-photo="assets/about/photo-06.jpg"><img data-src="assets/about/photo-06.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 48.2%; --y: 18.1%; --r: -4.4deg; --z: 1" data-photo="assets/about/photo-07.jpg"><img data-src="assets/about/photo-07.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 75.4%; --y: 18.7%; --r: 1.5deg; --z: 7" data-photo="assets/about/photo-08.jpg"><img data-src="assets/about/photo-08.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 0.6%; --y: 39.6%; --r: 0deg; --z: 3" data-photo="assets/about/photo-09.jpg"><img data-src="assets/about/photo-09.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 25.3%; --y: 38.0%; --r: 8.5deg; --z: 3" data-photo="assets/about/photo-10.jpg"><img data-src="assets/about/photo-10.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 51.6%; --y: 38.2%; --r: -4.6deg; --z: 10" data-photo="assets/about/photo-11.jpg"><img data-src="assets/about/photo-11.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 71.6%; --y: 39.3%; --r: -6.7deg; --z: 4" data-photo="assets/about/photo-12.jpg"><img data-src="assets/about/photo-12.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 2.3%; --y: 57.5%; --r: 7.8deg; --z: 1" data-photo="assets/about/photo-13.jpg"><img data-src="assets/about/photo-13.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 24.0%; --y: 59.9%; --r: -7.6deg; --z: 13" data-photo="assets/about/photo-14.jpg"><img data-src="assets/about/photo-14.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 53.0%; --y: 57.5%; --r: -7.3deg; --z: 7" data-photo="assets/about/photo-15.jpg"><img data-src="assets/about/photo-15.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 75.4%; --y: 57.0%; --r: -7.0deg; --z: 11" data-photo="assets/about/photo-16.jpg"><img data-src="assets/about/photo-16.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: -1.5%; --y: 76.1%; --r: 7.2deg; --z: 5" data-photo="assets/about/photo-17.jpg"><img data-src="assets/about/photo-17.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 24.2%; --y: 74.7%; --r: -7.5deg; --z: 16" data-photo="assets/about/photo-18.jpg"><img data-src="assets/about/photo-18.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 48.8%; --y: 76.8%; --r: -0.9deg; --z: 7" data-photo="assets/about/photo-19.jpg"><img data-src="assets/about/photo-19.jpg" alt="" loading="lazy" /></button>
+              <button class="polaroid" style="--x: 76.5%; --y: 77.7%; --r: -1.4deg; --z: 13" data-photo="assets/about/photo-20.jpg"><img data-src="assets/about/photo-20.jpg" alt="" loading="lazy" /></button>
             </div>
           </div>
         </div>
@@ -1904,7 +1916,7 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/poker.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/poker.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">poker</h2>
             <p class="pane-text">I like to play cards. I may not be the best, but I do get pretty lucky.</p>
             <p class="pane-text">I also built a poker trainer where you can play hands against bots and see how close you are to game theory optimal. Go to <a class="here-link" href="https://gto.cgovind.com" target="_blank" rel="noopener">gto.cgovind.com</a> to play!</p>
@@ -1924,9 +1936,18 @@
           <div class="pane pane-right">
             <div class="media">
               <div class="media-frame">
-                <a href="https://gto.cgovind.com" target="_blank" rel="noopener">
-                  <img class="media-img" src="assets/poker/gto-trainer.jpg" alt="A hand at the GTO trainer's table, against five bots" loading="lazy" />
-                </a>
+                <video
+                  class="media-video"
+                  src="assets/poker/gameplay.mp4"
+                  poster="assets/poker/gameplay.jpg"
+                  data-autoplay
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  controls
+                  aria-label="Poker trainer gameplay video"
+                ></video>
               </div>
               <p class="pane-caption">click <a class="here-link" href="https://gto.cgovind.com" target="_blank" rel="noopener">here</a> to play the poker trainer</p>
             </div>
@@ -1951,7 +1972,7 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/whale.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/whale.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">whales</h2>
             <p class="pane-text">In summer of 2025, I had the chance to work in the Penn Undergraduate Research Program under Dr. John Spiesberger in his whales research group. I got to work on novel methods for using machine learning to calculate time differences of arrival of whale calls in order to track their locations. I'm super grateful to Dr. Spiesberger and Ari Spiesberger as well as PURM for giving me my first professional machine learning experience!</p>
           </div>
@@ -1959,7 +1980,7 @@
             <div class="media">
               <div class="media-frame">
                 <a href="https://penntoday.upenn.edu/news/students-use-machine-learning-track-and-protect-whale-populations" target="_blank" rel="noopener">
-                  <img class="media-img" src="assets/whales/penntoday-whales.jpg" alt="PennToday whale research article preview" />
+                  <img loading="lazy" class="media-img" data-src="assets/whales/penntoday-whales.jpg" alt="PennToday whale research article preview" />
                 </a>
               </div>
               <p class="pane-caption">click <a class="here-link" href="https://penntoday.upenn.edu/news/students-use-machine-learning-track-and-protect-whale-populations" target="_blank" rel="noopener">here</a> to read a PennToday article about my research</p>
@@ -1967,7 +1988,7 @@
             <div class="media">
               <div class="media-frame">
                 <a href="assets/whales/whales_poster.pdf" target="_blank" rel="noopener">
-                  <img class="media-img" src="assets/whales/whales_poster.png" alt="My whale research poster" />
+                  <img loading="lazy" class="media-img" data-src="assets/whales/whales_poster.jpg" alt="My whale research poster" />
                 </a>
               </div>
               <p class="pane-caption">click <a class="here-link" href="assets/whales/whales_poster.pdf" target="_blank" rel="noopener">here</a> to view my research poster</p>
@@ -1983,7 +2004,7 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/racing.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/racing.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">racing</h2>
             <p class="pane-text">At Penn, I am a software lead for <a class="per-link" href="https://www.pennelectricracing.com/" target="_blank" rel="noopener">Penn Electric Racing</a>. The software team works on the embedded firmware and controls on the car as well as our cloud-based telemetry and data storage systems. If you are interested in joining the software team, please reach out!</p>
             <p class="pane-text">Check out my <a class="here-link" href="https://rev11.pennelectricracing.com" target="_blank" rel="noopener">visualizer</a> of REV 11!</p>
@@ -1991,17 +2012,17 @@
           <div class="pane pane-right">
             <div class="media">
               <div class="media-frame">
-                <a href="https://rev11.pennelectricracing.com" target="_blank" rel="noopener"><img class="media-img" src="assets/racing/rev11.jpg" alt="REV 11 in the 3D visualizer" /></a>
+                <a href="https://rev11.pennelectricracing.com" target="_blank" rel="noopener"><img loading="lazy" class="media-img" data-src="assets/racing/rev11.jpg" alt="REV 11 in the 3D visualizer" /></a>
               </div>
             </div>
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/racing/teamphoto.jpeg" alt="My racing team" />
+                <img loading="lazy" class="media-img" data-src="assets/racing/teamphoto.jpeg" alt="My racing team" />
               </div>
             </div>
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/racing/raceengineering.png" alt="Race engineering work" />
+                <img loading="lazy" class="media-img" data-src="assets/racing/raceengineering.jpg" alt="Race engineering work" />
               </div>
             </div>
           </div>
@@ -2015,7 +2036,7 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/drive.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/drive.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">drive</h2>
             <p class="pane-text">An in-browser racing game! Try to drive the fastest lap in solo mode, or race your friends in multiplayer. I lowkey cooked with this game it's pretty fun I've spent way too many hours playing it. Go to <a class="here-link" href="https://drive.cgovind.com" target="_blank" rel="noopener">drive.cgovind.com</a> to play!</p>
           </div>
@@ -2036,7 +2057,7 @@
                 ></video>
               </div>
               <div class="media-frame">
-                <img class="media-img" src="assets/drive/multiplayer.png" alt="An eight-player race down Rainbow Road in Drive" />
+                <img loading="lazy" class="media-img" data-src="assets/drive/multiplayer.jpg" alt="An eight-player race down Rainbow Road in Drive" />
               </div>
             </div>
           </div>
@@ -2050,19 +2071,30 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/ttr.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/ttr.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">conductor</h2>
             <p class="pane-text">A train game I built because my friends and I really liked playing board games together in real life, but we're all thousands of miles apart now. Claim routes between cities, connect the ones on your destination cards, and race everyone to the longest line. You can make a room to play online with friends and bot opponents. Go to <a class="here-link" href="https://conductor.cgovind.com" target="_blank" rel="noopener">conductor.cgovind.com</a> to play!</p>
           </div>
           <div class="pane pane-right">
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/ttr/irl_play.jpg" alt="Me and my friends playing board games in person" />
+                <img loading="lazy" class="media-img" data-src="assets/ttr/irl_play-web.jpg" alt="Me and my friends playing board games in person" />
               </div>
             </div>
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/ttr/gameplay.png" alt="An example game of playing on my site" />
+                <video
+                  class="media-video"
+                  src="assets/ttr/gameplay.mp4"
+                  poster="assets/ttr/gameplay.jpg"
+                  data-autoplay
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  controls
+                  aria-label="Conductor gameplay video"
+                ></video>
               </div>
             </div>
           </div>
@@ -2076,19 +2108,30 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/ers.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/ers.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">egyptian rat screw</h2>
             <p class="pane-text">This is a recreation of the card game Egyptian Rat Screw, a card game involving slapping the table. Visit <a class="here-link" href="https://ers.cgovind.com" target="_blank" rel="noopener">ers.cgovind.com</a> to play!</p>
           </div>
           <div class="pane pane-right">
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/ers/irl_play.png" alt="Me and my friends playing ERS in high school" />
+                <img loading="lazy" class="media-img" data-src="assets/ers/irl_play.jpg" alt="Me and my friends playing ERS in high school" />
               </div>
             </div>
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/ers/gameplay.png" alt="An example game on my site" />
+                <video
+                  class="media-video"
+                  src="assets/ers/gameplay.mp4"
+                  poster="assets/ers/gameplay.jpg"
+                  data-autoplay
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  controls
+                  aria-label="Egyptian Rat Screw gameplay video"
+                ></video>
               </div>
             </div>
           </div>
@@ -2102,19 +2145,30 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/kot.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/kot.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">king of tokyo</h2>
             <p class="pane-text">This is my version of King of Tokyo, the dice game where giant monsters fight over Tokyo. Grab friends for a room or fill the table with bots. I first learned this game at a church retreat camp when I was about 13 years old. I loved playing it then, and my friend Krish reminded me of its existence recently and I really wanted to play again, so I had to make an online version. Try <a class="here-link" href="https://kot.cgovind.com" target="_blank" rel="noopener">kot.cgovind.com</a> to play!</p>
           </div>
           <div class="pane pane-right">
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/kot/boxart.jpg" alt="The box art of the King of Tokyo board game" />
+                <img loading="lazy" class="media-img" data-src="assets/kot/boxart.jpg" alt="The box art of the King of Tokyo board game" />
               </div>
             </div>
             <div class="media">
               <div class="media-frame">
-                <img class="media-img" src="assets/kot/gameplay.png" alt="An example game on my site" />
+                <video
+                  class="media-video"
+                  src="assets/kot/gameplay.mp4"
+                  poster="assets/kot/gameplay.jpg"
+                  data-autoplay
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  controls
+                  aria-label="King of Tokyo gameplay video"
+                ></video>
               </div>
             </div>
           </div>
@@ -2128,7 +2182,7 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/music.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/music.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">music</h2>
             <p class="pane-text">I love music. I've played piano since I was very young, and I enjoy listening to music, attempting to play music, and going to concerts. Here is some of what I enjoy.</p>
             <div class="spotify-section">
@@ -2170,7 +2224,7 @@
         <button class="modal-close" data-close aria-label="Close">&times;</button>
         <div class="modal-body">
           <div class="pane pane-left">
-            <img class="modal-icon" src="assets/icons/settings.gif" alt="" aria-hidden="true" />
+            <img loading="lazy" class="modal-icon" data-src="assets/icons/settings.gif" alt="" aria-hidden="true" />
             <h2 class="pane-title">settings</h2>
             <dl class="about">
               <dt data-row="version">Software Version</dt>
@@ -2240,6 +2294,10 @@
         var modal = document.getElementById(id);
         if (!modal) return;
         closeAllModals();
+        modal.querySelectorAll("img[data-src]").forEach(function (img) {
+          img.src = img.dataset.src;
+          img.removeAttribute("data-src");
+        });
         modal.hidden = false;
         document.body.style.overflow = "hidden";
         modal.querySelectorAll("video[data-autoplay]").forEach(function (v) {
@@ -2367,7 +2425,7 @@
           ? ""
           : media.tagName === "VIDEO"
           ? media.getAttribute("poster")
-          : media.getAttribute("src");
+          : media.getAttribute("src") || media.getAttribute("data-src");
         fitFrame(frame, src || "");
       });
 
@@ -2580,9 +2638,13 @@
         });
 
         render();
+        var box = stage.closest(".modal");
         getJSON("assets/music/concerts.json", function (data) {
           if (Array.isArray(data)) concerts = data;
-          render();
+          if (!box || !box.hidden) return render();
+          document.querySelectorAll('[data-modal="' + box.id + '"]').forEach(function (o) {
+            o.addEventListener("click", render, { once: true });
+          });
         });
       })();
       (function () {
