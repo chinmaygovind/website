@@ -2722,6 +2722,7 @@ def _apply_check(c):
         db.session.add(st)
     row = DriveTime.query.filter_by(user_id=c.user_id, track=c.track).first()
     medal = runcheck.medal_for(track, c.time_ms)
+    _maybe_time_post(c.user_id, c.track, c.time_ms, row.time_ms if row else None)
     if row is None:
         row = DriveTime(user_id=c.user_id, track=c.track, time_ms=c.time_ms,
                         medal=medal, splits_json=c.splits_json, ghost=c.ghost,
@@ -2793,6 +2794,8 @@ def _note_daily(user_id, slug, time_ms, at=None):
 # A channel webhook URL, in the box `.env`. Without one nothing posts, which is
 # every checkout but prod.
 DISCORD_DAILIES = os.environ.get("DISCORD_DAILIES_WEBHOOK", "")
+# Same, for WRs and PBs on the pool tracks.
+DISCORD_TIMES = os.environ.get("DISCORD_TIMES_WEBHOOK", "")
 
 # How long after midnight Eastern the day's report waits: a lap driven at
 # 11:59pm can still be in the verifier queue, and it counts for the day it was
@@ -2800,9 +2803,10 @@ DISCORD_DAILIES = os.environ.get("DISCORD_DAILIES_WEBHOOK", "")
 DAILY_REPORT_DELAY = timedelta(minutes=15)
 
 
-def _discord(*texts):
-    """Post each text to #dailies, in order, off the request. Fire and forget."""
-    if not DISCORD_DAILIES:
+def _discord(*texts, url=None):
+    """Post each text to #dailies (or `url`), in order, off the request. Fire and forget."""
+    url = url or DISCORD_DAILIES
+    if not url:
         return
 
     def send():
@@ -2812,7 +2816,7 @@ def _discord(*texts):
     def post(text):
         import urllib.request
         req = urllib.request.Request(
-            DISCORD_DAILIES, method="POST",
+            url, method="POST",
             data=json_mod.dumps({"content": text,
                                  "allowed_mentions": {"parse": []}}).encode(),
             headers={"Content-Type": "application/json",
@@ -2853,6 +2857,40 @@ def _maybe_daily_record(user_id, slug, day, time_ms):
         msg += " (beat %s by %.3fs)" % (_md(best.user.display),
                                        (best.time_ms - time_ms) / 1000.0)
     _discord(msg + "\n<%s/solo/%s>" % (SELF_URL, slug))
+
+
+def _maybe_time_post(user_id, slug, time_ms, pb_ms):
+    """Announce a pool-track lap that is a new WR or beats the driver's PB.
+
+    Called before the lap is written, so the board read here is the one it is
+    beating. `pb_ms` is the driver's old PB, None on their first lap there; a
+    first lap that is not a WR is not news.
+    """
+    track = tracks_mod.get(slug)
+    if not DISCORD_TIMES or not track or slug not in tracks_mod.BY_SLUG:
+        return
+    user = db.session.get(User, user_id)
+    if user is None or user.is_bot:
+        return
+    with db.session.no_autoflush:
+        best = (DriveTime.query.join(User).filter(DriveTime.track == slug,
+                                                  User.is_bot.isnot(True))
+                .order_by(DriveTime.time_ms, DriveTime.updated_at).first())
+    url = "\n<%s/solo/%s>" % (SELF_URL, slug)
+    if best is None or time_ms < best.time_ms:
+        msg = "\U0001F3C6 **%s** set %s on **%s**: `%s`" % (
+            _md(user.display), "the first time" if best is None else "a new WR",
+            track["name"], fmt_ms(time_ms))
+        if best is not None and best.user_id != user_id:
+            msg += " (beat %s by %.3fs)" % (_md(best.user.display),
+                                           (best.time_ms - time_ms) / 1000.0)
+    elif pb_ms is not None and time_ms < pb_ms:
+        msg = "\U0001F3C1 **%s** set a PB on **%s**: `%s` (-%.3fs)" % (
+            _md(user.display), track["name"], fmt_ms(time_ms),
+            (pb_ms - time_ms) / 1000.0)
+    else:
+        return
+    _discord(msg + url, url=DISCORD_TIMES)
 
 
 def _daily_report_text(d):
@@ -3043,6 +3081,7 @@ def api_run():
                         "is_record": False})
 
     improved = False
+    _maybe_time_post(user.id, track["slug"], time_ms, row.time_ms if row else None)
     if row is None:
         row = DriveTime(user_id=user.id, track=track["slug"], time_ms=time_ms,
                         medal=medal, splits_json=json_mod.dumps(splits),

@@ -329,3 +329,28 @@ def test_solo_does_not_reopen_a_past_daily(env):
         pool = tracks_mod.TRACKS[1]["slug"]
         session["last_track"] = pool
         assert A._last_track() == pool
+
+
+def test_discord_hears_pool_wrs_and_pbs(env, monkeypatch):
+    A = env
+    sent = []
+    monkeypatch.setattr(A, "DISCORD_TIMES", "https://discord.invalid/times")
+    monkeypatch.setattr(A, "_discord", lambda *t, url=None: sent.extend(t))
+    slug = tracks_mod.TRACKS[0]["slug"]
+    ada, bob = _user(A, "ada"), _user(A, "bob")
+    with A.app.app_context():
+        def lap(uid, ms):
+            row = A.DriveTime.query.filter_by(user_id=uid, track=slug).first()
+            A._maybe_time_post(uid, slug, ms, row.time_ms if row else None)
+            if row is None:
+                A.db.session.add(A.DriveTime(user_id=uid, track=slug, time_ms=ms, medal=None))
+            elif ms < row.time_ms:
+                row.time_ms = ms
+            A.db.session.commit()
+        for uid, ms in [(ada, 50000), (bob, 51000), (bob, 50500), (bob, 52000),
+                        (bob, 49000)]:
+            lap(uid, ms)
+    assert len(sent) == 3, sent          # ada first, bob's PB, bob's WR
+    assert "first time" in sent[0]
+    assert "PB" in sent[1] and "-0.500s" in sent[1]
+    assert "new WR" in sent[2] and "beat ada by 1.000s" in sent[2]
