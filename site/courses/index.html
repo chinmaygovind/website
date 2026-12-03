@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Courses</title>
+<meta name="description" content="Coursework pages by Chinmay Govind.">
+<meta name="robots" content="noindex">
+<link rel="preload" href="../fonts/xkcd-script.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face {
+  font-family: "xkcd Script";
+  src: url("../fonts/xkcd-script.woff2") format("woff2"),
+       url("../fonts/xkcd-script.woff") format("woff");
+  font-display: block;
+}
+:root{
+  color-scheme: light;
+  --bg:#ffffff; --fg:#000000; --panel:#ffffff;
+  --hair: rgba(0,0,0,0.12); --wash: rgba(0,0,0,0.02);
+  --faint: rgba(0,0,0,0.4);
+  --math:#011f5b; --accent: var(--math);
+}
+html[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#101114; --fg:#ececec; --panel:#191b20;
+  --hair: rgba(255,255,255,0.16); --wash: rgba(255,255,255,0.03);
+  --faint: rgba(255,255,255,0.42);
+  --math:#8fb0ff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:"xkcd Script","Comic Sans MS",cursive;
+  line-height:1.5;
+}
+html{-webkit-text-size-adjust:100%}
+.wrap{max-width:680px;margin:0 auto;padding:2rem 1.1rem 4rem}
+a.back{color:var(--faint);text-decoration:none;font-size:1rem}
+a.back:hover{color:var(--accent)}
+h1{
+  margin:0.9rem 0 0.3rem;font-weight:bold;line-height:1.05;
+  font-size:clamp(2rem,5vw,3.1rem);color:var(--accent);
+}
+.sub{color:var(--faint);margin:0 0 2rem;font-size:clamp(1rem,1.8vw,1.2rem)}
+.weeks{display:flex;flex-direction:column;gap:0.9rem}
+a.week{
+  display:block;text-decoration:none;color:inherit;
+  background:var(--panel);border:1px solid var(--hair);border-radius:14px;
+  padding:1rem 1.1rem;transition:border-color 0.15s ease,transform 0.12s ease;
+}
+a.week:hover{border-color:var(--c);transform:translateY(-2px)}
+a.week:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wk{font-size:0.76rem;letter-spacing:0.13em;text-transform:uppercase;color:var(--faint)}
+.nm{font-size:1.35rem;color:var(--accent);margin:0.15rem 0 0}
+.ds{color:var(--faint);font-size:0.95rem;margin:0}
+.c-cis1600{--c:#1f5fbf}html[data-theme="dark"] .c-cis1600{--c:#6aa6ff}
+.c-cis5810{--c:#c0392b}html[data-theme="dark"] .c-cis5810{--c:#ff6b5e}
+.c-ese2100{--c:#1f7a4d}html[data-theme="dark"] .c-ese2100{--c:#52d68a}
+.c-ese5420{--c:#7b3fb3}html[data-theme="dark"] .c-ese5420{--c:#b98cf0}
+a.week .nm{color:var(--c)}
+h1{margin-bottom:1.6rem}
+</style>
+<script>
+(function(){
+  var d=document.documentElement,s={};
+  try{ s=JSON.parse(localStorage.getItem("cgovind:settings"))||{}; }catch(e){}
+  var dark=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;
+  d.dataset.theme=s.theme||(dark?"dark":"light");
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">&#8592; back</a>
+  <h1>Courses</h1>
+
+  <div class="weeks">
+    <a class="week c-cis1600" href="/cis1600/">
+      <p class="nm">CIS 1600</p>
+      <div class="ds">Mathematical Foundations of Computer Science</div>
+    </a>
+    <a class="week c-cis5810" href="/cis5810/">
+      <p class="nm">CIS 5810</p>
+      <div class="ds">Computer Vision &amp; Computational Photography</div>
+    </a>
+    <a class="week c-ese2100" href="/ese2100/">
+      <p class="nm">ESE 2100</p>
+      <div class="ds">Introduction to Dynamical Systems</div>
+    </a>
+    <a class="week c-ese5420" href="/ese5420/">
+      <p class="nm">ESE 5420</p>
+      <div class="ds">Statistics for Data Science</div>
+    </a>
+  </div>
+</div>
+</body>
+</html>

@@ -3,7 +3,7 @@ import pytest
 from accounts import amazon
 from accounts.santa import derange, mail_assignments
 
-API = "/cis-1600/secret-santa-26/api/"
+API = "/cis1600/secret-santa-26/api/"
 
 PRODUCT_PAGE = """<html><head><title>Amazon.com: Fuzzy Socks, Blue : Clothing</title>
 <meta property="og:image" content="https://m.media-amazon.com/images/I/og.jpg"></head><body>
@@ -76,7 +76,7 @@ def test_admin_is_added_once_draws_and_nothing_is_emailed(client, logged_in, fla
 
     with flask_app.app_context():
         mail_assignments()
-    assert "/cis-1600/secret-santa-26/" in capsys.readouterr().err   # the letter links the page
+    assert "/cis1600/secret-santa-26/" in capsys.readouterr().err   # the letter links the page
     s = client.get(API + "status").json
     assert s["sent"] and s["giftee"]["name"] in ("a", "b")
     assert client.post(API + "draw", json={}).status_code == 409

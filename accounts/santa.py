@@ -1,6 +1,6 @@
 """CIS 1600 Secret Santa 2026: sign-up, wishlists, a draw Chinmay can see, then one email run.
 
-The page is static (`site/cis-1600/secret-santa-26/`); this is its JSON. Signing
+The page is static (`site/cis1600/secret-santa-26/`); this is its JSON. Signing
 up takes a cgovind.com account - the same login as the rest of the site - and
 puts you on the list under that account's name and email. Everyone on the list
 keeps a wishlist of Amazon items (`santa_wishes`, read by `amazon.lookup`), and
@@ -21,9 +21,9 @@ from .admin import admin_user
 from .models import db
 from .routes import current_user
 
-bp = Blueprint("santa", __name__, url_prefix="/cis-1600/secret-santa-26/api")
+bp = Blueprint("santa", __name__, url_prefix="/cis1600/secret-santa-26/api")
 
-PAGE = "/cis-1600/secret-santa-26/"
+PAGE = "/cis1600/secret-santa-26/"
 LOGIN = "/accounts/login?next=" + PAGE
 MAX_WISHES = 25
 

@@ -287,6 +287,17 @@ took `site/` from 615MB to 140MB. It is in git history if a page is ever wanted
 back; the deleting commit is the one to read first, because the Mario game's
 audio had to be moved out of `home/` on the way.
 
+## Courses
+
+Every course lives at `/<dept><number>/` with no dash (`/cis1600/`,
+`/cis5810/`, `/ese2100/`, `/ese5420/`), and each has an `index.html` listing
+its pages, newest first, built on the same shell as `/ese2100/` with the
+course's own `--math` colour. `/courses/` lists the four, and each course
+page's back link goes there. CIS 4810 is filed under its cross-listed
+`/cis5810/`. The old spellings `/cis-1600/...` and `/cis4810/...` had been
+handed out, so `app.py` 301s them to the new prefix, path and query kept
+(`tests/test_courses.py`). All of them are `noindex`, like the ESE 2100 pages.
+
 ## `/ese2100`
 
 Coursework for ESE 2100, Introduction to Dynamical Systems: one simulation a
@@ -296,7 +307,7 @@ for a link, so there has to be one address that keeps working as weeks are added
 Newest week first; a new week is one `<a class="week">` and a directory.
 
 **All five pages are `noindex`, in no sitemap, and nothing on the landing page
-links to them.** They are pages you send someone the URL for. `tests/test_ese2100.py`
+links to them** (`/courses/` does). They are pages you send someone the URL for. `tests/test_ese2100.py`
 pins the `noindex` on each, because nothing else in the suite would notice it
 going missing on the next edit.
 
@@ -745,7 +756,7 @@ for `site/random` by name in the sparse checkout, as it does for `/ese2100`.
   whose sidebar text and reading links come from the `BOXES` object in the
   page's script.
 
-## `/cis-1600/secret-santa-26`
+## `/cis1600/secret-santa-26`
 
 CIS 1600's 2026 Secret Santa, `noindex`, linked from nothing. The page is
 static; its endpoints (`api/status`, `api/signup`, `api/draw`, `api/wishlist`,
@@ -802,7 +813,7 @@ chrome italic Times, and labels, buttons and messages are gradient text
 extrusion on HTML text is `filter: drop-shadow` chains, because `text-shadow`
 paints over a `background-clip: text` fill.
 
-## `/cis-1600/merch`
+## `/cis1600/merch`
 
 CIS 1600's Fall 2026 hoodie / quarter-zip design call, `noindex`, linked from
 nothing. Static, set in xkcd Script like the landing page, same 2px `--accent`

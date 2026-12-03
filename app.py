@@ -602,27 +602,22 @@ def cobweb():
     return redirect("/ese2100/cobweb/", code=301)
 
 
-# `/ese5420` holds the Midterm 1 formula sheet and the exam-room timer at
-# `/ese5420/midterm1/`, but no index page of its own, so without this the bare
-# directory is a 404 while what sits beside it is a 200 -
-# which is the confusing half of the two, because the directory is the part
-# somebody types when they are guessing.
-#
-# **A 302 and not the 301 `/cobweb` uses.** That one points at an address that is
-# canonical and settled; this one points at the landing page only because there
-# is nothing better to point at yet. `/ese2100/` began the same way and grew a
-# real index once there was more than one page under it, and this will too if
-# there is ever a second ESE 5420 page - at which point a 301 sitting in the
-# caches of everyone who followed it could not be taken back. Same reasoning as
-# the directory-index branch, written down at the top of this file.
-#
-# Only the two bare spellings are registered, so `/ese5420/Midterm1_Formulas.pdf`
-# is untouched and still served by the catch-all.
-@app.route("/ese5420")
-@app.route("/ese5420/")
-def ese5420():
-    """A course directory with a file in it but no page of its own."""
-    return redirect("/", code=302)
+# Course directories are named with no dash (`/cis1600/`), and CIS 4810 is filed
+# under its cross-listed 5810. The old spellings had been handed out - the
+# Secret Santa emails link `/cis-1600/...` - so they 301 to the new home, path
+# and query kept. 301 for the same reason as `/cobweb`: the new address is
+# canonical and is not moving back.
+OLD_COURSE_DIRS = {"cis-1600": "cis1600", "cis4810": "cis5810"}
+
+
+@app.route('/<any("cis-1600", "cis4810"):old>', defaults={"rest": ""}, strict_slashes=False)
+@app.route('/<any("cis-1600", "cis4810"):old>/<path:rest>')
+def old_course_dir(old, rest):
+    """A course directory's previous name."""
+    target = "/%s/%s" % (OLD_COURSE_DIRS[old], rest)
+    if request.query_string:
+        target += "?" + request.query_string.decode()
+    return redirect(target, code=301)
 
 
 # **The fonts are the one thing here worth caching hard, and not caching them

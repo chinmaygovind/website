@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIS 5810</title>
+<meta name="description" content="CIS 5810, Computer Vision &amp; Computational Photography.">
+<meta name="robots" content="noindex">
+<link rel="preload" href="../fonts/xkcd-script.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face {
+  font-family: "xkcd Script";
+  src: url("../fonts/xkcd-script.woff2") format("woff2"),
+       url("../fonts/xkcd-script.woff") format("woff");
+  font-display: block;
+}
+:root{
+  color-scheme: light;
+  --bg:#ffffff; --fg:#000000; --panel:#ffffff;
+  --hair: rgba(0,0,0,0.12); --wash: rgba(0,0,0,0.02);
+  --faint: rgba(0,0,0,0.4);
+  --math:#c0392b; --accent: var(--math);
+}
+html[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#101114; --fg:#ececec; --panel:#191b20;
+  --hair: rgba(255,255,255,0.16); --wash: rgba(255,255,255,0.03);
+  --faint: rgba(255,255,255,0.42);
+  --math:#ff6b5e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:"xkcd Script","Comic Sans MS",cursive;
+  line-height:1.5;
+}
+html{-webkit-text-size-adjust:100%}
+.wrap{max-width:680px;margin:0 auto;padding:2rem 1.1rem 4rem}
+a.back{color:var(--faint);text-decoration:none;font-size:1rem}
+a.back:hover{color:var(--accent)}
+h1{
+  margin:0.9rem 0 0.3rem;font-weight:bold;line-height:1.05;
+  font-size:clamp(2rem,5vw,3.1rem);color:var(--accent);
+}
+.sub{color:var(--faint);margin:0 0 2rem;font-size:clamp(1rem,1.8vw,1.2rem)}
+.weeks{display:flex;flex-direction:column;gap:0.9rem}
+a.week{
+  display:block;text-decoration:none;color:inherit;
+  background:var(--panel);border:1px solid var(--hair);border-radius:14px;
+  padding:1rem 1.1rem;transition:border-color 0.15s ease,transform 0.12s ease;
+}
+a.week:hover{border-color:var(--accent);transform:translateY(-2px)}
+a.week:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.wk{font-size:0.76rem;letter-spacing:0.13em;text-transform:uppercase;color:var(--faint)}
+.nm{font-size:1.35rem;color:var(--accent);margin:0.15rem 0 0}
+.ds{color:var(--faint);font-size:0.95rem;margin:0}
+</style>
+<script>
+(function(){
+  var d=document.documentElement,s={};
+  try{ s=JSON.parse(localStorage.getItem("cgovind:settings"))||{}; }catch(e){}
+  var dark=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;
+  d.dataset.theme=s.theme||(dark?"dark":"light");
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/courses/">&#8592; courses</a>
+  <h1>CIS 5810</h1>
+  <p class="sub">Computer Vision &amp; Computational Photography</p>
+
+  <div class="weeks">
+    <a class="week" href="/cis5810/final-presentation/">
+      <div class="wk">final</div>
+      <p class="nm">Cones to Coordinates</p>
+    </a>
+    <a class="week" href="/cis5810/final-project-demo/">
+      <div class="wk">final demo</div>
+      <p class="nm">REV11 cone mapping</p>
+    </a>
+    <a class="week" href="/cis5810/midterm2/">
+      <div class="wk">exam 2</div>
+      <p class="nm">Exam 2 study guide</p>
+    </a>
+    <a class="week" href="/cis5810/midterm1/">
+      <div class="wk">exam 1</div>
+      <p class="nm">Exam 1 study guide</p>
+    </a>
+  </div>
+</div>
+</body>
+</html>
