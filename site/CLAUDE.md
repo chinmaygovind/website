@@ -1136,8 +1136,10 @@ flash the way this page used to. `drive/` is already `block`, for its own reason
   deleting it cost nothing.
   **The one exception is the "log in" link in the top-right corner** (Dec
   2026), which goes to `/accounts/signin?next=/`. It is absolutely positioned
-  outside `.top`, so the header's grid is untouched. It always says "log in":
-  a logged-in visitor who clicks it is sent on to their profile by that page.
+  outside `.top`, so the header's grid is untouched. It is a person icon
+  and "log in"; an inline script asks `/accounts/me.json` who is logged in and
+  swaps in their username and a link to their profile. `.json` keeps that
+  request out of the visit log, and with no accounts app it stays "log in".
 - This site was lifted from `chinmaygovind.github.io/public`. Dead
   Create-React-App references (`%PUBLIC_URL%`, `logo192.png`, `manifest.json`)
   were removed then; the rest of the inheritance went in Aug 2026.

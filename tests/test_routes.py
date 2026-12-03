@@ -828,3 +828,10 @@ def test_the_trainer_is_left_out_of_the_ratings_lookup(client, make_user, db):
     _gto_rows(db, uid)
     got = ratings_for(db.session.connection(), [uid])
     assert "gto" not in got[uid]
+
+
+def test_me_json_says_who_is_logged_in(client, logged_in):
+    """The landing page's corner link reads this to show a username."""
+    assert client.get("/accounts/me.json").json is None
+    logged_in("cornerguy")
+    assert client.get("/accounts/me.json").json == {"username": "cornerguy"}

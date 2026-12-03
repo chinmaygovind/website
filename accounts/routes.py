@@ -768,6 +768,15 @@ def reset():
 # The one thing the games ask this service for
 # ---------------------------------------------------------------------------
 
+@bp.route("/me.json")
+def me_json():
+    """Who is logged in, for the landing page's corner link, which is a static
+    file and cannot read the session. `.json` so `visits.py` skips it -
+    otherwise every load of the landing page would log a second page view."""
+    u = current_user()
+    return jsonify({"username": u.username} if u else None)
+
+
 @bp.route("/api/profile/<username>")
 def api_profile(username):
     """Display name and flag for one account, as JSON.
