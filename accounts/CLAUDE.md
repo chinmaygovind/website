@@ -315,9 +315,11 @@ one console page that reads somebody else's servers** instead of this box's
 database. Each platform is its own lazy box, so a slow or broken platform costs
 its own box and never the page; a platform with no credentials on this machine
 says so in its box rather than calling out, which is also why the tests (which
-stub `admin._fetch`) never touch the network. Instagram uses the token
-`drive/tools/post_reel.py` keeps renewed in `/home/ubuntu/data/ig_token`
-(`IG_TOKEN_FILE`); YouTube a read-only `YT_API_KEY` in the box `.env`, from the
+stub `admin._fetch`) never touch the network. Instagram uses the Drive.cgovind
+Facebook Page token (never expires, read-only scopes) in
+`/home/ubuntu/data/ig_page_token` (`IG_TOKEN_FILE`) through `graph.facebook.com` -
+not `post_reel.py`'s `ig_token`, which Instagram invalidated on Dec 3 2026 and
+whose refresh would fight over a shared file; YouTube a read-only `YT_API_KEY` in the box `.env`, from the
 "Drive Reels" Cloud project; TikTok has no API this account can read, so it is
 the public profile page's embedded `followerCount`/`heartCount`/`videoCount` -
 when TikTok renames those, the box says so. Nothing is cached: one reader, a

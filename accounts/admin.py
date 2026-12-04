@@ -945,8 +945,8 @@ def chat_page(cid):
 # (a laptop, CI) says so in its box instead of calling out.
 #
 # Where each number comes from, because they are three different kinds of fact:
-# - Instagram: the Graph API, with the token `drive/tools/post_reel.py` renews
-#   in `/home/ubuntu/data/ig_token` (`IG_TOKEN_FILE`). Account insights are
+# - Instagram: the Facebook Graph API, with the Drive.cgovind Page token in
+#   `/home/ubuntu/data/ig_page_token` (`IG_TOKEN_FILE`). Account insights are
 #   capped at a 30-day window by the API, so "28 days" is the honest label.
 # - YouTube: the Data API with a read-only key (`YT_API_KEY` in the box .env),
 #   from the "Drive Reels" Cloud project the uploads use.
@@ -955,7 +955,8 @@ def chat_page(cid):
 #   TikTok renames a field, and then the box says so.
 
 SOCIAL_TIMEOUT = 8
-IG_API = "https://graph.instagram.com/v23.0"
+IG_API = "https://graph.facebook.com/v23.0"
+IG_USER = "/17841467813421899"  # drive.cgovind
 YT_API = "https://www.googleapis.com/youtube/v3"
 BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
@@ -998,21 +999,21 @@ def _first_line(text, limit=70):
 
 
 def instagram_stats(recent=8):
-    path = current_app.config.get("IG_TOKEN_FILE", "/home/ubuntu/data/ig_token")
+    path = current_app.config.get("IG_TOKEN_FILE", "/home/ubuntu/data/ig_page_token")
     try:
         with open(path) as f:
             token = f.read().strip()
     except OSError:
         raise SocialError("no Instagram token on this machine")
-    me = _fetch(IG_API + "/me", fields="username,followers_count,media_count",
+    me = _fetch(IG_API + IG_USER, fields="username,followers_count,media_count",
                 access_token=token)
     now = datetime.utcnow()
     since = int((now - timedelta(days=28)).timestamp())
-    got = _fetch(IG_API + "/me/insights", metric="views,reach,total_interactions",
+    got = _fetch(IG_API + IG_USER + "/insights", metric="views,reach,total_interactions",
                  period="day", metric_type="total_value", since=since,
                  until=int(now.timestamp()), access_token=token)
     totals = {m["name"]: m.get("total_value", {}).get("value", 0) for m in got.get("data", [])}
-    media = _fetch(IG_API + "/me/media", limit=recent, access_token=token,
+    media = _fetch(IG_API + IG_USER + "/media", limit=recent, access_token=token,
                    fields="caption,permalink,timestamp,like_count,comments_count")
     posts = []
     for m in media.get("data", []):
