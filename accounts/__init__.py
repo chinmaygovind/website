@@ -86,7 +86,7 @@ def init_app(app: Flask):
     # /admin/social's two credentials. Both optional: without them the page
     # says so in that platform's box. See the Social section of admin.py.
     app.config["YT_API_KEY"] = os.environ.get("YT_API_KEY", "")
-    app.config["IG_TOKEN_FILE"] = os.environ.get("IG_TOKEN_FILE", "/home/ubuntu/data/ig_token")
+    app.config["IG_TOKEN_FILE"] = os.environ.get("IG_TOKEN_FILE", "/home/ubuntu/data/ig_page_token")
 
     _configure_sqlite(app, database_url)
     db.init_app(app)
