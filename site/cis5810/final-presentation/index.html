@@ -50,7 +50,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 .scrim { position: absolute; left: 0; top: 0; width: 1600px; height: 260px; background: linear-gradient(rgba(7,7,7,.92), rgba(7,7,7,.7) 55%, rgba(7,7,7,0)); opacity: 0; transition: opacity .5s; }
 .scrim.in { opacity: 1; }
 
-#rail { position: absolute; left: 96px; right: 96px; top: 40px; height: 26px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; z-index: 5; opacity: 0;
+#rail { position: absolute; left: 96px; right: 96px; top: 40px; height: 26px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; z-index: 5; opacity: 0;
   transition: opacity .3s, top .8s cubic-bezier(.65, 0, .25, 1), height .8s cubic-bezier(.65, 0, .25, 1); }
 #rail.show { opacity: 1; }
 #rail.show > div { cursor: pointer; }
@@ -71,7 +71,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 #rail.big > div:first-child { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 0 50%); }
 #rail.big > div span { left: 34px; top: 74px; font-size: 21px; letter-spacing: .02em; }
 #rail.big > div b, #rail.big > div i { opacity: 1; transition: opacity .4s .5s; }
-#railmark { position: absolute; left: 0; top: 0; width: 172.5px; height: 100%; background: var(--red); opacity: 0;
+#railmark { position: absolute; left: 0; top: 0; width: calc((100% - 24px) / 7); height: 100%; background: var(--red); opacity: 0;
   transition: transform .6s cubic-bezier(.65, 0, .35, 1), opacity .25s; }
 #rail.mk > div { z-index: 1; }
 #rail.mk > div.cur { background: transparent; }
@@ -112,7 +112,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 <div id="stage">
   <img id="w-photo" src="frame.webp" alt="">
   <canvas id="world"></canvas>
-  <div id="rail"><em id="railmark"></em><div><b>01</b><span>Frame</span><i>image</i></div><div><b>02</b><span>Sync</span><i>time offset</i></div><div><b>03</b><span>Detect</span><i>boxes, colors</i></div><div><b>04</b><span>Calibrate</span><i>f, k1, h, φ</i></div><div><b>05</b><span>Project</span><i>x, y meters</i></div><div><b>06</b><span>Track</span><i>cone per pass</i></div><div><b>07</b><span>Map</span><i>cone map</i></div><div><b>08</b><span>Localize</span><i>GPS offset</i></div></div>
+  <div id="rail"><em id="railmark"></em><div><b>01</b><span>Frame</span><i>image</i></div><div><b>02</b><span>Detect</span><i>boxes, colors</i></div><div><b>03</b><span>Calibrate</span><i>f, k1, h, φ</i></div><div><b>04</b><span>Project</span><i>x, y meters</i></div><div><b>05</b><span>Track</span><i>cone per pass</i></div><div><b>06</b><span>Map</span><i>cone map</i></div><div><b>07</b><span>Localize</span><i>GPS offset</i></div></div>
   <div id="wipe"></div>
 
   <section class="slide" data-scene="title" data-steps="0" data-world="title">
@@ -141,7 +141,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       <div style="font:600 64px var(--mono);font-variant-numeric:tabular-nums">5.3 ms</div>
       <div class="tag" style="font-size:16px">per frame on a laptop GPU</div>
     </div>
-    <div class="notes" data-who="Jeffrey">Here is the whole pipeline. A frame goes in on the left, and a cone map and a corrected position come out on the right. [click] All eight stages together take 5.3 milliseconds a frame. Now we zoom into each one, starting with the frame.</div>
+    <div class="notes" data-who="Jeffrey">Here is the whole pipeline. A frame goes in on the left, and a cone map and a corrected position come out on the right. [click] All seven stages together take 5.3 milliseconds a frame. Now we zoom into each one, starting with the frame.</div>
   </section>
 
   <section class="slide" data-scene="frame" data-steps="0" data-rail="0">
@@ -157,17 +157,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Jeffrey">Everything starts from one frame like this one, from the GoPro on the roll hoop. We get thirty of these every second, and our job is to turn each one into numbers.</div>
   </section>
 
-  <section class="slide" data-scene="sync" data-steps="1" data-rail="1">
-    <h2 class="title">Sync the clocks</h2>
-    <canvas class="full" id="cv-sync"></canvas>
-    <div class="tower" style="left:1184px;top:208px;width:320px">
-      <div class="row" data-at="1"><span>Offset</span><b></b><b>−95.0 s</b></div>
-      <div class="row" data-at="1"><span>Correlation</span><b></b><b>0.995</b></div>
-    </div>
-    <div class="notes" data-who="Jeffrey">The video came off YouTube, which strips the timestamps, so we do not know which moment of the car's log each frame belongs to. When the car turns, the far scenery slides sideways in the video. The IMU measures the same turn as a yaw rate. Here are both signals. [click] We slide the video along the log until they line up. The best match is a 95 second offset, with a correlation of 0.995.</div>
-  </section>
-
-  <section class="slide" data-scene="detect" data-steps="5" data-rail="2">
+  <section class="slide" data-scene="detect" data-steps="5" data-rail="1">
     <h2 class="title">Find the cones</h2>
     <div class="photo" style="left:96px;top:208px;width:1040px;height:585px"><img src="frame.webp" alt=""><canvas id="cv-det"></canvas></div>
     <svg id="sv-arch" viewBox="0 0 1040 48" style="position:absolute;left:96px;top:816px;width:1040px;height:48px"></svg>
@@ -182,14 +172,14 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Jeffrey">The frame goes in at 640 by 352. [click] A ResNet-18 encoder shrinks it three times, to a quarter, an eighth and a sixteenth of the size. Each step sees a bigger area and knows more about what is in it. [click] A feature pyramid brings that knowledge back up to quarter resolution, so small far cones are not lost. [click] The heads paint a heat map for each color on a 160 by 88 grid, bright where a cone stands. [click] Each peak becomes a box with a color, and anything on our own car is thrown out. [click] Our first version found cone pixels and guessed colors and missed a quarter of the cones. This one gets recall from 0.75 to 0.93 and color from 0.78 to 0.95, at 7 milliseconds a frame. Those numbers are on the public cone dataset. Our own GoPro sees cones much smaller and farther away, so we hand-labeled 270 of our frames, about 1,900 cones, and fine-tuned on them. On laps it never trained on, it now finds 73 percent of cones instead of 51, counting the far specks, with about the same precision.</div>
   </section>
 
-  <section class="slide" data-scene="foot" data-steps="1" data-rail="2">
+  <section class="slide" data-scene="foot" data-steps="1" data-rail="1">
     <h2 class="title">One number per box</h2>
     <div class="photo" style="left:96px;top:208px;width:1040px;height:585px"><img src="frame.webp" alt=""><canvas id="cv-foot"></canvas></div>
     <canvas class="full" id="cv-foot-axis"></canvas>
     <div class="notes" data-who="Jeffrey">To place a cone we only need one point from its box. It is where the cone touches the ground, and the important number is its row, v. [click] Low in the frame means close. Up near the horizon means far. Chinmay will turn that into meters.</div>
   </section>
 
-  <section class="slide" data-scene="calib" data-steps="2" data-rail="3">
+  <section class="slide" data-scene="calib" data-steps="2" data-rail="2">
     <h2 class="title">Calibrate the camera</h2>
     <canvas class="full" id="cv-calib"></canvas>
     <div class="photo" style="left:864px;top:208px;width:640px;height:360px"><img src="frame.webp" alt=""><canvas id="cv-lens"></canvas></div>
@@ -201,7 +191,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">To measure anything we need the camera's focal length. We get it from turning. When the car yaws, far scenery shifts by focal length times the turn angle. So we plot pixel shift against the IMU's yaw rate, and the slope is the focal length, 563 pixels. [click] The GoPro has a wide lens that bends straight lines, so we undo that with a one-parameter radial model. [click] The camera height comes from requiring that the same cone, seen on different laps, lands in the same place.</div>
   </section>
 
-  <section class="slide" data-scene="hzphoto" data-steps="2" data-rail="3">
+  <section class="slide" data-scene="hzphoto" data-steps="2" data-rail="2">
     <h2 class="title">Find the horizon</h2>
     <div class="photo" style="left:96px;top:208px;width:1040px;height:585px"><img src="hz.webp" alt="Onboard frame from the April 9 run with six upright cones"></div>
     <canvas class="full" id="cv-hzp"></canvas>
@@ -218,7 +208,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">To turn a pixel into meters we need to know where the horizon is in the image, and the camera is tilted down, so it is not the middle row. This frame from our April 9 run has six upright cones, two next to the car and four far away. [click] Slide every cone straight ahead, parallel to the car. Each one shrinks and climbs up the image, and all six lines meet at one point. A cone infinitely far away has zero height, and the row where that happens is the horizon. We never needed the camera's tilt for this. Every cone's height in pixels and the row of its base fall on one straight line, and the end of that line where the height is zero is the horizon. [click] Here that row is 241. The middle of the image is row 360, so the camera looks 119 pixels below the horizon. With a 534 pixel focal length, that is a 12.5 degree pitch.</div>
   </section>
 
-  <section class="slide" data-scene="horizon" data-steps="2" data-rail="3">
+  <section class="slide" data-scene="horizon" data-steps="2" data-rail="2">
     <h2 class="title">Fit it from every cone</h2>
     <canvas class="full" id="cv-hz"></canvas>
     <div class="eqs" style="left:1100px;top:226px">
@@ -234,7 +224,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.3, which matches camera height over cone height. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 15 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
   </section>
 
-  <section class="slide" data-scene="pix" data-steps="3" data-rail="4" data-world="pix">
+  <section class="slide" data-scene="pix" data-steps="3" data-rail="3" data-world="pix">
     <div class="scrim" id="pix-scrim"></div>
     <h2 class="title">Pixels to meters</h2>
     <canvas class="full" id="cv-pix"></canvas>
@@ -249,13 +239,13 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">These are 3D cones, placed where our math says the real cones are, drawn from the GoPro's point of view. They land right on top of the real ones. [click] Now pull the camera out. This is our car, and every line is a ray from the GoPro down to a cone's foot. [click] Take the yellow cone. The ray leaves the camera at an angle alpha below the horizon: the camera's pitch plus the angle of that pixel. The camera is 1.67 meters up, so the distance is the height over tan alpha. That is 2.29 meters. [click] The catch is that the error grows with distance squared. At 6 meters one pixel costs 4 centimeters. At 26 meters it costs 70.</div>
   </section>
 
-  <section class="slide" data-scene="ground" data-steps="1" data-rail="4" data-world="top">
+  <section class="slide" data-scene="ground" data-steps="1" data-rail="3" data-world="top">
     <h2 class="title">Onto the ground</h2>
     <canvas class="full" id="cv-ground"></canvas>
     <div class="notes" data-who="Chinmay">From straight above, the frame becomes a map around the car. Each cone has a distance ahead and a side offset, in meters. [click] Close cones are accurate and far ones are not, so we only keep sightings within 6 meters.</div>
   </section>
 
-  <section class="slide" data-scene="trk" data-steps="2" data-rail="5">
+  <section class="slide" data-scene="trk" data-steps="2" data-rail="4">
     <h2 class="title">Track one cone</h2>
     <canvas class="full" id="cv-trk"></canvas>
     <div class="tower" style="left:1184px;top:208px;width:320px">
@@ -268,7 +258,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">This is every time the car saw one blue cone during the run, placed with the GPS pose. Bigger dots were seen from closer, and they count more, because error grows with distance squared. [click] Within each pass, sightings closer than a meter and a half are the same cone, and we average them with that weighting. Each ring is one pass. [click] Then all the passes merge into one cone.</div>
   </section>
 
-  <section class="slide" data-scene="map" data-steps="2" data-rail="6">
+  <section class="slide" data-scene="map" data-steps="2" data-rail="5">
     <h2 class="title">Build the map</h2>
     <canvas class="full" id="cv-map"></canvas>
     <div class="tower" style="left:96px;top:208px;width:420px">
@@ -281,7 +271,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">Do that for the whole May 12 run. These are all twenty-one thousand sightings. [click] Each cone on each pass becomes one track, 2,462 of them. [click] Tracks within a meter merge, the color is voted, and a cone needs at least two passes to count. That leaves 170 cones and no duplicates.</div>
   </section>
 
-  <section class="slide" data-scene="loc" data-steps="2" data-rail="7">
+  <section class="slide" data-scene="loc" data-steps="2" data-rail="6">
     <h2 class="title">GPS drifts, cones don't</h2>
     <canvas class="full" id="cv-loc"></canvas>
     <div class="tower" style="left:1184px;top:208px;width:320px">
@@ -462,36 +452,11 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   scenes.pipe = { async go(s) {
     if (s < 1) return;
     const my = epoch;
-    for (let i = 0; i < 8; i++) { railCells.forEach((c, j) => c.classList.toggle('cur', j === i)); SFX.play('tick', { rate: 1 + i * .07 }); await tween(160, () => {}); if (my !== epoch) return; }
+    for (let i = 0; i < railCells.length; i++) { railCells.forEach((c, j) => c.classList.toggle('cur', j === i)); SFX.play('tick', { rate: 1 + i * .07 }); await tween(160, () => {}); if (my !== epoch) return; }
     railCells.forEach(c => c.classList.remove('cur'));
   } };
 
   scenes.frame = { go() {} };
-
-  scenes.sync = { async go(s, prev) {
-    if (!DATA) return;
-    const S = DATA.sync, A = { x: 200, y: 224, w: 920, h: 300 }, B = { x: 200, y: 640, w: 920, h: 150 };
-    const sx = t => A.x + t / 40 * A.w, sy = v => A.y + A.h / 2 - v / 90 * (A.h / 2);
-    const lx = L => B.x + (L - S.lags[0]) / (S.lags[S.lags.length - 1] - S.lags[0]) * B.w, ly = c => B.y + B.h - (c + .4) / 1.4 * B.h;
-    const draw = L => {
-      const g = ctx('cv-sync');
-      axes(g, A, sx, sy, { xt: [0, 10, 20, 30, 40], yt: [-80, -40, 0, 40, 80], xlab: 'TIME (S)', ylab: 'TURN RATE (PX/FRAME)', yfmt: v => v, zeroY: true });
-      g.save(); g.beginPath(); g.rect(A.x, A.y - 4, A.w, A.h + 8); g.clip();
-      g.strokeStyle = K.fg; g.lineWidth = 2; g.beginPath(); S.imu.forEach((v, i) => { const X = sx(i / 10), Y = sy(v * 2); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke();
-      const shift = L - S.peak;
-      g.strokeStyle = K.red; g.lineWidth = 2; g.beginPath(); S.vidLong.forEach((v, i) => { const t = S.vidStart + i / 10 + shift; const X = sx(t), Y = sy(v * 2); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke();
-      g.restore();
-      g.fillStyle = K.fg; g.fillRect(A.x + A.w - 300, A.y - 30, 14, 3); label(g, 'IMU YAW RATE', A.x + A.w - 278, A.y - 24);
-      g.fillStyle = K.red; g.fillRect(A.x + A.w - 130, A.y - 30, 14, 3); label(g, 'VIDEO', A.x + A.w - 108, A.y - 24);
-      axes(g, B, lx, ly, { xt: nice(S.lags[0], S.lags[S.lags.length - 1], 6), yt: [0, .5, 1], xlab: 'CLOCK OFFSET (S)', ylab: 'CORRELATION', yfmt: v => v.toFixed(1) });
-      g.strokeStyle = K.dim; g.lineWidth = 1.5; g.beginPath(); S.lags.forEach((l, i) => { if (l > L) return; const X = lx(l), Y = ly(S.cc[i]); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke();
-      g.strokeStyle = K.red; g.lineWidth = 1.5; g.beginPath(); g.moveTo(lx(L), B.y); g.lineTo(lx(L), B.y + B.h); g.stroke();
-      if (Math.abs(L - S.peak) < .3) { const i = S.lags.indexOf(S.peak) >= 0 ? S.lags.indexOf(S.peak) : S.cc.indexOf(Math.max(...S.cc)); g.fillStyle = K.red; g.beginPath(); g.arc(lx(S.peak), ly(Math.max(...S.cc)), 6, 0, 7); g.fill(); }
-    };
-    const L0 = S.lags[0] + 4;
-    if (s === 0) { draw(prev === 99 ? L0 : L0); return; }
-    await tween(prev === 99 ? 0 : 2600, t => draw(lerp(L0, S.peak, t)));
-  } };
 
   const frameImg = new Image(); frameImg.src = 'frame.webp';
   function featureMap(gw, gh) {
@@ -933,8 +898,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   let lastRail;
   function moveMark(i, slide) {
     if (i < 0) { mark.style.opacity = 0; return; }
-    if (!slide) { mark.style.transition = 'none'; mark.style.transform = `translateX(${i * 176.5}px)`; void mark.offsetWidth; mark.style.transition = ''; }
-    else { if (String(i) !== lastRail) SFX.play('marker', { at: .05 }); mark.style.transform = `translateX(${i * 176.5}px)`; }
+    if (!slide) { mark.style.transition = 'none'; mark.style.transform = `translateX(${i * 201.714}px)`; void mark.offsetWidth; mark.style.transition = ''; }
+    else { if (String(i) !== lastRail) SFX.play('marker', { at: .05 }); mark.style.transform = `translateX(${i * 201.714}px)`; }
     mark.style.transitionDelay = lastRail === 'big' ? '0s, .55s' : ''; mark.style.opacity = 1;
   }
   function render(prevStep, changed) {
