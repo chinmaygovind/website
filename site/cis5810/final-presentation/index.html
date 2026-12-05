@@ -128,10 +128,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   <section class="slide" data-scene="track" data-steps="1">
     <video id="v-track" src="clip.mp4" muted loop playsinline preload="auto" style="position:absolute;left:0;top:0;width:1600px;height:900px;object-fit:cover"></video>
     <div style="position:absolute;inset:0;background:linear-gradient(rgba(7,7,7,.92),rgba(7,7,7,.75) 24%,rgba(7,7,7,0) 42%),linear-gradient(0deg,rgba(7,7,7,.7),rgba(7,7,7,0) 18%)"></div>
-    <h2 class="title">The track is only cones</h2>
+    <h2 class="title">How can we map the track with a camera?</h2>
     <div class="step" data-at="1" style="position:absolute;left:96px;top:186px;font:500 34px var(--display);color:var(--fg)">Where is each one, in meters?</div>
     <canvas class="full" id="cv-track"></canvas>
-    <div class="notes" data-who="Chinmay">This is the GoPro on our car during its May 12 endurance run. The track is marked only by cones. Blue is on the left, yellow on the right, orange at the start. There are no lane lines and no map ahead of time. [click] That leaves one question. Where is each cone, in meters?</div>
+    <div class="notes" data-who="Chinmay">This is the GoPro on our car during its May 12 endurance run. The track is marked only by cones. There are no lane lines and no map ahead of time. [click] That leaves one question. Where is each cone, in meters?</div>
   </section>
 
   <section class="slide" data-scene="pipe" data-steps="1" data-rail="big">
@@ -455,7 +455,6 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   scenes.track = { go(s, prev) {
     if (prev < 0) playFrom0('v-track');
     const g = ctx('cv-track');
-    [['LEFT', 0], ['RIGHT', 1], ['START', 2]].forEach(([t, c], i) => { const x = 1186 + i * 112; g.fillStyle = K.cone[c]; g.fillRect(x, 842, 12, 12); label(g, t, x + 22, 853, { color: K.fg }); });
   } };
 
   scenes.pipe = { async go(s) {
