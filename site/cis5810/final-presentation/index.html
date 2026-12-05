@@ -215,12 +215,12 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     </div>
     <div class="tower" style="left:1100px;top:400px;width:404px">
       <div class="row" data-at="1"><span>Fit slope</span><b></b><b>5.3</b></div>
-      <div class="row" data-at="1"><span>h / cone height</span><b></b><b>5.1</b></div>
+      <div class="row" data-at="1"><span>h / cone height</span><b></b><b>3.7</b></div>
       <div class="row" data-at="1"><span>Horizon</span><b></b><b>209 px</b></div>
       <div class="row" data-at="1"><span>Pitch</span><b></b><b>15.0°</b></div>
       <div class="row" data-at="2"><span>Range error</span><b class="was">6.51</b><b class="up">0.52 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.3, which matches camera height over cone height. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 15 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
+    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.3, against 3.7 for camera height over cone height, because the close cone is lying down. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 15 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
   </section>
 
   <section class="slide" data-scene="pix" data-steps="3" data-rail="3" data-world="pix">
