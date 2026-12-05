@@ -214,13 +214,13 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       <div class="step" data-at="1">\( v = \color{#ff2d2d}{v_h} + \dfrac{h}{H_\mathrm{cone}}\, h_\mathrm{px} \)</div>
     </div>
     <div class="tower" style="left:1100px;top:400px;width:404px">
-      <div class="row" data-at="1"><span>Fit slope</span><b></b><b>5.3</b></div>
+      <div class="row" data-at="1"><span>Fit slope</span><b></b><b>5.1</b></div>
       <div class="row" data-at="1"><span>h / cone height</span><b></b><b>3.7</b></div>
-      <div class="row" data-at="1"><span>Horizon</span><b></b><b>209 px</b></div>
-      <div class="row" data-at="1"><span>Pitch</span><b></b><b>15.0°</b></div>
+      <div class="row" data-at="1"><span>Horizon</span><b></b><b>217 px</b></div>
+      <div class="row" data-at="1"><span>Pitch</span><b></b><b>14.3°</b></div>
       <div class="row" data-at="2"><span>Range error</span><b class="was">6.51</b><b class="up">0.52 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.3, against 3.7 for camera height over cone height, because the close cone is lying down. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 15 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
+    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.1, against 3.7 for camera height over cone height, because the close cone is lying down. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 14 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
   </section>
 
   <section class="slide" data-scene="pix" data-steps="3" data-rail="3" data-world="pix">
@@ -232,10 +232,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="eqs" style="left:1056px;top:196px;gap:20px;transform:scale(.94);transform-origin:left top">
       <div class="step" data-at="2">\( \color{#ff2d2d}{\alpha} = \varphi + \arctan \dfrac{v - c_y}{f} \)</div>
       <div class="step" data-at="2" style="font-size:48px">\( \color{#ffd400}{d} = \dfrac{h}{\tan \color{#ff2d2d}{\alpha}} \)</div>
-      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( \alpha = 15.3^\circ + \arctan \dfrac{642 - 360}{562} = 41.9^\circ \)</div>
-      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( d = \dfrac{1.20\ \mathrm{m}}{\tan 41.9^\circ} = 1.34\ \mathrm{m} \)</div>
+      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( \alpha = 15.3^\circ + \arctan \dfrac{626 - 360}{562} = 40.6^\circ \)</div>
+      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( d = \dfrac{1.20\ \mathrm{m}}{\tan 40.6^\circ} = 1.40\ \mathrm{m} \)</div>
     </div>
-    <div class="notes" data-who="Chinmay">These are 3D cones, placed where our math says the real cones are, drawn from the GoPro's point of view. They land right on top of the real ones. [click] Now pull the camera out. This is our car, and every line is a ray from the GoPro down to a cone's foot. [click] Take the yellow cone. The ray leaves the camera at an angle alpha below the horizon: the camera's pitch plus the angle of that pixel. Its foot is at row 577 in the photo, and 642 once we undo the lens bend. The camera sits on top of the roll hoop, 1.20 meters up, so the distance is the height over tan alpha. That is 1.34 meters. This cone is knocked over, so we drew it lying on its side, the way the detector's pose head saw it. [click] The catch is that the error grows with distance squared. At 6 meters one pixel costs 6 centimeters. At 26 meters it costs almost a meter.</div>
+    <div class="notes" data-who="Chinmay">These are 3D cones, placed where our math says the real cones are, drawn from the GoPro's point of view. They land right on top of the real ones. [click] Now pull the camera out. This is our car, and every line is a ray from the GoPro down to a cone's foot. [click] Take the yellow cone. The ray leaves the camera at an angle alpha below the horizon: the camera's pitch plus the angle of that pixel. Its foot is at row 567 in the photo, and 626 once we undo the lens bend. The camera sits on top of the roll hoop, 1.20 meters up, so the distance is the height over tan alpha. That is 1.40 meters. This cone is knocked over, so we drew it lying on its side, the way the detector's pose head saw it. [click] The catch is that the error grows with distance squared. At 6 meters one pixel costs 6 centimeters. At 26 meters it costs almost a meter.</div>
   </section>
 
   <section class="slide" data-scene="ground" data-steps="1" data-rail="3" data-world="top">
@@ -382,10 +382,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     const a = Math.atan2(y2 - y1, x2 - x1); for (const [px, py, s] of [[x1, y1, -1], [x2, y2, 1]]) { g.beginPath(); g.moveTo(px - Math.sin(a) * 8, py + Math.cos(a) * 8); g.lineTo(px + Math.sin(a) * 8, py - Math.cos(a) * 8); g.stroke(); }
   }
 
-  const F = 561.7, CX = 640, CY = 360, H = 1.20, K1 = 0.770, VH = 208.6, SLOPE = 5.276, PHI = 0.2664, CAMZ = 0.58;
+  const F = 561.7, CX = 640, CY = 360, H = 1.20, K1 = 0.770, VH = 216.5, SLOPE = 5.087, PHI = 0.2664, CAMZ = 0.58;
   const alpha = d => PHI + Math.atan((d.v - CY) / F);
   const ground = (d, up = 0) => { const xd = (d.u - CX) / F, yd = (d.v - CY) / F, s = 1 + K1 * (xd * xd + yd * yd), x = xd * s, y = yd * s, down = Math.sin(PHI) + y * Math.cos(PHI), fwd = Math.cos(PHI) - y * Math.sin(PHI), lam = (H - up) / down; return { ahead: fwd * lam, side: x * lam }; };
-  const bbox = d => { const h = d.h * 1.1, w = d.h * .8; return [d.u - w / 2, d.v - h, w, h]; };
+  const bbox = d => [d.u - d.w / 2, d.v - d.h, d.w, d.h];
   window.DECK = { K, CAMZ, H, PHI, F, ground, ready: null };
 
   const fitMap = (x0, y0, w, h) => { const k = Math.min(w / 233, h / 117), ox = x0 + (w - 233 * k) / 2, oy = y0 + (h - 117 * k) / 2;
@@ -623,7 +623,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       if (hz > 0) {
         g.globalAlpha = hz; g.strokeStyle = K.red; g.lineWidth = 2; g.setLineDash([6, 7]); g.beginPath(); g.moveTo(P.x, vy(VH)); g.lineTo(P.x + P.w, vy(VH)); g.stroke(); g.setLineDash([]);
         g.fillStyle = K.red; g.beginPath(); g.arc(hx(0), vy(VH), 9, 0, 7); g.fill();
-        g.fillRect(P.x + P.w - 190, vy(VH) - 44, 190, 30); label(g, 'HORIZON 209 PX', P.x + P.w - 178, vy(VH) - 24, { color: '#fff', size: 14 });
+        g.fillRect(P.x + P.w - 190, vy(VH) - 44, 190, 30); label(g, 'HORIZON 217 PX', P.x + P.w - 178, vy(VH) - 24, { color: '#fff', size: 14 });
         g.globalAlpha = 1;
       }
     };
@@ -1038,7 +1038,7 @@ const coneMat = hex => { const m = new THREE.MeshStandardMaterial({ color: hex, 
   return m; };
 const cones = new THREE.Group(); world.add(cones);
 D.DETS.forEach(d => { const q = D.ground(d), m = new THREE.Mesh(coneGeo, coneMat([0x2a6ff0, 0xffd000, 0xff6a00][d.c]));
-  if (d.p === 1 || d.p === 2) { m.rotation.set(0, (d.yaw || 0) * Math.PI / 180, (d.p === 1 ? -1 : 1) * (Math.PI / 2 + Math.atan2(.089, .325)), 'YXZ'); m.updateMatrixWorld(); const b = new THREE.Box3().setFromObject(m, true), c = b.getCenter(new THREE.Vector3()); const o = D.ground({ u: d.u, v: d.v - d.h / 2 }, .06); m.position.set(-o.side - c.x, -b.min.y, D.CAMZ + o.ahead - c.z); }
+  if (d.p === 1 || d.p === 2) { m.rotation.set(0, (d.yaw || 0) * Math.PI / 180, (d.p === 1 ? -1 : 1) * (Math.PI / 2 + Math.atan2(.089, .325)), 'YXZ'); m.updateMatrixWorld(); const b = new THREE.Box3().setFromObject(m, true), c = b.getCenter(new THREE.Vector3()); const o = D.ground({ u: d.u, v: d.v - d.h / 4 }, .06); m.position.set(-o.side - c.x, -b.min.y, D.CAMZ + o.ahead - c.z); }
   else m.position.set(-q.side, 0, D.CAMZ + q.ahead);
   cones.add(m);
   const s = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: radial(.7), transparent: true, depthWrite: false })); s.rotation.x = -Math.PI / 2; s.position.set(-q.side, .005, D.CAMZ + q.ahead); cones.add(s); });
