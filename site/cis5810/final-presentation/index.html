@@ -110,7 +110,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 </style>
 
 <div id="stage">
-  <img id="w-photo" src="frame.webp" alt="">
+  <img id="w-photo" src="frame_ud.webp" alt="">
   <canvas id="world"></canvas>
   <div id="rail"><em id="railmark"></em><div><b>01</b><span>Frame</span><i>image</i></div><div><b>02</b><span>Detect</span><i>boxes, colors</i></div><div><b>03</b><span>Calibrate</span><i>f, k1, h, φ</i></div><div><b>04</b><span>Project</span><i>x, y meters</i></div><div><b>05</b><span>Track</span><i>cone per pass</i></div><div><b>06</b><span>Map</span><i>cone map</i></div><div><b>07</b><span>Localize</span><i>GPS offset</i></div></div>
   <div id="wipe"></div>
@@ -160,7 +160,6 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   <section class="slide" data-scene="detect" data-steps="5" data-rail="1">
     <h2 class="title">Find the cones</h2>
     <div class="photo" style="left:96px;top:208px;width:1040px;height:585px"><img src="frame.webp" alt=""><canvas id="cv-det"></canvas></div>
-    <svg id="sv-arch" viewBox="0 0 1040 48" style="position:absolute;left:96px;top:816px;width:1040px;height:48px"></svg>
     <canvas class="full" id="cv-det-side"></canvas>
     <div class="tower" style="left:1184px;top:208px;width:320px">
       <div class="row" data-at="5"><span>Recall</span><b class="was">0.75</b><b class="up">0.93</b></div>
@@ -184,11 +183,11 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <canvas class="full" id="cv-calib"></canvas>
     <div class="photo" style="left:864px;top:208px;width:640px;height:360px"><img src="frame.webp" alt=""><canvas id="cv-lens"></canvas></div>
     <div class="tower" style="left:864px;top:620px;width:640px">
-      <div class="row" data-at="0"><span>Focal length</span><b></b><b>563 px</b></div>
-      <div class="row" data-at="1"><span>Lens distortion k1</span><b></b><b>0.41</b></div>
-      <div class="row" data-at="2"><span>Height</span><b></b><b>1.67 m</b></div>
+      <div class="row" data-at="0"><span>Focal length</span><b></b><b>562 px</b></div>
+      <div class="row" data-at="1"><span>Lens distortion k1</span><b></b><b>0.77</b></div>
+      <div class="row" data-at="2"><span>Height</span><b></b><b>1.20 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">To measure anything we need the camera's focal length. We get it from turning. When the car yaws, far scenery shifts by focal length times the turn angle. So we plot pixel shift against the IMU's yaw rate, and the slope is the focal length, 563 pixels. [click] The GoPro has a wide lens that bends straight lines, so we undo that with a one-parameter radial model. [click] The camera height comes from requiring that the same cone, seen on different laps, lands in the same place.</div>
+    <div class="notes" data-who="Chinmay">To measure anything we need the camera's focal length. We get it from turning. When the car yaws, far scenery shifts by focal length times the turn angle. So we plot pixel shift against the IMU's yaw rate, and the slope is the focal length, 562 pixels. [click] The GoPro has a wide lens that bends straight lines, so we undo that with a one-parameter radial model. [click] The camera height we measure: the GoPro sits on top of the main roll hoop, 1.20 meters off the ground.</div>
   </section>
 
   <section class="slide" data-scene="hzphoto" data-steps="2" data-rail="2">
@@ -233,10 +232,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="eqs" style="left:1056px;top:196px;gap:20px;transform:scale(.94);transform-origin:left top">
       <div class="step" data-at="2">\( \color{#ff2d2d}{\alpha} = \varphi + \arctan \dfrac{v - c_y}{f} \)</div>
       <div class="step" data-at="2" style="font-size:48px">\( \color{#ffd400}{d} = \dfrac{h}{\tan \color{#ff2d2d}{\alpha}} \)</div>
-      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( \alpha = 15.0^\circ + \arctan \dfrac{577 - 360}{563} = 36.1^\circ \)</div>
-      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( d = \dfrac{1.67\ \mathrm{m}}{\tan 36.1^\circ} = 2.29\ \mathrm{m} \)</div>
+      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( \alpha = 15.3^\circ + \arctan \dfrac{642 - 360}{562} = 41.9^\circ \)</div>
+      <div class="step" data-at="2" style="font-size:24px;color:#8b8b8b">\( d = \dfrac{1.20\ \mathrm{m}}{\tan 41.9^\circ} = 1.34\ \mathrm{m} \)</div>
     </div>
-    <div class="notes" data-who="Chinmay">These are 3D cones, placed where our math says the real cones are, drawn from the GoPro's point of view. They land right on top of the real ones. [click] Now pull the camera out. This is our car, and every line is a ray from the GoPro down to a cone's foot. [click] Take the yellow cone. The ray leaves the camera at an angle alpha below the horizon: the camera's pitch plus the angle of that pixel. The camera is 1.67 meters up, so the distance is the height over tan alpha. That is 2.29 meters. [click] The catch is that the error grows with distance squared. At 6 meters one pixel costs 4 centimeters. At 26 meters it costs 70.</div>
+    <div class="notes" data-who="Chinmay">These are 3D cones, placed where our math says the real cones are, drawn from the GoPro's point of view. They land right on top of the real ones. [click] Now pull the camera out. This is our car, and every line is a ray from the GoPro down to a cone's foot. [click] Take the yellow cone. The ray leaves the camera at an angle alpha below the horizon: the camera's pitch plus the angle of that pixel. Its foot is at row 577 in the photo, and 642 once we undo the lens bend. The camera sits on top of the roll hoop, 1.20 meters up, so the distance is the height over tan alpha. That is 1.34 meters. This cone is knocked over, so we drew it lying on its side, the way the detector's pose head saw it. [click] The catch is that the error grows with distance squared. At 6 meters one pixel costs 6 centimeters. At 26 meters it costs almost a meter.</div>
   </section>
 
   <section class="slide" data-scene="ground" data-steps="1" data-rail="3" data-world="top">
@@ -276,10 +275,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <canvas class="full" id="cv-loc"></canvas>
     <div class="tower" style="left:1184px;top:208px;width:320px">
       <div class="row" data-at="2"><span>Laps</span><b></b><b>17</b></div>
-      <div class="row" data-at="2"><span>Median</span><b class="was">0.45</b><b class="up">0.30 m</b></div>
-      <div class="row" data-at="2"><span>Worst lap</span><b class="was">0.75</b><b class="up">0.38 m</b></div>
+      <div class="row" data-at="2"><span>Median</span><b class="was">0.45</b><b class="up">0.27 m</b></div>
+      <div class="row" data-at="2"><span>Worst lap</span><b class="was">0.74</b><b class="up">0.36 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">GPS wanders by tens of centimeters, so each lap puts the same cone in a slightly different place. Each gray line here is one lap. [click] The cones do not move. Every frame, the nearby sightings vote for the GPS offset that puts them back on their cone, and we follow that offset. [click] Here is every timed lap of the May 12 run. With GPS alone, how far a pass lands from its cone jumps around from lap to lap, up to 75 centimeters. With the cone correction it stays near 30 centimeters on every lap. Over the whole run, speed and yaw alone drift 18.8 meters from GPS. ORB-SLAM, the standard visual SLAM, lost track 51 times on asphalt and sky and ended up 59.5 meters off. The cone correction stays within 1.2 meters.</div>
+    <div class="notes" data-who="Chinmay">GPS wanders by tens of centimeters, so each lap puts the same cone in a slightly different place. Each gray line here is one lap. [click] The cones do not move. Every frame, the nearby sightings vote for the GPS offset that puts them back on their cone, and we follow that offset. [click] Here is every timed lap of the May 12 run. With GPS alone, how far a pass lands from its cone jumps around from lap to lap, up to 74 centimeters. With the cone correction it stays near 27 centimeters on every lap. Over the whole run, speed and yaw alone drift 18.8 meters from GPS. ORB-SLAM, the standard visual SLAM, lost track 51 times on asphalt and sky and ended up 59.5 meters off. The cone correction stays within 1.2 meters.</div>
   </section>
 
   <section class="slide" data-scene="live" data-steps="0" data-rail="all">
@@ -295,7 +294,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   <section class="slide" data-scene="results" data-steps="0">
     <h2 class="title">Results</h2>
     <div id="board" style="position:absolute;left:96px;right:96px;top:220px"></div>
-    <div class="notes" data-who="Jeffrey">Here is where we ended up. The detector finds 93 percent of cones. Range error is half a meter, localization is 30 centimeters, drift over the whole run is 1.2 meters instead of 18.8, and the whole pipeline takes 5.3 milliseconds a frame. Next it goes onto the car's Jetson.</div>
+    <div class="notes" data-who="Jeffrey">Here is where we ended up. The detector finds 93 percent of cones. Range error is half a meter, localization is 27 centimeters, drift over the whole run is 1.2 meters instead of 18.8, and the whole pipeline takes 5.3 milliseconds a frame. Next it goes onto the car's Jetson.</div>
   </section>
 
   <section class="slide" data-scene="demo" data-steps="0">
@@ -383,9 +382,9 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     const a = Math.atan2(y2 - y1, x2 - x1); for (const [px, py, s] of [[x1, y1, -1], [x2, y2, 1]]) { g.beginPath(); g.moveTo(px - Math.sin(a) * 8, py + Math.cos(a) * 8); g.lineTo(px + Math.sin(a) * 8, py - Math.cos(a) * 8); g.stroke(); }
   }
 
-  const F = 563, CX = 640, CY = 360, H = 1.67, VH = 208.6, SLOPE = 5.276, PHI = Math.atan((CY - VH) / F), CAMZ = 0.52;
+  const F = 561.7, CX = 640, CY = 360, H = 1.20, K1 = 0.770, VH = 208.6, SLOPE = 5.276, PHI = 0.2664, CAMZ = 0.58;
   const alpha = d => PHI + Math.atan((d.v - CY) / F);
-  const ground = d => { const y = (d.v - CY) / F, x = (d.u - CX) / F, down = Math.sin(PHI) + y * Math.cos(PHI), fwd = Math.cos(PHI) - y * Math.sin(PHI), lam = H / down; return { ahead: fwd * lam, side: x * lam }; };
+  const ground = (d, up = 0) => { const xd = (d.u - CX) / F, yd = (d.v - CY) / F, s = 1 + K1 * (xd * xd + yd * yd), x = xd * s, y = yd * s, down = Math.sin(PHI) + y * Math.cos(PHI), fwd = Math.cos(PHI) - y * Math.sin(PHI), lam = (H - up) / down; return { ahead: fwd * lam, side: x * lam }; };
   const bbox = d => { const h = d.h * 1.1, w = d.h * .8; return [d.u - w / 2, d.v - h, w, h]; };
   window.DECK = { K, CAMZ, H, PHI, F, ground, ready: null };
 
@@ -481,23 +480,45 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     if (!DATA) return;
     if (!frameImg.complete) await new Promise(r => frameImg.onload = r);
     const W = 1040, Hh = 585, sc = W / 1280;
-    const stages = ['Frame', 'ResNet-18', 'FPN', 'Heat maps', 'Boxes'], active = Math.min(4, s);
-    const bw = 172, gap = (1040 - stages.length * bw) / (stages.length - 1);
-    document.getElementById('sv-arch').innerHTML = stages.map((t, i) => {
-      const x = i * (bw + gap), on = i <= active, hot = i === active, ac = i < active ? K.dim : K.line2;
-      return `<rect x="${x + .5}" y=".5" width="${bw - 1}" height="47" fill="${hot ? K.red : on ? '#1c1c1c' : '#0f0f0f'}" stroke="${hot ? K.red : K.line}"/>
-        <text x="${x + 16}" y="30" fill="${hot ? '#fff' : on ? K.fg : K.faint}" font-family='${MONO}' font-weight="600" font-size="14" letter-spacing="1.8">${t.toUpperCase()}</text>
-        ${i < stages.length - 1 ? `<path d="M${x + bw + 8} 24 H${x + bw + gap - 8} M${x + bw + gap - 15} 18 L${x + bw + gap - 8} 24 L${x + bw + gap - 15} 30" fill="none" stroke="${ac}" stroke-width="1.5"/>` : ''}`;
-    }).join('');
     const LV = [[160, 88, '1/4', 64], [80, 44, '1/8', 128], [40, 22, '1/16', 256]];
     const maps = LV.map(([w, h]) => featureMap(w, h)), heat = heatGrid(160, 88);
-    const side = (rows, hi, titleTxt) => {
-      const g = ctx('cv-det-side'); if (!rows) return;
-      label(g, titleTxt, 1184, 224);
-      rows.forEach(([c, txt, sub], i) => { const y = 248 + i * 196, w = 280;
-        g.imageSmoothingEnabled = false; g.globalAlpha = i === hi ? 1 : .45; g.drawImage(c, 1184, y, w, w * 88 / 160);
-        g.globalAlpha = 1; g.strokeStyle = i === hi ? K.red : K.line; g.lineWidth = i === hi ? 2 : 1; g.strokeRect(1184.5, y + .5, w - 1, w * 88 / 160 - 1);
-        label(g, txt, 1184, y + w * 88 / 160 + 22, { color: i === hi ? K.fg : K.dim }); label(g, sub, 1184 + w, y + w * 88 / 160 + 22, { align: 'right' }); });
+    const ORDER = ['in', 'c1', 'c2', 'c3', 'p3', 'p2', 'p1', 'heads'];
+    const arch = hot => {
+      const g = ctx('cv-det-side'); if (hot === null) return;
+      const h = ORDER.indexOf(hot) < 0 ? ORDER.length : ORDER.indexOf(hot);
+      const st = k => { const i = ORDER.indexOf(k); return i === h ? 'hot' : i < h ? 'done' : 'todo'; };
+      const XA = 1252, XB = 1436, ROW = [244, 410, 586, 736], BW = [128, 128, 64, 32], H0 = 128 * 88 / 160;
+      const arrow = (x1, y1, x2, y2, k) => { const c = st(k) === 'todo' ? K.line2 : st(k) === 'hot' ? K.red : K.dim, a = Math.atan2(y2 - y1, x2 - x1);
+        g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+        g.beginPath(); g.moveTo(x2 - 7 * Math.cos(a - .5), y2 - 7 * Math.sin(a - .5)); g.lineTo(x2, y2); g.lineTo(x2 - 7 * Math.cos(a + .5), y2 - 7 * Math.sin(a + .5)); g.stroke(); };
+      const tag = (t, x, y, k, align = 'left') => label(g, t, x, y, { size: 11, align, color: st(k) === 'todo' ? K.faint : K.dim });
+      const block = (img, x, r, k, name, dims) => {
+        const w = BW[r], hh = w * 88 / 160, y = ROW[r], s0 = st(k);
+        g.imageSmoothingEnabled = false; g.globalAlpha = s0 === 'todo' ? .22 : 1; g.drawImage(img, x - w / 2, y, w, hh); g.globalAlpha = 1;
+        g.strokeStyle = s0 === 'hot' ? K.red : K.line2; g.lineWidth = s0 === 'hot' ? 2 : 1; g.strokeRect(x - w / 2 + .5, y + .5, w - 1, hh - 1);
+        const ly = y + hh + 18;
+        label(g, name, x, ly, { size: 12, align: 'center', color: s0 === 'hot' ? K.fg : s0 === 'done' ? K.dim : K.faint });
+        label(g, dims, x, ly + 16, { size: 11, align: 'center', track: .6, color: s0 === 'todo' ? K.faint : K.dim });
+        return { top: y, bot: ly + 22, mid: y + hh / 2, l: x - w / 2, r: x + w / 2 };
+      };
+      label(g, 'RESNET-18 + FPN', 1184, 224);
+      const I = block(frameImg, XA, 0, 'in', 'INPUT', '640×352×3');
+      const C = [0, 1, 2].map(i => block(maps[i], XA, i + 1, 'c' + (i + 1), `C${i + 1}  ${LV[i][2]}`, `${LV[i][0]}×${LV[i][1]}×${LV[i][3]}`));
+      const P = [0, 1, 2].map(i => block(maps[i], XB, i + 1, 'p' + (i + 1), `P${i + 1}  ${LV[i][2]}`, `${LV[i][0]}×${LV[i][1]}×64`));
+      [I, ...C].slice(0, 3).forEach((a, i) => { const b = C[i], k = 'c' + (i + 1); arrow(XA, a.bot + 4, XA, b.top - 6, k); tag(`LAYER ${i + 1}`, XA + 10, (a.bot + b.top) / 2 + 4, k); });
+      C.forEach((c, i) => { const k = 'p' + (i + 1), add = i < 2, ex = add ? P[i].l - 20 : P[i].l - 6;
+        arrow(c.r + 6, c.mid, ex, P[i].mid, k); tag('1×1', (c.r + 6 + ex) / 2, c.mid - 8, k, 'center');
+        if (add) { const ox = P[i].l - 11, col = st(k) === 'todo' ? K.line2 : st(k) === 'hot' ? K.red : K.dim; g.strokeStyle = col; g.lineWidth = 1.5;
+          g.beginPath(); g.arc(ox, c.mid, 7, 0, 7); g.moveTo(ox - 4, c.mid); g.lineTo(ox + 4, c.mid); g.moveTo(ox, c.mid - 4); g.lineTo(ox, c.mid + 4); g.stroke(); } });
+      [1, 0].forEach(i => { const k = 'p' + (i + 1); arrow(XB, P[i + 1].top - 6, XB, P[i].bot + 4, k); tag('×2 UP', XB - 10, (P[i].bot + P[i + 1].top) / 2 + 4, k, 'right'); });
+      const HS = [['HEAT MAP', 3], ['SIZE', 2], ['OFFSET', 2], ['POSE', 4]], hs = st('heads');
+      HS.forEach(([t, n], i) => { const y = ROW[0] + i * (H0 - 15) / 3, x = XB - 64;
+        g.fillStyle = hs === 'hot' && i === 0 ? K.red : hs === 'todo' ? '#0f0f0f' : '#1c1c1c'; g.fillRect(x, y, 128, 15);
+        const c = hs === 'hot' && i === 0 ? '#fff' : hs === 'todo' ? K.faint : K.fg;
+        label(g, t, x + 8, y + 11.5, { size: 10, color: c }); label(g, String(n), x + 120, y + 11.5, { size: 10, align: 'right', color: c }); });
+      label(g, 'HEADS', XB, ROW[0] + H0 + 18, { size: 12, align: 'center', color: hs === 'hot' ? K.fg : hs === 'done' ? K.dim : K.faint });
+      label(g, '160×88', XB, ROW[0] + H0 + 34, { size: 11, align: 'center', track: .6, color: hs === 'todo' ? K.faint : K.dim });
+      arrow(XB, P[0].top - 6, XB, ROW[0] + H0 + 44, 'heads'); tag('3×3 CONV', XB - 10, (P[0].top + ROW[0] + H0 + 44) / 2 + 4, 'heads', 'right');
     };
     const main = (c, a = 1, dim = 0) => { const g = ctx('cv-det', W, Hh); if (dim) { g.fillStyle = `rgba(0,0,0,${dim})`; g.fillRect(0, 0, W, Hh); }
       if (c) { g.globalAlpha = a; g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, W, Hh); g.globalAlpha = 1; } return g; };
@@ -513,25 +534,23 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
         g.strokeRect((x - p) * sc, (y - p) * sc, (w + 2 * p) * sc, (h + 2 * p) * sc); g.globalAlpha = 1; });
     };
     const anim = prev >= 0 && prev !== 99 && prev < s;
-    if (s === 0) { main(null); side(null); const g = ctx('cv-det', W, Hh); g.fillStyle = 'rgba(7,7,7,.85)'; g.fillRect(W - 200, Hh - 40, 200, 40); label(g, 'INPUT 640 × 352', W - 186, Hh - 14, { color: K.fg }); return; }
+    if (s === 0) { main(null); arch('in'); const g = ctx('cv-det', W, Hh); g.fillStyle = 'rgba(7,7,7,.85)'; g.fillRect(W - 200, Hh - 40, 200, 40); label(g, 'INPUT 640 × 352', W - 186, Hh - 14, { color: K.fg }); return; }
     if (s === 1) {
-      const rows = LV.map(([w, h, f, ch], i) => [maps[i], `LAYER ${i + 1}  ${f}`, `${w}×${h}×${ch}`]);
-      if (anim) { for (let i = 0; i < 3; i++) { side(rows.slice(0, i + 1), i, 'ENCODER'); await tween(650, t => main(maps[i], t)); } }
-      else { side(rows, 2, 'ENCODER'); main(maps[2]); }
+      if (anim) { for (let i = 0; i < 3; i++) { arch('c' + (i + 1)); await tween(650, t => main(maps[i], t)); } }
+      else { arch('c3'); main(maps[2]); }
       return;
     }
     if (s === 2) {
-      const order = [2, 1, 0], rows = LV.map(([w, h, f], i) => [maps[i], `P${i + 1}  ${f}`, i === 0 ? '160×88×64' : `${w}×${h}`]);
-      if (anim) { for (const i of order) { side(rows, i, 'PYRAMID, MERGED UPWARD'); await tween(600, t => main(maps[i], t)); } }
-      else { side(rows, 0, 'PYRAMID, MERGED UPWARD'); main(maps[0]); }
+      if (anim) { for (const i of [2, 1, 0]) { arch('p' + (i + 1)); await tween(600, t => main(maps[i], t)); } }
+      else { arch('p1'); main(maps[0]); }
       return;
     }
     if (s === 3) {
-      side([[heat, 'HEAT MAPS, 3 COLORS', '160×88×3']], 0, 'HEADS');
+      arch('heads');
       await tween(anim ? 900 : 0, t => { const g = main(null, 1, .55 + .2 * t); g.globalCompositeOperation = 'lighter'; g.globalAlpha = t; g.imageSmoothingEnabled = false; g.drawImage(heat, 0, 0, W, Hh); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; });
       return;
     }
-    side(null);
+    arch(s === 4 ? 'all' : null);
     await tween(s === 4 && anim ? 900 : 0, t => { const g = main(null); if (s === 4) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - t; g.imageSmoothingEnabled = false; g.drawImage(heat, 0, 0, W, Hh); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
       boxes(g, t, s === 4 ? t : 0); });
   } };
@@ -577,12 +596,12 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       const k = clamp(t * 1.5 - .5); if (k > 0) { const f = Fd.f * 2;
  g.strokeStyle = K.red; g.lineWidth = 3; g.beginPath(); g.moveTo(sx(-.15 * k), sy(-.15 * k * f)); g.lineTo(sx(.15 * k), sy(.15 * k * f)); g.stroke();
       } g.restore();
-      if (k > .95) { g.fillStyle = K.red; g.fillRect(sx(-.14), sy(78), 230, 32); label(g, 'SLOPE = f = 563 PX', sx(-.14) + 12, sy(78) + 21, { color: '#fff', size: 14 }); }
+      if (k > .95) { g.fillStyle = K.red; g.fillRect(sx(-.14), sy(78), 230, 32); label(g, 'SLOPE = f = 562 PX', sx(-.14) + 12, sy(78) + 21, { color: '#fff', size: 14 }); }
     };
     if (prev < 0) await tween(1400, draw); else draw(1);
     const lens = t => {
       const g = ctx('cv-lens', 640, 360); if (s < 1) return;
-      const f640 = 281.54, k1 = .4148, W2 = 320, H2 = 176, sc = 640 / 640;
+      const f640 = 280.86, k1 = .770, W2 = 320, H2 = 176, sc = 640 / 640;
       const toImg = (X, Y) => { let xd = X, yd = Y; for (let i = 0; i < 20; i++) { const r2 = xd * xd + yd * yd; xd = X / (1 + k1 * r2); yd = Y / (1 + k1 * r2); } return [xd, yd]; };
       g.strokeStyle = rgba(K.red, .85); g.lineWidth = 1.6;
       const line = (pts) => { g.beginPath(); pts.forEach(([X, Y], i) => { const [xd, yd] = toImg(X, Y), u = W2 + lerp(xd, X, t) * f640, v = (H2 + 4) + lerp(yd, Y, t) * f640; i ? g.lineTo(u, v * 360 / 352) : g.moveTo(u, v * 360 / 352); }); g.stroke(); };
@@ -690,9 +709,9 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       const hb = P(0, H, -1.0), hg = P(0, 0, -1.0), hx = hb[0];
       g.setLineDash([3, 5]); g.strokeStyle = K.faint; g.lineWidth = 1; g.beginPath(); g.moveTo(cam[0], cam[1]); g.lineTo(hx - 10, cam[1]); g.stroke(); g.setLineDash([]);
       arrowLine(g, hx, cam[1], hx, hg[1], K.fg); ital(g, 'h', hx - 16, (cam[1] + hg[1]) / 2 + 10, 34, K.fg, 'right');
-      label(g, '1.67 M', hx - 16, (cam[1] + hg[1]) / 2 + 36, { align: 'right' });
+      label(g, H.toFixed(2) + ' M', hx - 16, (cam[1] + hg[1]) / 2 + 36, { align: 'right' });
       const dy = gnd[1] + 46; arrowLine(g, gnd[0], dy, foot[0], dy, K.cone[1]); ital(g, 'd', (gnd[0] + foot[0]) / 2, dy + 40, 36, K.cone[1], 'center');
-      label(g, '2.29 M', (gnd[0] + foot[0]) / 2 + 22, dy + 36, { color: K.cone[1] });
+      label(g, gy.ahead.toFixed(2) + ' M', (gnd[0] + foot[0]) / 2 + 22, dy + 36, { color: K.cone[1] });
       g.globalAlpha = 1;
       if (c > 0) { const g = ctx('cv-pix2'); g.globalAlpha = c;
         const Bx = { x: 1130, y: 660, w: 374, h: 140 }, xm = m => Bx.x + m / 30 * Bx.w, ym = e => Bx.y + Bx.h - e * Bx.h;
@@ -881,7 +900,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   } };
 
   scenes.results = { go() {
-    const rows = [['Detection recall', '0.75', '0.93', ''], ['Color accuracy', '0.78', '0.95', ''], ['Range error', '6.51', '0.52', ' m'], ['Localization', '0.45', '0.30', ' m'], ['Drift vs GPS', '18.80', '1.18', ' m'], ['Pipeline time', '', '5.3', ' ms']];
+    const rows = [['Detection recall', '0.75', '0.93', ''], ['Color accuracy', '0.78', '0.95', ''], ['Range error', '6.51', '0.52', ' m'], ['Localization', '0.45', '0.27', ' m'], ['Drift vs GPS', '18.80', '1.18', ' m'], ['Pipeline time', '', '5.3', ' ms']];
     const b = document.getElementById('board');
     b.innerHTML = rows.map((r, i) => `<div style="display:grid;grid-template-columns:72px 1fr 200px 260px;align-items:center;height:104px;border-bottom:1px solid ${K.line};${i ? '' : `border-top:1px solid ${K.line};`}">
       <div style="font:800 40px var(--display);color:${K.red}">${i + 1}</div>
@@ -1004,8 +1023,6 @@ fetch('rev11.json').then(r => r.json()).then(j => { const bin = atob(j.glb), u =
   renderer.compile(scene, camera); vis.forEach(([o, v]) => o.visible = v); setCarOpacity(a); renderNow(); }); });
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 3.8), new THREE.MeshBasicMaterial({ map: radial(.85), transparent: true, depthWrite: false }));
 shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, .006, .95); car.add(shadow);
-const mast = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, D.H - 1.19, 8), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: .5, metalness: .6 }));
-mast.position.set(0, (D.H + 1.19) / 2, D.CAMZ); car.add(mast);
 const gopro = new THREE.Mesh(new THREE.BoxGeometry(.065, .045, .03), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: .4 }));
 gopro.position.set(0, D.H, D.CAMZ); car.add(gopro);
 
@@ -1021,8 +1038,10 @@ const coneMat = hex => { const m = new THREE.MeshStandardMaterial({ color: hex, 
   return m; };
 const cones = new THREE.Group(); world.add(cones);
 D.DETS.forEach(d => { const q = D.ground(d), m = new THREE.Mesh(coneGeo, coneMat([0x2a6ff0, 0xffd000, 0xff6a00][d.c]));
-  m.position.set(-q.side, 0, D.CAMZ + q.ahead); cones.add(m);
-  const s = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: radial(.7), transparent: true, depthWrite: false })); s.rotation.x = -Math.PI / 2; s.position.set(m.position.x, .005, m.position.z); cones.add(s); });
+  if (d.p === 1 || d.p === 2) { m.rotation.set(0, (d.yaw || 0) * Math.PI / 180, (d.p === 1 ? -1 : 1) * (Math.PI / 2 + Math.atan2(.089, .325)), 'YXZ'); m.updateMatrixWorld(); const b = new THREE.Box3().setFromObject(m, true), c = b.getCenter(new THREE.Vector3()); const o = D.ground({ u: d.u, v: d.v - d.h / 2 }, .06); m.position.set(-o.side - c.x, -b.min.y, D.CAMZ + o.ahead - c.z); }
+  else m.position.set(-q.side, 0, D.CAMZ + q.ahead);
+  cones.add(m);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(.5, .5), new THREE.MeshBasicMaterial({ map: radial(.7), transparent: true, depthWrite: false })); s.rotation.x = -Math.PI / 2; s.position.set(-q.side, .005, D.CAMZ + q.ahead); cones.add(s); });
 
 const DATA = D.DATA;
 const mapCones = (() => {
@@ -1064,7 +1083,7 @@ function blend(a, b, t, lift) {
 }
 const carMats = []; let carOpacity = 1, carModel = null;
 function setCarOpacity(a) {
-  if (!carMats.length && carModel) [carModel, mast, gopro].forEach(r => r.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.transparent = true; m.depthWrite = true; m.needsUpdate = true; carMats.push(m); }); }));
+  if (!carMats.length && carModel) [carModel, gopro].forEach(r => r.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.transparent = true; m.depthWrite = true; m.needsUpdate = true; carMats.push(m); }); }));
   if (Math.abs(a - carOpacity) < 1e-3) return; carOpacity = a;
   carMats.forEach(m => { m.opacity = a; });
   car.visible = a > 0;
@@ -1073,7 +1092,7 @@ let modeName = 'off', modeStep = 0, running = false, titleT = 0, fly = null, cur
 function setScene(m) {
   const map = m === 'track' || m === 'end', onboard = m === 'onboard';
   floor.material.opacity = onboard ? 0 : 1; grid.visible = m === 'top'; if (!fly?.gridIn) grid.material.opacity = 1; glow.visible = m === 'title';
-  mast.visible = gopro.visible = m === 'onboard' || m === 'side' || m === 'top';
+  gopro.visible = m === 'onboard' || m === 'side' || m === 'top';
   red.visible = m === 'title'; cones.visible = m === 'onboard' || m === 'side' || m === 'top';
   mapCones.visible = map; drive.line.visible = map; bigGrid.visible = map; titleGrid.visible = m === 'title';
   scene.fog = onboard ? null : map ? FOG_FAR : FOG;
