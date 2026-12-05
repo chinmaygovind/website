@@ -348,9 +348,10 @@ def test_discord_hears_pool_wrs_and_pbs(env, monkeypatch):
                 row.time_ms = ms
             A.db.session.commit()
         for uid, ms in [(ada, 50000), (bob, 51000), (bob, 50500), (bob, 52000),
-                        (bob, 49000)]:
+                        (bob, 49000), (bob, 48750)]:
             lap(uid, ms)
-    assert len(sent) == 3, sent          # ada first, bob's PB, bob's WR
+    assert len(sent) == 4, sent          # ada first, bob's PB, bob's WR, bob's own WR
     assert "first time" in sent[0]
     assert "PB" in sent[1] and "-0.500s" in sent[1]
     assert "new WR" in sent[2] and "beat ada by 1.000s" in sent[2]
+    assert "improved own WR by 0.250s" in sent[3]

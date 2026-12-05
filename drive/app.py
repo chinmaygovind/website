@@ -2884,6 +2884,8 @@ def _maybe_time_post(user_id, slug, time_ms, pb_ms):
         if best is not None and best.user_id != user_id:
             msg += " (beat %s by %.3fs)" % (_md(best.user.display),
                                            (best.time_ms - time_ms) / 1000.0)
+        elif best is not None:
+            msg += " (improved own WR by %.3fs)" % ((best.time_ms - time_ms) / 1000.0)
     elif pb_ms is not None and time_ms < pb_ms:
         msg = "\U0001F3C1 **%s** set a PB on **%s**: `%s` (-%.3fs)" % (
             _md(user.display), track["name"], fmt_ms(time_ms),
