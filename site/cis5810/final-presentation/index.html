@@ -53,6 +53,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 #rail { position: absolute; left: 96px; right: 96px; top: 40px; height: 26px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; z-index: 5; opacity: 0;
   transition: opacity .3s, top .8s cubic-bezier(.65, 0, .25, 1), height .8s cubic-bezier(.65, 0, .25, 1); }
 #rail.show { opacity: 1; }
+#rail.show > div { cursor: pointer; }
 #rail > div { position: relative; background: #151515; color: var(--faint); text-transform: uppercase; overflow: hidden;
   clip-path: polygon(0 0, calc(100% - 0px) 0, 100% 50%, calc(100% - 0px) 100%, 0 100%, 0 50%);
   transition: background .35s, color .35s, clip-path .8s cubic-bezier(.65, 0, .25, 1); }
@@ -976,6 +977,11 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     else if (e.key === 'f' || e.key === 'F') { document.documentElement.requestFullscreen?.().catch(() => {}); }
   });
   stage.addEventListener('click', e => { const r = stage.getBoundingClientRect(); (e.clientX - r.left) < r.width * .25 ? prev() : next(); });
+  railCells.forEach((c, i) => c.addEventListener('click', e => {   // a tab jumps to the first slide of its section
+    if (!rail.classList.contains('show')) return; e.stopPropagation();
+    const j = slides.findIndex(x => x.dataset.rail === String(i)); if (j < 0 || j === cur) return;
+    cur = j; step = 0; SFX.play('next'); render(-1, true);
+  }));
   addEventListener('message', e => { if (e.data?.deck === 'next') next(); else if (e.data?.deck === 'prev') prev(); });
   const sndBtn = document.getElementById('b-snd'); sndBtn.textContent = SFX.on ? 'Sound on' : 'Sound off';
   sndBtn.addEventListener('click', e => { e.stopPropagation(); sndBtn.textContent = SFX.toggle() ? 'Sound on' : 'Sound off'; });
