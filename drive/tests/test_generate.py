@@ -110,7 +110,8 @@ def test_the_palette_is_borrowed_whole():
     It kept every relation between the colours and still made Figure Eight's
     snow lavender under a green sun. Only `density` may differ from the source,
     because density is per unit of area and the borrowed track is a different
-    size - see `generate.borrow`. `terrain` is the hill-country switch the
+    size - see `generate.borrow`. `leaves` keeps all but its spacing, which
+    is spread out for the same reason. `terrain` is the hill-country switch the
     generator adds on its own (`generate.HILLS`), not a borrowed colour.
     """
     looks = gen_daily.pool_looks()
@@ -120,6 +121,9 @@ def test_the_palette_is_borrowed_whole():
         src = by_slug[doc["generated"]["look"]]
         for k, v in doc["pal"].items():
             if k == "density" or (k == "terrain" and doc["generated"]["hills"]):
+                continue
+            if k == "leaves":
+                assert v == dict(src[k], every=generate.DAILY_LEAF_EVERY)
                 continue
             assert src.get(k) == v, \
                 "seed %d altered %r, which borrowing must not do" % (seed, k)

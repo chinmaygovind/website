@@ -106,6 +106,8 @@ def name_for(rng):
     return "%s %s" % (rng.choice(FIRST), rng.choice(SECOND))
 
 
+DAILY_LEAF_EVERY = 220
+
 # Keys that belong to one track's own layout, and are dropped from a borrowed
 # look: a height field, a waterline, grandstands, a warehouse, lamps and
 # lightning placed at that track's own points, a herd's voice.
@@ -129,12 +131,17 @@ def borrow(rng, look):
     **The scatter density is overridden**, because it is per unit of area: a
     palette cut for Figure Eight's small footprint carpets a track three times
     the size.
+
+    **So is the leaf-pile spacing**, to four times Harvest's: its pile every
+    55 units on a daily was a carpet ("much more spread apart", Dec 2026).
     """
     pal = dict(look["pal"] or {})
     for k in LAYOUT_KEYS:
         pal.pop(k, None)
     if pal.get("density"):
         pal["density"] = round(rng.uniform(0.03, 0.10), 3)
+    if pal.get("leaves"):
+        pal["leaves"] = dict(pal["leaves"], every=DAILY_LEAF_EVERY)
     return pal
 
 
