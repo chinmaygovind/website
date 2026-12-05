@@ -229,7 +229,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       <div class="row" data-at="1"><span>Pitch</span><b></b><b>15.0°</b></div>
       <div class="row" data-at="2"><span>Range error</span><b class="was">6.51</b><b class="up">0.52 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.3, which matches camera height over cone height. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 15 degrees. [click] Fitting it on every frame took our median range error on 95 real frames from 6.5 meters to half a meter.</div>
+    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.3, which matches camera height over cone height. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 15 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
   </section>
 
   <section class="slide" data-scene="pix" data-steps="3" data-rail="4" data-world="pix">
@@ -284,10 +284,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <canvas class="full" id="cv-loc"></canvas>
     <div class="tower" style="left:1184px;top:208px;width:320px">
       <div class="row" data-at="2"><span>Laps</span><b></b><b>17</b></div>
-      <div class="row" data-at="2"><span>Median</span><b class="was">0.47</b><b class="up">0.31 m</b></div>
+      <div class="row" data-at="2"><span>Median</span><b class="was">0.48</b><b class="up">0.29 m</b></div>
       <div class="row" data-at="2"><span>Worst lap</span><b class="was">0.76</b><b class="up">0.37 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">GPS wanders by tens of centimeters, so each lap puts the same cone in a slightly different place. Each gray line here is one lap. [click] The cones do not move. Every frame, the nearby sightings vote for the GPS offset that puts them back on their cone, and we follow that offset. [click] Here is every timed lap of the May 12 run. With GPS alone, how far a pass lands from its cone jumps around from lap to lap, up to 76 centimeters. With the cone correction it stays near 30 centimeters on every lap.</div>
+    <div class="notes" data-who="Chinmay">GPS wanders by tens of centimeters, so each lap puts the same cone in a slightly different place. Each gray line here is one lap. [click] The cones do not move. Every frame, the nearby sightings vote for the GPS offset that puts them back on their cone, and we follow that offset. [click] Here is every timed lap of the May 12 run. With GPS alone, how far a pass lands from its cone jumps around from lap to lap, up to 76 centimeters. With the cone correction it stays near 30 centimeters on every lap. Over the whole run, speed and yaw alone drift 18.8 meters from GPS. ORB-SLAM, the standard visual SLAM, lost track 51 times on asphalt and sky and ended up 59.5 meters off. The cone correction stays within 1.2 meters.</div>
   </section>
 
   <section class="slide" data-scene="live" data-steps="0" data-rail="all">
@@ -303,7 +303,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   <section class="slide" data-scene="results" data-steps="0">
     <h2 class="title">Results</h2>
     <div id="board" style="position:absolute;left:96px;right:96px;top:220px"></div>
-    <div class="notes" data-who="Jeffrey">Here is where we ended up. The detector finds 93 percent of cones. Range error is half a meter, localization is 31 centimeters, and the whole pipeline takes 5.3 milliseconds a frame. Next it goes onto the car's Jetson.</div>
+    <div class="notes" data-who="Jeffrey">Here is where we ended up. The detector finds 93 percent of cones. Range error is half a meter, localization is 29 centimeters, drift over the whole run is 1.2 meters instead of 18.8, and the whole pipeline takes 5.3 milliseconds a frame. Next it goes onto the car's Jetson.</div>
   </section>
 
   <section class="slide" data-scene="demo" data-steps="0">
@@ -915,7 +915,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   } };
 
   scenes.results = { go() {
-    const rows = [['Detection recall', '0.75', '0.93', ''], ['Color accuracy', '0.78', '0.95', ''], ['Range error', '6.51', '0.52', ' m'], ['Localization', '0.47', '0.31', ' m'], ['Pipeline time', '', '5.3', ' ms']];
+    const rows = [['Detection recall', '0.75', '0.93', ''], ['Color accuracy', '0.78', '0.95', ''], ['Range error', '6.51', '0.52', ' m'], ['Localization', '0.48', '0.29', ' m'], ['Drift vs GPS', '18.80', '1.18', ' m'], ['Pipeline time', '', '5.3', ' ms']];
     const b = document.getElementById('board');
     b.innerHTML = rows.map((r, i) => `<div style="display:grid;grid-template-columns:72px 1fr 200px 260px;align-items:center;height:104px;border-bottom:1px solid ${K.line};${i ? '' : `border-top:1px solid ${K.line};`}">
       <div style="font:800 40px var(--display);color:${K.red}">${i + 1}</div>
