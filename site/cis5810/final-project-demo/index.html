@@ -377,7 +377,7 @@ for (const [label, test] of GROUPS) { const g = document.createElement('optgroup
   if (g.children.length) $('runs').appendChild(g); }
 $('runs').onchange = e => { loadRun(e.target.value); e.target.blur(); };
 await loadRun(runs.includes('may12') ? 'may12' : runs[0]);
-T = R.t0 + 30; togglePlay();
+T = R.t0 + (+QS.get('t') || 30); togglePlay();   // ?t= start time in seconds (the deck uses 1:35)
 window.__viz = { renderer, camera, car, body, get model() { return carModel; }, get R() { return R; }, get T() { return T; }, videoTime: t => videoTime(t), setMode, seek: t => { T = R.t0 + t; playing = false; $('play').textContent = '▶'; }, frame: dt => { update(dt); renderer.render(scene, camera); } };   // for profiling from the console
 let last = performance.now();
 renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min((now - last) / 1000, .1); last = now; update(dt); renderer.render(scene, camera); });

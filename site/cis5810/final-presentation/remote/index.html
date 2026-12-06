@@ -33,6 +33,10 @@ footer { display: grid; grid-template-columns: 1fr 2.4fr; gap: 10px; height: 26v
 button { border: 0; border-radius: 14px; font: 800 30px var(--display); letter-spacing: .06em; color: #fff; background: #1c1c1c; }
 #bn { background: var(--red); font-size: 44px; }
 button:active { filter: brightness(1.4); transform: scale(.98); }
+#cams { display: none; grid-template-columns: 1fr 1fr; gap: 10px; }
+#cams button { height: 74px; font-size: 26px; }
+#cams #play { grid-column: span 2; background: #2a2a2a; }
+#cams button.on { background: #2f7bff; }
 #setup { display: none; padding: 20px 0; font: 400 15px var(--mono); color: var(--dim); word-break: break-all; }
 #setup a { color: var(--fg); }
 </style>
@@ -45,6 +49,7 @@ button:active { filter: brightness(1.4); transform: scale(.98); }
   <span id="who"></span>
   <h1 id="title"></h1>
   <ul id="pts"></ul>
+  <div id="cams"><button data-c="cam1" class="on">CHASE</button><button data-c="cam2">ONBOARD</button><button data-c="cam3">ORBIT</button><button data-c="cam4">TOP</button><button data-c="cam5">OVERVIEW</button><button id="play" data-c="play">PLAY / PAUSE</button></div>
 </main>
 <div id="next">UP NEXT: <span id="nt"></span></div>
 <footer><button id="bp">BACK</button><button id="bn">NEXT</button></footer>
@@ -67,7 +72,7 @@ const S = [
   ['GPS drifts, cones don\'t', 'Chinmay', ['GPS wanders tens of cm; each gray line is one lap', '>Cones don\'t move: nearby sightings vote for the GPS offset each frame', '>GPS alone: up to 74 cm. Corrected: ~27 cm every lap. Drift: 18.8 m dead reckoning, 59.5 m ORB-SLAM, 1.2 m ours']],
   ['Putting it all together', 'Jeffrey', ['The clip from the start, every stage running', 'Boxes = detector; numbers = each cone\'s distance from the camera', 'Right: same frame from above. Still 5.3 ms a frame']],
   ['Results', 'Jeffrey', ['Finds 93% of cones; range error half a meter', 'Localization 27 cm; drift 1.2 m instead of 18.8', '5.3 ms a frame. Next: onto the car\'s Jetson']],
-  ['Live demo', 'Chinmay', ['Whole pipeline on May 12: GoPro + detections in the corner, map builds as it drives', 'Space plays/pauses, number keys change camera, drag to look around (on the laptop)', 'NEXT goes to questions']],
+  ['Live demo', 'Chinmay', []],   // no bullets: this slide shows the camera buttons instead
   ['Questions', 'Both', ['Thank you, happy to take questions', 'Quick facts: 93% recall, 0.5 m range, 27 cm localization', '1.2 m drift over the run, 5.3 ms a frame']],
 ];
 const $ = id => document.getElementById(id);
@@ -95,6 +100,7 @@ function show(r) {
     $('pts').append(li);
   }
   $('nt').textContent = S[i + 1] ? S[i + 1][0] : 'End';
+  $('cams').style.display = s[0] === 'Live demo' ? 'grid' : 'none';
   document.querySelector('main').scrollTop = 0;
 }
 async function poll() {
@@ -104,6 +110,8 @@ async function poll() {
 const send = cmd => { navigator.vibrate?.(15); fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }) }).then(() => setTimeout(poll, 350)); };
 $('bn').onclick = () => send('next');
 $('bp').onclick = () => send('prev');
+for (const b of $('cams').children) b.onclick = () => { send(b.dataset.c);
+  if (b.id !== 'play') for (const o of $('cams').children) o.classList.toggle('on', o === b); };
 show({}); poll(); setInterval(poll, 700);
 // keep the phone screen awake during the talk
 const wake = () => navigator.wakeLock?.request('screen').catch(() => {});

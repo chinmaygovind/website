@@ -313,7 +313,7 @@ def steps():
 
 
 # A phone as a presentation clicker for the CIS 5810 deck. The phone page
-# (site/cis5810/final-presentation/remote/) POSTs {"cmd": "next"|"prev"}; the deck,
+# (site/cis5810/final-presentation/remote/) POSTs {"cmd": "next"|"prev"|"play"|"cam1".."cam5"} (play/cam go to the live demo); the deck,
 # opened with ?remote=<room>, polls this, acts on each new `seq`, and POSTs back
 # {"slide", "step", "steps"} so the phone can show where the talk is.
 # On disk for the same reason as steps.json: two gunicorn workers.
@@ -340,12 +340,12 @@ def clicker(room):
 
     body = request.get_json(silent=True) or {}
     pos = [body.get(k) for k in ("slide", "step", "steps")]
-    if body.get("cmd") in ("next", "prev"):
+    if body.get("cmd") in ("next", "prev", "play", "cam1", "cam2", "cam3", "cam4", "cam5"):
         state.update(seq=state["seq"] + 1, cmd=body["cmd"])
     elif all(type(v) is int and 0 <= v <= 100 for v in pos):
         state.update(slide=pos[0], step=pos[1], steps=pos[2])
     else:
-        return {"error": "send cmd next/prev, or slide, step and steps"}, 400
+        return {"error": "send cmd next/prev/play/cam1-5, or slide, step and steps"}, 400
     os.makedirs(CLICKER_DIR, exist_ok=True)
     if not os.path.exists(path) and len(os.listdir(CLICKER_DIR)) >= CLICKER_MAX_ROOMS:
         return {"error": "too many rooms"}, 503

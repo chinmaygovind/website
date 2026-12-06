@@ -895,7 +895,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 
   scenes.demo = { go() {
     const f = document.getElementById('demo');
-    if (!f.src) f.src = '../final-project-demo/';
+    if (!f.src) f.src = '../final-project-demo/?t=95';   // start the replay at 1:35
     setTimeout(() => { if (slides[cur].dataset.scene === 'demo') f.focus(); }, 450);
   } };
 
@@ -977,7 +977,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     let seen = null;   // the seq already acted on; the first poll only learns it, so old taps are not replayed
     (async function poll() {
       try { const r = await (await fetch(API, { cache: 'no-store' })).json();
-        if (seen !== null) for (let i = seen; i < r.seq; i++) r.cmd === 'next' ? next() : prev();
+        if (seen !== null) for (let i = seen; i < r.seq; i++) {
+          if (r.cmd === 'next') next(); else if (r.cmd === 'prev') prev();
+          else document.getElementById('demo').contentWindow?.dispatchEvent(new KeyboardEvent('keydown', { code: r.cmd === 'play' ? 'Space' : 'Digit' + r.cmd.slice(3) }));   // cam1-cam5 / play: the demo's own keys
+        }
         seen = r.seq; } catch (e) {}
       setTimeout(poll, 250);
     })();
