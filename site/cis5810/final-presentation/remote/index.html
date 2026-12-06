@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070707">
+<title>Clicker · Cones to Coordinates</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root { color-scheme: dark; --bg: #070707; --line: #242424; --fg: #f2f2f2; --dim: #8b8b8b; --red: #ff2d2d; --green: #2fd67a;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--fg); font: 17px/1.35 system-ui, sans-serif; }
+body { display: flex; flex-direction: column; padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+header { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+#num { font: 800 52px/1 var(--display); }
+#of { font: 400 14px var(--mono); color: var(--dim); }
+#link { margin-left: auto; font: 600 12px var(--mono); letter-spacing: .1em; color: var(--dim); }
+#link.ok { color: var(--green); }
+#step { font: 600 13px var(--mono); color: var(--dim); letter-spacing: .08em; margin-top: 6px; min-height: 1em; }
+main { flex: 1; overflow-y: auto; padding: 14px 0; }
+#who { display: inline-block; font: 600 13px var(--mono); letter-spacing: .12em; text-transform: uppercase; background: var(--red); color: #fff; padding: 3px 8px; }
+#who.Jeffrey { background: #2f7bff; } #who.Both { background: #555; }
+#title { font: 800 34px/1.05 var(--display); text-transform: uppercase; margin: 10px 0 14px; }
+ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+li { font-size: 20px; line-height: 1.3; padding-left: 16px; border-left: 3px solid var(--line); }
+li b { font: 600 11px var(--mono); letter-spacing: .12em; color: var(--red); margin-right: 6px; vertical-align: 2px; }
+#next { border-top: 1px solid var(--line); padding: 10px 0; font: 400 13px var(--mono); color: var(--dim); }
+#next span { color: var(--fg); }
+footer { display: grid; grid-template-columns: 1fr 2.4fr; gap: 10px; height: 26vh; min-height: 140px; }
+button { border: 0; border-radius: 14px; font: 800 30px var(--display); letter-spacing: .06em; color: #fff; background: #1c1c1c; }
+#bn { background: var(--red); font-size: 44px; }
+button:active { filter: brightness(1.4); transform: scale(.98); }
+#setup { display: none; padding: 20px 0; font: 400 15px var(--mono); color: var(--dim); word-break: break-all; }
+#setup a { color: var(--fg); }
+</style>
+</head>
+<body>
+<header><div id="num">1</div><div id="of">/ 18</div><div id="link">…</div></header>
+<div id="step"></div>
+<main>
+  <div id="setup">Open the deck on the laptop at<br><a id="decklink"></a><br><br>then use the buttons below.</div>
+  <span id="who"></span>
+  <h1 id="title"></h1>
+  <ul id="pts"></ul>
+</main>
+<div id="next">UP NEXT: <span id="nt"></span></div>
+<footer><button id="bp">BACK</button><button id="bn">NEXT</button></footer>
+<script>
+// [title, speaker, three bullets]. A bullet starting with ">" is said after a click.
+const S = [
+  ['Cones to Coordinates', 'Chinmay', ['REV 11, Penn Electric Racing\'s car', 'A driverless car has to know where every cone is, and where it is', 'We do both with one camera: one frame in, coordinates out']],
+  ['How can we map the track with a camera?', 'Chinmay', ['GoPro on the car, May 12 endurance run', 'Only cones: no lane lines, no map ahead of time', '>Where is each cone, in meters?']],
+  ['The pipeline', 'Jeffrey', ['Frame in on the left, cone map and corrected position out on the right', '>All seven stages: 5.3 ms a frame', 'Now zoom into each one, starting with the frame']],
+  ['One frame', 'Jeffrey', ['From the GoPro on the roll hoop', 'Thirty of these every second', 'Our job: turn each one into numbers']],
+  ['Find the cones', 'Jeffrey', ['>640×352 in; ResNet-18 shrinks it to 1/4, 1/8, 1/16. >Pyramid brings it back to 1/4 so far cones survive', '>Heat map per color on a 160×88 grid. >Each peak becomes a box; our own car is thrown out', '>Recall 0.75 → 0.93, color 0.78 → 0.95, 7 ms. Fine-tuned on 270 GoPro frames: 51% → 73% on unseen laps']],
+  ['One number per box', 'Jeffrey', ['One point per box: where the cone touches the ground', 'The number that matters is its row, v', '>Low in the frame = close, near the horizon = far. Hand to Chinmay']],
+  ['Calibrate the camera', 'Chinmay', ['Focal length from turning: pixel shift vs IMU yaw rate, slope = 562 px', '>Wide lens bends lines; undo it with a one-parameter radial model', '>Height: GoPro on top of the main roll hoop, 1.20 m']],
+  ['Find the horizon', 'Chinmay', ['Camera tilts down, so the horizon is not the middle row. April 9 frame, six cones', '>Slide each cone straight ahead: the lines meet where height = 0. That row is the horizon', '>Row 241, 119 px above center, 534 px focal → 12.5° pitch']],
+  ['Fit it from every cone', 'Chinmay', ['Horizon moves with braking and bumps; one cone is noisy, so use every cone', '>They fall on a line: slope 5.1 vs 3.7 (close cone lying down). Zero height → pitch 14°', '>Range error on 87 frames from 19 teams: 6.5 m → 0.5 m']],
+  ['Pixels to meters', 'Chinmay', ['3D cones where our math puts them land on the real ones. >Pull out: rays from the GoPro to each foot', '>Yellow: row 567, 626 undistorted. α = pitch + pixel angle, d = 1.20 m / tan α = 1.40 m. Lying on its side', '>Error grows with distance²: 6 cm per pixel at 6 m, almost 1 m at 26 m']],
+  ['Onto the ground', 'Chinmay', ['From above, the frame becomes a map around the car', 'Each cone: distance ahead and side offset, in meters', '>Only keep sightings within 6 m']],
+  ['Track one cone', 'Chinmay', ['Every sighting of one blue cone, placed with GPS. Bigger dot = closer = counts more', '>Within a pass, sightings under 1.5 m apart are one cone, weighted average. Each ring is a pass', '>All the passes merge into one cone']],
+  ['Build the map', 'Chinmay', ['Whole May 12 run: twenty-one thousand sightings', '>One track per cone per pass: 2,462', '>Merge within 1 m, vote color, need 2+ passes → 170 cones, no duplicates']],
+  ['GPS drifts, cones don\'t', 'Chinmay', ['GPS wanders tens of cm; each gray line is one lap', '>Cones don\'t move: nearby sightings vote for the GPS offset each frame', '>GPS alone: up to 74 cm. Corrected: ~27 cm every lap. Drift: 18.8 m dead reckoning, 59.5 m ORB-SLAM, 1.2 m ours']],
+  ['Putting it all together', 'Jeffrey', ['The clip from the start, every stage running', 'Boxes = detector; numbers = each cone\'s distance from the camera', 'Right: same frame from above. Still 5.3 ms a frame']],
+  ['Results', 'Jeffrey', ['Finds 93% of cones; range error half a meter', 'Localization 27 cm; drift 1.2 m instead of 18.8', '5.3 ms a frame. Next: onto the car\'s Jetson']],
+  ['Live demo', 'Chinmay', ['Whole pipeline on May 12: GoPro + detections in the corner, map builds as it drives', 'Space plays/pauses, number keys change camera, drag to look around (on the laptop)', 'NEXT goes to questions']],
+  ['Questions', 'Both', ['Thank you, happy to take questions', 'Quick facts: 93% recall, 0.5 m range, 27 cm localization', '1.2 m drift over the run, 5.3 ms a frame']],
+];
+const $ = id => document.getElementById(id);
+let room = new URLSearchParams(location.search).get('room');
+if (!room) {   // first open: make a room and keep it in the URL so a reload stays paired
+  room = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+  history.replaceState(null, '', '?room=' + room);
+}
+const API = '/api/clicker/' + room, DECK = location.origin + '/cis5810/final-presentation/?remote=' + room;
+$('decklink').textContent = $('decklink').href = DECK;
+
+let cur = -1;
+function show(r) {
+  const i = r.slide ?? 0, s = S[i];
+  $('setup').style.display = r.slide == null ? 'block' : 'none';
+  $('step').textContent = r.steps ? `CLICK ${r.step} / ${r.steps}` : '';
+  if (i === cur) return; cur = i;
+  $('num').textContent = i + 1; $('of').textContent = '/ ' + S.length;
+  $('who').textContent = s[1]; $('who').className = s[1];
+  $('title').textContent = s[0];
+  $('pts').innerHTML = '';
+  for (const t of s[2]) {   // each ">" inside a bullet marks a click
+    const li = document.createElement('li');
+    t.split('>').forEach((part, k) => { if (k) li.append(Object.assign(document.createElement('b'), { textContent: 'CLICK' })); li.append(part); });
+    $('pts').append(li);
+  }
+  $('nt').textContent = S[i + 1] ? S[i + 1][0] : 'End';
+  document.querySelector('main').scrollTop = 0;
+}
+async function poll() {
+  try { const r = await (await fetch(API, { cache: 'no-store' })).json(); show(r); $('link').textContent = r.slide == null ? 'NO DECK' : 'LIVE'; $('link').className = r.slide == null ? '' : 'ok'; }
+  catch (e) { $('link').textContent = 'OFFLINE'; $('link').className = ''; }
+}
+const send = cmd => { navigator.vibrate?.(15); fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd }) }).then(() => setTimeout(poll, 350)); };
+$('bn').onclick = () => send('next');
+$('bp').onclick = () => send('prev');
+show({}); poll(); setInterval(poll, 700);
+// keep the phone screen awake during the talk
+const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
+wake(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake());
+</script>
+</body>
+</html>

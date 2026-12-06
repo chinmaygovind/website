@@ -73,7 +73,8 @@ COOKIE_MAX_AGE = 60 * 60 * 24 * 730          # two years
 # plainly an asset.
 # **PDFs are deliberately not in this list**: the resume is the one file on the
 # site whose downloads are worth counting.
-SKIP_PREFIXES = ("/static/", "/socket.io/", "/api/presence", "/api/ping")
+SKIP_PREFIXES = ("/static/", "/socket.io/", "/api/presence", "/api/ping",
+                 "/api/clicker/")  # the CIS 5810 phone clicker polls this several times a second
 ASSET_RE = re.compile(
     r"\.(css|js|mjs|map|json|png|jpe?g|gif|svg|webp|avif|ico|bmp"
     r"|woff2?|ttf|otf|eot|mp3|wav|ogg|m4a|mp4|webm|wasm)$", re.I)

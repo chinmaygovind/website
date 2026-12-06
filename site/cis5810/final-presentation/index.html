@@ -941,6 +941,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     document.getElementById('n-head').textContent = n ? `${cur + 1} / ${slides.length}   ${n.dataset.who}` : '';
     document.getElementById('n-body').innerHTML = n ? n.textContent.split('[click]').map(p => `<p>${p.trim()}</p>`).join('') : '';
     try { history.replaceState(null, '', '#s' + (cur + 1)); } catch (e) {}
+    tellRemote();
   }
   window.DECK.rerender = () => render(99, false);
   const steps = () => +slides[cur].dataset.steps;
@@ -967,6 +968,20 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     cur = j; step = 0; SFX.play('next'); render(-1, true);
   }));
   addEventListener('message', e => { if (e.data?.deck === 'next') next(); else if (e.data?.deck === 'prev') prev(); });
+  // Phone clicker (remote/): open the deck with ?remote=<room> and the phone page with ?room=<room>.
+  const ROOM = new URLSearchParams(location.search).get('remote'), API = '/api/clicker/' + ROOM;
+  function tellRemote() {
+    if (ROOM) fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slide: cur, step, steps: steps() }) }).catch(() => {});
+  }
+  if (ROOM) {
+    let seen = null;   // the seq already acted on; the first poll only learns it, so old taps are not replayed
+    (async function poll() {
+      try { const r = await (await fetch(API, { cache: 'no-store' })).json();
+        if (seen !== null) for (let i = seen; i < r.seq; i++) r.cmd === 'next' ? next() : prev();
+        seen = r.seq; } catch (e) {}
+      setTimeout(poll, 250);
+    })();
+  }
   const sndBtn = document.getElementById('b-snd'); sndBtn.textContent = SFX.on ? 'Sound on' : 'Sound off';
   sndBtn.addEventListener('click', e => { e.stopPropagation(); sndBtn.textContent = SFX.toggle() ? 'Sound on' : 'Sound off'; });
   document.getElementById('b-notes').addEventListener('click', () => { const a = document.getElementById('notes'); a.hidden = !a.hidden; });

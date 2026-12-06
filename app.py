@@ -26,6 +26,7 @@ import base64
 import hmac
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -309,6 +310,50 @@ def steps():
 
     _steps_write(steps_value, time.time())
     return {"ok": True, "steps": steps_value}
+
+
+# A phone as a presentation clicker for the CIS 5810 deck. The phone page
+# (site/cis5810/final-presentation/remote/) POSTs {"cmd": "next"|"prev"}; the deck,
+# opened with ?remote=<room>, polls this, acts on each new `seq`, and POSTs back
+# {"slide", "step", "steps"} so the phone can show where the talk is.
+# On disk for the same reason as steps.json: two gunicorn workers.
+# The room name is the only key, so it must be long and random; a stranger who
+# guessed one could only press next. New rooms are capped so the endpoint
+# cannot fill the disk.
+CLICKER_DIR = os.path.join(BASE_DIR, "instance", "clicker")
+CLICKER_ROOM = re.compile(r"[A-Za-z0-9]{10,32}")
+CLICKER_MAX_ROOMS = 200
+
+
+@app.route("/api/clicker/<room>", methods=["GET", "POST"])
+def clicker(room):
+    if not CLICKER_ROOM.fullmatch(room):
+        abort(404)
+    path = os.path.join(CLICKER_DIR, room + ".json")
+    try:
+        with open(path) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {"seq": 0, "cmd": None, "slide": None, "step": None, "steps": None}
+    if request.method == "GET":
+        return state, 200, {"Cache-Control": "no-store"}
+
+    body = request.get_json(silent=True) or {}
+    pos = [body.get(k) for k in ("slide", "step", "steps")]
+    if body.get("cmd") in ("next", "prev"):
+        state.update(seq=state["seq"] + 1, cmd=body["cmd"])
+    elif all(type(v) is int and 0 <= v <= 100 for v in pos):
+        state.update(slide=pos[0], step=pos[1], steps=pos[2])
+    else:
+        return {"error": "send cmd next/prev, or slide, step and steps"}, 400
+    os.makedirs(CLICKER_DIR, exist_ok=True)
+    if not os.path.exists(path) and len(os.listdir(CLICKER_DIR)) >= CLICKER_MAX_ROOMS:
+        return {"error": "too many rooms"}, 503
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, path)
+    return state
 
 
 # Chinmay's own Spotify account (recently played + top artists) for the landing
