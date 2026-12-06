@@ -98,6 +98,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
 .eqs { position: absolute; display: flex; flex-direction: column; gap: 26px; font-size: 36px; color: var(--fg); }
 .eqs mjx-container { margin: 0 !important; text-align: left !important; }
 
+#group { position: absolute; right: 40px; bottom: 32px; z-index: 30; padding: 8px 18px; background: var(--red); color: #fff; font: 800 34px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; pointer-events: none; }
+#group.top { bottom: auto; top: 32px; right: 50%; transform: translateX(50%); }
 #hud { position: fixed; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 10px; z-index: 50; display: flex; gap: 8px; align-items: center; font: 12px var(--mono); color: var(--dim); opacity: .35; transition: opacity .3s; }
 #hud:hover { opacity: 1; }
 #hud button { font: inherit; color: var(--fg); background: #141414; border: 1px solid var(--line); padding: 4px 8px; cursor: pointer; }
@@ -114,9 +116,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   <canvas id="world"></canvas>
   <div id="rail"><em id="railmark"></em><div><b>01</b><span>Frame</span><i>image</i></div><div><b>02</b><span>Detect</span><i>boxes, colors</i></div><div><b>03</b><span>Calibrate</span><i>f, k1, h, φ</i></div><div><b>04</b><span>Project</span><i>x, y meters</i></div><div><b>05</b><span>Track</span><i>cone per pass</i></div><div><b>06</b><span>Map</span><i>cone map</i></div><div><b>07</b><span>Localize</span><i>GPS offset</i></div></div>
   <div id="wipe"></div>
+  <div id="group">Group 45</div>
 
   <section class="slide" data-scene="title" data-steps="0" data-world="title">
-    <div style="position:absolute;left:96px;top:96px" class="tag">CIS 5810 / Group 45</div>
+    <div style="position:absolute;left:96px;top:96px;font:800 44px var(--display);text-transform:uppercase"><span style="color:var(--dim)">CIS 5810</span> <span style="color:var(--red)">Group 45</span></div>
     <h1 style="position:absolute;left:90px;top:250px;margin:0;font:800 150px/.88 var(--display);text-transform:uppercase">Cones to<br>Coordinates</h1>
     <div style="position:absolute;left:96px;top:540px;font:500 30px/1.3 var(--display);color:var(--dim);width:560px">Camera perception and localization for Penn Electric Racing's driverless car</div>
     <div style="position:absolute;left:96px;top:740px;display:flex;gap:56px">
@@ -190,23 +193,6 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     <div class="notes" data-who="Chinmay">To measure anything we need the camera's focal length. We get it from turning. When the car yaws, far scenery shifts by focal length times the turn angle. So we plot pixel shift against the IMU's yaw rate, and the slope is the focal length, 562 pixels. [click] The GoPro has a wide lens that bends straight lines, so we undo that with a one-parameter radial model. [click] The camera height we measure: the GoPro sits on top of the main roll hoop, 1.20 meters off the ground.</div>
   </section>
 
-  <section class="slide" data-scene="hzphoto" data-steps="2" data-rail="2">
-    <h2 class="title">Find the horizon</h2>
-    <div class="photo" style="left:96px;top:208px;width:1040px;height:585px"><img src="hz.webp" alt="Onboard frame from the April 9 run with six upright cones"></div>
-    <canvas class="full" id="cv-hzp"></canvas>
-    <div class="tower" style="left:1184px;top:208px;width:320px">
-      <div class="row" data-at="1"><span>Cones</span><b></b><b>6</b></div>
-      <div class="row" data-at="1"><span>Far away</span><b></b><b>0 px</b></div>
-      <div class="row" data-at="2"><span>Horizon</span><b></b><b>241 px</b></div>
-      <div class="row" data-at="2"><span>Image center</span><b></b><b>360 px</b></div>
-      <div class="row" data-at="2"><span>Pitch</span><b></b><b>12.5°</b></div>
-    </div>
-    <div class="eqs" style="left:1184px;top:540px;font-size:30px">
-      <div class="step" data-at="2">\( \varphi = \arctan \dfrac{360 - 241}{534} \)</div>
-    </div>
-    <div class="notes" data-who="Chinmay">To turn a pixel into meters we need to know where the horizon is in the image, and the camera is tilted down, so it is not the middle row. This frame from our April 9 run has six upright cones, two next to the car and four far away. [click] Slide every cone straight ahead, parallel to the car. Each one shrinks and climbs up the image, and all six lines meet at one point. A cone infinitely far away has zero height, and the row where that happens is the horizon. We never needed the camera's tilt for this. Every cone's height in pixels and the row of its base fall on one straight line, and the end of that line where the height is zero is the horizon. [click] Here that row is 241. The middle of the image is row 360, so the camera looks 119 pixels below the horizon. With a 534 pixel focal length, that is a 12.5 degree pitch.</div>
-  </section>
-
   <section class="slide" data-scene="horizon" data-steps="2" data-rail="2">
     <h2 class="title">Fit it from every cone</h2>
     <canvas class="full" id="cv-hz"></canvas>
@@ -220,7 +206,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
       <div class="row" data-at="1"><span>Pitch</span><b></b><b>14.3°</b></div>
       <div class="row" data-at="2"><span>Range error</span><b class="was">6.51</b><b class="up">0.52 m</b></div>
     </div>
-    <div class="notes" data-who="Chinmay">The horizon moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.1, against 3.7 for camera height over cone height, because the close cone is lying down. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 14 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
+    <div class="notes" data-who="Chinmay">To turn a pixel into meters we need the row of the horizon, and the camera is tilted down, so it is not the middle row. The horizon also moves every time the car brakes or hits a bump, so we cannot fix it ahead of time, and one cone is noisy. So we use every cone in the frame. Plot each cone's box height against the row of its foot. [click] Geometry says they fall on a line, and they do. The slope is 5.1, against 3.7 for camera height over cone height, because the close cone is lying down. Where the line reaches zero height is the horizon, and that gives the camera's pitch, 14 degrees. [click] Fitting it on every frame took our median range error on 87 real frames from 19 teams from 6.5 meters to half a meter.</div>
   </section>
 
   <section class="slide" data-scene="pix" data-steps="3" data-rail="3" data-world="pix">
@@ -305,7 +291,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
   <section class="slide" data-scene="end" data-steps="0" data-world="end">
     <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,7,7,.9),rgba(7,7,7,.5) 45%,rgba(7,7,7,0) 70%)"></div>
     <h1 style="position:absolute;left:90px;top:330px;margin:0;font:800 150px/.9 var(--display);text-transform:uppercase">Questions</h1>
-    <div style="position:absolute;left:96px;top:500px;font:500 28px var(--display);color:var(--dim)">Chinmay Govind / Jeffrey Moon / Penn Electric Racing</div>
+    <div style="position:absolute;left:96px;top:500px;font:500 28px var(--display);color:var(--dim)">Group 45 / Chinmay Govind / Jeffrey Moon / Penn Electric Racing</div>
     <div class="notes" data-who="Both">Thank you. We are happy to take questions.</div>
   </section>
 </div>
@@ -633,44 +619,6 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     if (s === 0) draw(1, 0, 0);
   } };
 
-  scenes.hzphoto = { async go(s, prev) {
-    if (!DATA?.hz) return;
-    const { dets, vh } = DATA.hz, S = 1040 / 1280, X = u => 96 + u * S, Y = v => 208 + v * S;
-    const at = (d, m) => ({ u: CX + (d.u - CX) / m, v: vh + (d.v - vh) / m, h: d.h / m });
-    const ms = [1, 1.45, 2.1, 3, 4.4, 6.5, 10, 16, 28, 60];
-    const coneAt = (g, d, col, a, fill) => { const w = d.h * .42; g.globalAlpha = a; g.beginPath(); g.moveTo(X(d.u - w), Y(d.v)); g.lineTo(X(d.u), Y(d.v - d.h)); g.lineTo(X(d.u + w), Y(d.v)); g.closePath();
-      if (fill) { g.fillStyle = col; g.fill(); } else { g.strokeStyle = col; g.lineWidth = 2; g.stroke(); } g.globalAlpha = 1; };
-    const draw = (a, b) => {
-      const g = ctx('cv-hzp');
-      dets.forEach(d => { const h = d.h * 1.1, w = d.h * .8; g.strokeStyle = rgba(K.cone[d.c], .9 - .5 * Math.max(a, b)); g.lineWidth = 2; g.strokeRect(X(d.u - w / 2), Y(d.v - h), w * S, h * S); });
-      if (a > 0) {
-        const n = a * (ms.length - 1), end = at({ u: 0, v: 0, h: 0 }, 1e9);
-        dets.forEach(d => {
-          const e = at(d, Math.pow(1e3, a));
-          g.setLineDash([5, 6]); g.strokeStyle = rgba('#f2f2f2', .45 * a); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(d.u), Y(d.v)); g.lineTo(X(e.u), Y(e.v)); g.stroke(); g.setLineDash([]);
-          ms.forEach((m, i) => { if (i > n + 1e-6) return; coneAt(g, at(d, m), K.cone[d.c], i === 0 ? .9 : .85, i > 0); });
-        });
-        if (a >= 1) { g.fillStyle = K.fg; g.beginPath(); g.arc(X(CX), Y(vh), 4, 0, 7); g.fill();
-          label(g, 'SIZE 0', X(CX) + 12, Y(vh) - 10, { color: K.fg, size: 13 }); }
-      }
-      if (b > 0) {
-        g.globalAlpha = b;
-        g.strokeStyle = K.red; g.lineWidth = 2.5; g.beginPath(); g.moveTo(96, Y(vh)); g.lineTo(96 + 1040 * b, Y(vh)); g.stroke();
-        g.setLineDash([7, 7]); g.strokeStyle = 'rgba(242,242,242,.7)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(96, Y(CY)); g.lineTo(96 + 1040 * b, Y(CY)); g.stroke(); g.setLineDash([]);
-        g.fillStyle = K.red; g.fillRect(112, Y(vh) - 34, 128, 26); label(g, 'HORIZON', 124, Y(vh) - 16, { color: '#fff', size: 13 });
-        g.fillStyle = 'rgba(7,7,7,.8)'; g.fillRect(112, Y(CY) + 8, 164, 26); label(g, 'IMAGE CENTER', 124, Y(CY) + 26, { color: K.fg, size: 13 });
-        const bx = 96 + 1040 - 34, my = (Y(vh) + Y(CY)) / 2; g.strokeStyle = K.fg; g.lineWidth = 2; g.beginPath(); g.moveTo(bx - 8, Y(vh)); g.lineTo(bx, Y(vh)); g.lineTo(bx, Y(CY)); g.lineTo(bx - 8, Y(CY)); g.stroke();
-        g.fillStyle = 'rgba(7,7,7,.8)'; g.fillRect(bx - 100, my - 14, 88, 28); label(g, Math.round(CY - vh) + ' PX', bx - 20, my + 5, { color: K.fg, size: 14, align: 'right' });
-        g.globalAlpha = 1;
-      }
-    };
-    const A = prev < 0 ? [0, 0] : [prev >= 1 ? 1 : 0, prev >= 2 ? 1 : 0], B = [s >= 1 ? 1 : 0, s >= 2 ? 1 : 0];
-    if (prev === 99) return draw(B[0], B[1]);
-    draw(A[0], A[1]);
-    if (B[0] !== A[0]) await tween(B[0] ? 2200 : 300, t => draw(lerp(A[0], B[0], t), A[1] * (1 - t)));
-    if (B[1] !== A[1]) await tween(B[1] ? 1000 : 300, t => draw(B[0], lerp(A[1], B[1], t)));
-  } };
-
   const worldReady = new Promise(res => window.addEventListener('world-ready', res, { once: true }));
   const carTop = new Image(); carTop.src = 'car_top.webp';
   const yellow = () => DETS.reduce((a, d) => (d.c === 1 && (!a || d.v > a.v) ? d : a), null);
@@ -934,7 +882,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--display);
     railCells.forEach((c, i) => { c.style.transitionDelay = ''; c.classList.toggle('cur', i === ri); c.classList.toggle('done', ri >= 0 && i < ri); });
     window.WORLD?.mode(sl.dataset.world || 'off', step); stopVideos();
     if (sl.dataset.scene !== 'demo' && document.activeElement?.id === 'demo') { document.activeElement.blur(); window.focus(); }
-    document.getElementById('hud').style.visibility = sl.dataset.scene === 'demo' ? 'hidden' : '';
+    document.getElementById('hud').style.visibility = sl.dataset.scene === 'demo' ? 'hidden' : ''; document.getElementById('group').classList.toggle('top', sl.dataset.scene === 'demo');
     scenes[sl.dataset.scene]?.go(step, prevStep);
     document.getElementById('pos').textContent = `${cur + 1} / ${slides.length}`;
     const n = sl.querySelector('.notes');
