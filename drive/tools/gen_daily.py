@@ -366,7 +366,8 @@ def judge(doc, bot=True):
     return track, why
 
 
-def propose(n, first_seed=0, verbose=True, avoid=(), per_look=80, start=None):
+def propose(n, first_seed=0, verbose=True, avoid=(), per_look=80, start=None,
+            dive=False):
     """`n` documents that pass everything, one per look in `look_order`.
 
     With `start` (a date), day `k` is `start + k`: it gets that weekday's tier
@@ -379,8 +380,12 @@ def propose(n, first_seed=0, verbose=True, avoid=(), per_look=80, start=None):
     kinds = [generate.TIERS[t]["kind"] if t else None for t in tiers]
     cut_weeks = set()
     kept, seed, tried = [], first_seed, 0
-    for look, day, tier in zip(look_order(looks, n, avoid, seed=first_seed,
-                                          kinds=kinds), days, tiers):
+    if dive:
+        sea = [l for l in looks if l["slug"] in generate.DIVE_LOOKS]
+        order = [sea[k % len(sea)] for k in range(n)]
+    else:
+        order = look_order(looks, n, avoid, seed=first_seed, kinds=kinds)
+    for look, day, tier in zip(order, days, tiers):
         week = day.isocalendar()[:2] if day else None
         cut = bool(tier and tier >= 3 and generate.is_void(look)
                    and week not in cut_weeks)
@@ -388,14 +393,16 @@ def propose(n, first_seed=0, verbose=True, avoid=(), per_look=80, start=None):
             cut_weeks.add(week)
         for _ in range(per_look):
             tried += 1
-            doc = generate.generate(seed, looks, look=look, tier=tier, cut=cut)
+            doc = generate.generate(seed, looks, look=look, tier=tier, cut=cut,
+                                    dive=dive or None)
             if day:
                 doc["generated"]["day"] = day.isoformat()
             seed += 1
             # Neighbouring days lean on different set pieces, as they get
             # different looks - the same signature twice running reads as the
             # same track again.
-            if kept and (kept[-1][1]["generated"]["signature"]
+            # Every dive is a plunge, so a --dive batch skips this.
+            if not dive and kept and (kept[-1][1]["generated"]["signature"]
                          == doc["generated"]["signature"]):
                 continue
             track, why = judge(doc)
@@ -488,6 +495,8 @@ def main(argv=None):
     ap.add_argument("--start", help="first day these are for (YYYY-MM-DD): "
                                     "each gets its weekday's tier and is "
                                     "scheduled on that day when approved")
+    ap.add_argument("--dive", action="store_true",
+                    help="every one dives under the sea (the DIVE_LOOKS only)")
     ap.add_argument("--save", help="write the keepers to this JSON file instead "
                                    "of the database (generate on a laptop)")
     ap.add_argument("--load", help="queue the keepers from a --save file (on "
@@ -509,7 +518,8 @@ def main(argv=None):
         from datetime import date
         kept = propose(a.count, seed,
                        avoid=[x for x in a.avoid.split(",") if x],
-                       start=date.fromisoformat(a.start) if a.start else None)
+                       start=date.fromisoformat(a.start) if a.start else None,
+                       dive=a.dive)
     if a.save:
         with open(a.save, "w") as f:
             json_mod.dump([{"seed": sd, "doc": doc} for sd, doc, _ in kept], f)

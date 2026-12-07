@@ -398,6 +398,7 @@ of it): `judge` keeps the biggest drop cut up to `CUT_KEEP_MAX`
 open and closes the rest, or drops the seed if there is none. It is recorded in
 `generated.cut` (stations and gain). Only on void tracks, where missing it is a
 respawn - a grass cut costs nothing to try. Not every day: he asked for that.
+**`--dive` makes a batch of nothing but dives** (Dec 2026, he wanted more): it alternates `generate.DIVE_LOOKS` and forces the dive, and skips the different-signature-from-yesterday rule, since every dive's signature is `plunge`. No `--start`, so no tier, like the first dives.
 **Four looks are dailies-only** (`tracks/daily_looks.py`: autumn, blossom,
 savanna, neon), dealt alongside the pool's.
 
