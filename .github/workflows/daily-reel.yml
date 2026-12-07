@@ -110,20 +110,16 @@ jobs:
         if: steps.got.outputs.slug != '' && (github.event_name == 'schedule' || inputs.post)
         uses: appleboy/ssh-action@v1.0.3
         env:
-          IG_TOKEN: ${{ secrets.IG_TOKEN }}
           SLUG: ${{ steps.got.outputs.slug }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          envs: IG_TOKEN,SLUG
+          envs: SLUG
           # Instagram takes ~30-60s to process each one; a backlog is many.
           command_timeout: 90m
           script: |
             set -e
-            # The secret only seeds the token; post_reel.py renews it in place.
-            F=/home/ubuntu/data/ig_token
-            if [ ! -s "$F" ]; then (umask 077; printf %s "$IG_TOKEN" > "$F"); fi
             for s in $SLUG; do python3 /home/ubuntu/website/drive/tools/post_reel.py "$s"; done
       - name: Upload to YouTube
         if: steps.got.outputs.slug != '' && (github.event_name == 'schedule' || inputs.post)
