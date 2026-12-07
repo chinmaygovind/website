@@ -606,7 +606,7 @@ def test_the_gate_rule_is_the_games_own():
     js = open(os.path.join(os.path.dirname(__file__), "..",
                            "static", "js", "course.js")).read()
     assert "this.gateNear = %d" % int(runcheck.GATE_NEAR) in js
-    assert "gate.hw + %s" % ("%.1f" % runcheck.GATE_SIDE_PAD) in js
+    assert "GATE_SIDE_PAD = %s" % runcheck.GATE_SIDE_PAD in js
     assert "dy > %s" % ("%.1f" % runcheck.GATE_FLOOR) in js
 
 
@@ -690,3 +690,21 @@ def test_a_respawn_cannot_last_the_whole_lap():
     for f in frames:
         f[1] -= 200
     assert runcheck.leaves_course(TRACK, frames)
+
+
+def test_a_gate_stops_at_its_wall():
+    """A car outside a walled kerb does not take the checkpoint, and outside an
+    open one it still does - except on `tracks.WIDE_GATES`, whose records were
+    set through the margin past the wall."""
+    gate = {"kind": "cp", "gi": 1, "p": [0.0, 0.0, 0.0], "f": [0.0, 0.0, 1.0],
+            "r": [1.0, 0.0, 0.0], "hw": 6.0, "si": 0}
+    track = {"line": [{"p": [0, 0, 0], "wr": 1}]}
+    past = lambda x: [[x, 0.5, -1.0], [x, 0.5, 1.0]]
+    pads = runcheck._pads(track, gate)
+    assert runcheck._crossings(gate, past(8.0), 14, pads) == []      # walled side
+    assert runcheck._crossings(gate, past(-8.0), 14, pads) == [1]    # open side
+    assert runcheck._crossings(gate, past(5.0), 14, pads) == [1]     # on the road
+    wide = runcheck._pads(dict(track, wide_gates=True), gate)
+    assert runcheck._crossings(gate, past(8.0), 14, wide) == [1]
+    assert tracks_mod.get("gauntlet")["wide_gates"]
+    assert not tracks_mod.get("sunrise")["wide_gates"]

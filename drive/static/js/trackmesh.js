@@ -1329,7 +1329,8 @@ export function buildTrack(track, T) {
                 : g.kind === 'finish' ? 0xe8453c : pal.deco;
     const st = line[g.si] || { n: [0, 1, 0] };
     const n = st.n;
-    gates.push({ kind: g.kind, gi: g.gi, p: g.p, f: g.f, r: g.r, hw: g.hw, y: g.p[1] });
+    gates.push({ kind: g.kind, gi: g.gi, p: g.p, f: g.f, r: g.r, hw: g.hw, y: g.p[1],
+                 wl: !!st.wl, wr: !!st.wr });
     if (g.kind === 'cp' && pal.gate === 'torii') { torii(g, n); continue; }
     // The posts are solid, so clipping a checkpoint on the way through costs you
     // the same as clipping a barrier. They sit just *outside* the kerb rather

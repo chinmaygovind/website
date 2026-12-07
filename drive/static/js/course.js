@@ -195,6 +195,7 @@ export class Course {
 // on the server's own projection. Both have to agree, or the standings the
 // server sorts and the gap this car measures are about different laps.
 const LAP_WRAP = 0.75;
+const GATE_SIDE_PAD = 2.5;
 
 export class Run {
   /**
@@ -211,6 +212,8 @@ export class Run {
     // about the track. The fallback is the old flat roof, which is safe on any
     // geometry.
     this.gateCeil = (track && track.gate_ceil) || 5.0;
+    // `tracks.WIDE_GATES`: the margin past a walled kerb is kept on these.
+    this.wideGates = !!(track && track.wide_gates);
     // A ring's finish gate *is* its start gate, so the line is the first thing
     // you cross rather than the last - see `finish_at_start` in tracks.py.
     this.closed = !!(track && track.closed);
@@ -603,8 +606,12 @@ export class Run {
     const lx = (pos.x - gate.p[0]) * gate.r[0] + (pos.z - gate.p[2]) * gate.r[2];
     const dy = pos.y - gate.p[1];
     // Laterally generous by a bit more than a car's width past the kerb, so
-    // running two wheels onto the grass through a gate still counts.
-    return Math.abs(lx) <= gate.hw + 2.5 && dy > -2.5 && dy < this.gateCeil;
+    // running two wheels onto the grass through a gate still counts - but not
+    // past a wall, where the margin is on the far side of it and a car outside
+    // the wall took the checkpoint. `runcheck._pads`.
+    const left = this.wideGates || !gate.wl ? GATE_SIDE_PAD : 0;
+    const right = this.wideGates || !gate.wr ? GATE_SIDE_PAD : 0;
+    return lx >= -gate.hw - left && lx <= gate.hw + right && dy > -2.5 && dy < this.gateCeil;
   }
 
   /**

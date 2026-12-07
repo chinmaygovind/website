@@ -804,6 +804,16 @@ wants a building as the thing that will find the bugs.
   collider as well as the mesh, and sit just outside the kerb so the full road stays
   usable. `test_checkpoint_posts_are_solid_and_the_gate_is_not` pins both halves: the
   posts stop a car, and the mouth of the gate stays completely open.
+- **A checkpoint stops at a wall** (Dec 2026). The window reaches
+  `GATE_SIDE_PAD` (2.5) past each kerb so two wheels on the grass still count, but
+  where a wall runs along that kerb the margin was on its far side, and a car
+  outside the wall took the gate - the record line on The Gauntlet, Twin Loop, Jump
+  City and five dailies. Now a walled side gets no margin (`runcheck._pads`,
+  `Run._withinGate`, reading `wl`/`wr` at the gate's station). Those eight tracks
+  are `tracks.WIDE_GATES` and keep the old window so their records stand; they were
+  found by replaying every track's top three laps and flagging crossings more than
+  `hw` out on a walled side (all 1.8-2.4 out; honest wide crossings are on open
+  sides). Every new track, daily included, gets the fixed rule.
 - **How high a checkpoint counts is the track's business, not a constant.** A gate
   is credited on a plane crossing inside a window, and the roof of that window
   used to be a flat 5 units on every track - lower than the car actually gets, so

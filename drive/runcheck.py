@@ -575,15 +575,29 @@ def _side(gate, f):
             (f[2] - gate["p"][2]) * gate["f"][2])
 
 
-def _within_gate(gate, f, ceil):
+def _pads(track, gate):
+    """How far past each kerb (left, right) still counts: `GATE_SIDE_PAD`, or
+    nothing where a wall runs along that edge - unless the track is one of
+    `tracks.WIDE_GATES`, whose records were set through that margin."""
+    if track.get("wide_gates"):
+        return GATE_SIDE_PAD, GATE_SIDE_PAD
+    line = track.get("line") or []
+    si = gate.get("si")
+    e = line[si] if si is not None and 0 <= si < len(line) else {}
+    return (0.0 if e.get("wl") else GATE_SIDE_PAD,
+            0.0 if e.get("wr") else GATE_SIDE_PAD)
+
+
+def _within_gate(gate, f, ceil, pads=(GATE_SIDE_PAD, GATE_SIDE_PAD)):
     """`Run._withinGate`, in Python. Same rule, same numbers."""
     lx = ((f[0] - gate["p"][0]) * gate["r"][0] +
           (f[2] - gate["p"][2]) * gate["r"][2])
     dy = f[1] - gate["p"][1]
-    return abs(lx) <= gate["hw"] + GATE_SIDE_PAD and GATE_FLOOR < dy < ceil
+    return (-gate["hw"] - pads[0] <= lx <= gate["hw"] + pads[1]
+            and GATE_FLOOR < dy < ceil)
 
 
-def _crossings(gate, frames, ceil):
+def _crossings(gate, frames, ceil, pads=(GATE_SIDE_PAD, GATE_SIDE_PAD)):
     """Frame indices where the replay passes through `gate`, front to back.
 
     The side is only tracked while the car is in the gate's mouth and within
@@ -596,7 +610,7 @@ def _crossings(gate, frames, ceil):
     prev = None
     for i, f in enumerate(frames):
         s = _side(gate, f)
-        if abs(s) > GATE_NEAR or not _within_gate(gate, f, ceil):
+        if abs(s) > GATE_NEAR or not _within_gate(gate, f, ceil, pads):
             prev = None
             continue
         if prev is not None and prev < 0 <= s:
@@ -622,7 +636,8 @@ def follows_the_track(track, time_ms, splits, frames):
     # --- every checkpoint, in order, at the time it claims -------------------
     at = 0                      # no crossing may be earlier than the last one
     for n, gate in enumerate(cps):
-        hits = [i for i in _crossings(gate, frames, ceil) if i >= at]
+        hits = [i for i in _crossings(gate, frames, ceil, _pads(track, gate))
+                if i >= at]
         if not hits:
             return False, "replay never passes checkpoint %d" % (n + 1)
         want = splits[n] / 1000.0 * hz
@@ -640,7 +655,8 @@ def follows_the_track(track, time_ms, splits, frames):
     # Requiring a crossing here rejected 76 of the 82 honest laps on the board.
     if fin is not None:
         last = frames[-1]
-        if not _within_gate(fin, last, ceil) or abs(_side(fin, last)) > GATE_NEAR:
+        if (not _within_gate(fin, last, ceil, _pads(track, fin))
+                or abs(_side(fin, last)) > GATE_NEAR):
             return False, "the replay does not end at the finish"
 
     # --- and it stayed on the course ---------------------------------------

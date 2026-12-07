@@ -401,7 +401,7 @@ def _assemble():
     out = []
     for e in entries:
         try:
-            out.append(_one(e))
+            out.append(dict(_one(e), wide_gates=e["slug"] in WIDE_GATES))
         except Exception as exc:
             broken[e["slug"]] = exc
 
@@ -418,6 +418,17 @@ def _assemble():
                "; ".join("%s (%s)" % (s, e) for s, e in sorted(broken.items()))
                or "none found"))
     return out
+
+
+# **Checkpoints stop at a wall** (Dec 2026): a gate's window reaches 2.5 units
+# past the kerb so running wide onto the grass still counts, and where a wall
+# runs along that edge the margin was on the far side of it - so a car outside
+# the wall took the checkpoint. That is fixed everywhere except here: these
+# tracks' world records went through a gate that way, found by replaying every
+# track's top laps through `runcheck._crossings`, so they keep the old window
+# and the records stay reachable. Read by `runcheck._pads` and `Run._withinGate`.
+WIDE_GATES = {"gauntlet", "twist", "jumpcity",
+              "daily-11", "daily-26", "daily-29", "daily-39", "daily-70"}
 
 
 def _one(e):
@@ -827,6 +838,7 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
         "module": None,
     }
     t = _one(entry)
+    t["wide_gates"] = slug in WIDE_GATES
     if timed:
         _time_it(t)
     else:
