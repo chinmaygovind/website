@@ -4313,8 +4313,8 @@ export class Renderer {
       S.uSubFog.value.copy(w.uniforms.uMurk.value).convertLinearToSRGB();
       // Cars and ghosts arrive after `setTrack`; catch them twice a second.
       if (++this.subTick % 30 === 0) this._submergeAll();
-      this.underwater = this.camera.position.y < w.y;
       this._splash(w.y);
+      this.underwater = this.camera.position.y < w.y || !!this.carBelow;
     } else this.underwater = false;
     this.renderer.render(this.scene, this.camera);
   }
