@@ -669,6 +669,10 @@
 
   api('/api/me').then(function (j) {
     S.me = j.user;
+    if (j.user && j.user.username === 'cetung' && Date.now() < Date.parse('2026-12-10T17:00:00-05:00')) {
+      document.documentElement.innerHTML = '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#fff;font:600 32px system-ui,sans-serif;text-align:center">go study, gurt! you can do it! 🐶</body>';
+      return;
+    }
     if (FULL) {
       host.className = panel.className = 'full';
       panel.classList.add('panel');
