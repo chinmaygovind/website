@@ -693,7 +693,7 @@ def _max_age(path):
 # (the study guide's lecture-slide images), and the bare directory too. A
 # checkout without DATABASE_URL has no login page, so these 302 to a 404 there:
 # that is the gate failing closed, not a bug.
-LOGIN_REQUIRED = ("cis5810/midterm2/",)
+LOGIN_REQUIRED = ("cis5810/midterm2/", "cis5800/final/")
 
 
 def _login_required(path):

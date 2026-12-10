@@ -8,7 +8,8 @@ from urllib.parse import urlencode
 
 
 def test_the_guide_and_its_slides_send_a_stranger_to_log_in(client):
-    for path in ("/cis5810/midterm2", "/cis5810/midterm2/", "/cis5810/midterm2/slides/blend-14.jpg"):
+    for path in ("/cis5810/midterm2", "/cis5810/midterm2/", "/cis5810/midterm2/slides/blend-14.jpg",
+                 "/cis5800/final/", "/cis5800/final/slides/epi-10.jpg"):
         resp = client.get(path)
         assert resp.status_code == 302, path
         assert resp.headers["Location"].endswith("/accounts/signin?" + urlencode({"next": path})), path
