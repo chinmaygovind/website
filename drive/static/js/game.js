@@ -8984,6 +8984,7 @@ function updateRemotes(dt) {
     r.respawnIn = off ? 1 : 0;
     r.view.update(r.pos, r.rq, Object.assign({ spin: 0 }, lampsOf(r.flags)));
     r.view.group.visible = !off;
+    if (!off) S.renderer.leafRival(r);
     // Solid cars are solid-looking, and the same question decides both: being
     // able to see through a rival is the only warning that you are about to
     // drive through one.

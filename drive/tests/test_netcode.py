@@ -80,7 +80,7 @@ var NOW = 0;                                   // server ms, driven by the harne
 function serverNow() { return NOW; }
 function contactOn() { return true; }
 function lampsOf() { return {}; }
-var S = { remotes: new Map(), renderer: { draft() {} } };
+var S = { remotes: new Map(), renderer: { draft() {}, leafRival() {} } };
 
 /**
  * A rival driving flat out in a straight line, reported at `poseHz`, drawn at

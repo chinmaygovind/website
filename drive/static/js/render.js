@@ -2799,9 +2799,15 @@ const LEAF_PTS = [[50, 2], [58, 22], [72, 14], [68, 36], [92, 30], [82, 46], [98
   [74, 62], [80, 78], [58, 70], [53, 98], [47, 98], [42, 70], [20, 78], [26, 62],
   [2, 54], [18, 46], [8, 30], [32, 36], [28, 14], [42, 22]];
 const LEAF_SVG = (c) => '<svg viewBox="0 0 100 100" width="100%" height="100%">'
+  + '<path fill="rgba(0,0,0,.3)" transform="translate(1 4)" d="M'
+  + LEAF_PTS.map(p => p.join(' ')).join('L') + 'Z"/>'
   + '<path fill="' + c + '" d="M' + LEAF_PTS.map(p => p.join(' ')).join('L') + 'Z"/>'
   + '<path stroke="rgba(60,20,5,.45)" stroke-width="2.5" fill="none" '
   + 'd="M50 96L50 30M50 62L24 46M50 62L76 46M50 48L36 24M50 48L64 24"/></svg>';
+
+// Leaves on the glass at once in a room, where every car is bursting piles.
+// Solo is uncapped on purpose: a burst is meant to blind you.
+const LENS_MAX = 8;
 
 class Leaves {
   constructor(scene, cfg, line, canvas) {
@@ -2871,6 +2877,8 @@ class Leaves {
     }
     this.next = 0;
     this.carry = 0;
+    this.onLens = 0;
+    this.mp = false;
     scene.add(this.leafMesh);
 
     // The leaves lying on each pile, so a pile reads as leaves and not as a
@@ -2908,6 +2916,7 @@ class Leaves {
 
   spawn(x, y, z, vx, vy, vz, life, size, floor) {
     const L = this.leaf[this.next = (this.next + 1) % this.N], r = this.rnd;
+    if (L.lens) this.onLens--;
     L.p.set(x, y, z);
     L.v.set(vx, vy, vz);
     L.q.setFromEuler(this.eu.set(r() * 6.28, r() * 6.28, r() * 6.28));
@@ -2919,16 +2928,39 @@ class Leaves {
     return L;
   }
 
-  burst(p, car, camera) {
+  burst(p, car, camera, lens) {
     const r = this.rnd, cv = car.vel || { x: 0, y: 0, z: 0 };
+    const life = this.mp ? 0.3 : 1;
     for (let k = 0; k < 40; k++) {
       const a = r() * 6.28, d = r() * p.s * 0.8;
       this.spawn(p.x + Math.cos(a) * d, p.y + 0.4 + r() * 0.6, p.z + Math.sin(a) * d,
                  cv.x * 0.45 + Math.cos(a) * (2 + r() * 5), 6 + r() * 9,
                  cv.z * 0.45 + Math.sin(a) * (2 + r() * 5),
-                 3 + r() * 2.5, 0.5 + r() * 0.4, p.y + 0.05);
+                 (3 + r() * 2.5) * life, 0.5 + r() * 0.4, p.y + 0.05);
     }
-    for (let k = 12 + Math.floor(r() * 7); k > 0; k--) this.toLens(p, camera);
+    if (!lens || !this.canvas || typeof document === 'undefined') return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.height) return;
+    const room = this.mp ? LENS_MAX - this.onLens : Infinity;
+    for (let k = Math.min(room, 12 + Math.floor(r() * 7)); k > 0; k--) this.toLens(p, camera, rect);
+  }
+
+  /** Burst any standing pile `car` is driving through; only the followed car splats the lens. */
+  hit(car, camera, lens) {
+    const cp = car && car.pos;
+    if (!cp || (car.speed || 0) < 3) return false;
+    let any = false;
+    for (const p of this.piles) {
+      if (p.out > 0 || p.grow < 0.5) continue;
+      const dx = cp.x - p.x, dz = cp.z - p.z;
+      if (dx * dx + dz * dz < (p.s + 1.6) ** 2 && Math.abs(cp.y - p.y) < 3) {
+        this.burst(p, car, camera, lens);
+        p.out = 7;
+        any = true;
+      }
+    }
+    if (any) this.drawPiles();
+    return any;
   }
 
   /**
@@ -2940,11 +2972,8 @@ class Leaves {
    * screen spot, size and angle the leaf on the glass will have - so when the
    * 3D leaf is swapped for the flat one nothing on screen jumps.
    */
-  toLens(p, camera) {
-    if (!this.canvas || typeof document === 'undefined') return;
+  toLens(p, camera, rect) {
     const r = this.rnd;
-    const rect = this.canvas.getBoundingClientRect();
-    if (!rect.height) return;
     const px = rect.height * (0.2 + r() * 0.25), angle = r() * 6.28;
     const nx = (r() * 2 - 1) * 0.95, ny = (r() * 2 - 1) * 0.9;
     const size = 0.55 + r() * 0.3;
@@ -2957,7 +2986,8 @@ class Leaves {
     const mid = start.clone().lerp(end, 0.5);
     mid.y += 2.5 + r() * 2.5;
     const L = this.spawn(0, 0, 0, 0, 0, 0, 10, size, -Infinity);
-    L.lens = { t: 0, T: 0.45 + r() * 0.25, start, mid, end, angle, px, nx, ny,
+    this.onLens++;
+    L.lens = { t: 0, T: 0.45 + r() * 0.25, start, mid, end, angle, px, nx, ny, rect,
                q0: L.q.clone(), hex: this.hex[Math.floor(r() * this.hex.length)] };
     this.leafMesh.setColorAt(this.leaf.indexOf(L), new THREE.Color(L.lens.hex));
     this.leafMesh.instanceColor.needsUpdate = true;
@@ -2980,13 +3010,14 @@ class Leaves {
     L.q.copy(f.q0).slerp(face, Math.min(1, e * 1.15));
     if (t >= 1) {
       L.life = 0;
+      L.lens = null;
       this.splat(f);
     }
   }
 
   // A leaf on the lens: it lands where its flight ended, clings, and slides off.
   splat(f) {
-    if (typeof document === 'undefined' || !document.body) return;
+    if (typeof document === 'undefined' || !document.body) { this.onLens--; return; }
     if (!this.box) {
       this.box = document.createElement('div');
       // Straight after the canvas and at z-index 0, so the HUD, which comes
@@ -2994,7 +3025,7 @@ class Leaves {
       this.box.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0';
       this.canvas.after(this.box);
     }
-    const r = this.rnd, rect = this.canvas.getBoundingClientRect();
+    const r = this.rnd, rect = f.rect;
     const el = document.createElement('div');
     const x = rect.left + (f.nx + 1) / 2 * rect.width;
     const y = rect.top + (1 - f.ny) / 2 * rect.height;
@@ -3002,19 +3033,19 @@ class Leaves {
     const rot = -f.angle * 180 / Math.PI;
     el.innerHTML = LEAF_SVG('#' + f.hex.toString(16).padStart(6, '0'));
     el.style.cssText = 'position:absolute;width:' + f.px + 'px;height:' + f.px + 'px;left:'
-      + (x - f.px / 2) + 'px;top:' + (y - f.px / 2) + 'px;'
-      + 'filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))';
+      + (x - f.px / 2) + 'px;top:' + (y - f.px / 2) + 'px';
     this.box.appendChild(el);
     const slide = 120 + r() * 160, dx = (r() - 0.5) * 80;
     const T = (x, y, a, s) => `translate(${x}px,${y}px) rotate(${a}deg) scale(${s})`;
-    if (!el.animate) { setTimeout(() => el.remove(), 8000); return; }
+    const gone = () => { if (el.parentNode) { el.remove(); this.onLens--; } };
+    if (!el.animate) { setTimeout(gone, 8000); return; }
     // The first frame is exactly the 3D leaf's last one; then a long cling,
     // and a slow slide off.
     el.animate([
       { transform: T(0, 0, rot, 1), opacity: 1 },
       { transform: T(dx * 0.1, 12, rot + 3, 1), opacity: 1, offset: 0.75 },
       { transform: T(dx, slide, rot + 35, 1), opacity: 0 },
-    ], { duration: 6000 + r() * 3000, easing: 'ease-in' }).onfinish = () => el.remove();
+    ], { duration: (6000 + r() * 3000) * (this.mp ? 0.3 : 1), easing: 'ease-in' }).onfinish = gone;
   }
 
   drawPiles() {
@@ -3050,15 +3081,8 @@ class Leaves {
         continue;
       }
       if (p.grow < 1) { p.grow = Math.min(1, p.grow + dt * 0.8); dirty = true; }
-      if (!cp || (car.speed || 0) < 3) continue;
-      const dx = cp.x - p.x, dz = cp.z - p.z;
-      if (dx * dx + dz * dz < (p.s + 1.6) ** 2 && Math.abs(cp.y - p.y) < 3) {
-        this.burst(p, car, camera);
-        p.out = 7;
-        dirty = true;
-      }
     }
-    if (dirty) this.drawPiles();
+    if (!this.hit(car, camera, true) && dirty) this.drawPiles();
 
     // The drift: a few leaves a second, falling round the car and ahead of it.
     // Round the car rather than the camera, so a shot from overhead (the plan
@@ -3109,6 +3133,7 @@ class Leaves {
   wipe() {
     if (this.box) this.box.replaceChildren();
     for (const L of this.leaf) if (L.lens) { L.lens = null; L.life = 0; }
+    this.onLens = 0;
   }
 
   dispose() {
@@ -4221,6 +4246,13 @@ export class Renderer {
   /** Clear every leaf off the lens: a restart starts with a clean screen. */
   wipeLens() {
     if (this.leaves) this.leaves.wipe();
+  }
+
+  /** A rival driving through the leaves bursts the pile for everybody, and in a room they clear fast. */
+  leafRival(car) {
+    if (!this.leaves) return;
+    this.leaves.mp = true;
+    this.leaves.hit(car, this.camera, false);
   }
 
   smoke(pos, vel, kind) {
