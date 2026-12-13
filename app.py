@@ -356,6 +356,56 @@ def clicker(room):
     return state
 
 
+# Party buzzer (buzzer.cgovind.com 302s to /buzzer/). Guests type a name and
+# buzz once per round; the admin sees the order and resets. On disk, under a
+# flock, for the same two-workers reason as the clicker.
+BUZZER_FILE = os.path.join(BASE_DIR, "instance", "buzzer.json")
+
+
+def _buzzer_admin():
+    if not accounts_enabled:
+        return False
+    from accounts.admin import admin_user
+    return admin_user() is not None
+
+
+@app.route("/api/buzzer", methods=["GET", "POST"])
+@app.route("/api/buzzer/reset", methods=["POST"], endpoint="buzzer_reset")
+def buzzer():
+    import fcntl
+    is_admin = _buzzer_admin()
+    if request.path.endswith("/reset") and not is_admin:
+        abort(404)
+    os.makedirs(os.path.dirname(BUZZER_FILE), exist_ok=True)
+    with open(BUZZER_FILE, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        try:
+            state = json.load(f)
+        except ValueError:
+            state = {"round": 1, "buzzes": []}
+        if request.method == "POST":
+            body = request.get_json(silent=True) or {}
+            if request.path.endswith("/reset"):
+                state = {"round": state["round"] + 1, "buzzes": []}
+            else:
+                pid, name = str(body.get("id", ""))[:40], str(body.get("name", "")).strip()[:30]
+                if not pid or not name:
+                    return {"error": "id and name"}, 400
+                if body.get("round") == state["round"] and len(state["buzzes"]) < 200 \
+                        and all(b["id"] != pid for b in state["buzzes"]):
+                    state["buzzes"].append({"id": pid, "name": name, "t": time.time()})
+            f.seek(0)
+            f.truncate()
+            json.dump(state, f)
+    out = {"round": state["round"], "admin": is_admin,
+           "order": [b["id"] for b in state["buzzes"]]}
+    if is_admin:
+        t0 = state["buzzes"][0]["t"] if state["buzzes"] else 0
+        out["buzzes"] = [{"name": b["name"], "dt": round(b["t"] - t0, 3)} for b in state["buzzes"]]
+    return out, 200, {"Cache-Control": "no-store"}
+
+
 # Chinmay's own Spotify account (recently played + top artists) for the landing
 # page's music popup, shown to every visitor. Since it's one account read-only,
 # auth happens once: visit /api/spotify/login (logged in as chinmay), approve

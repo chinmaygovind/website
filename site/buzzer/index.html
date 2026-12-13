@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Buzzer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: system-ui, sans-serif; background: #0f3d2e; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 20px; -webkit-tap-highlight-color: transparent; user-select: none; }
+  h1 { margin: 0; font-size: 28px; }
+  input { font-size: 22px; padding: 14px; border-radius: 12px; border: none; width: min(320px, 90vw); text-align: center; }
+  button { font: inherit; cursor: pointer; border: none; }
+  .go { font-size: 22px; padding: 14px 28px; border-radius: 12px; background: #c0392b; color: #fff; }
+  #buzz { width: min(70vw, 70vh, 340px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff6b5b, #c0392b 60%, #8e1e12); box-shadow: 0 12px 0 #5e140c, 0 20px 40px rgba(0,0,0,.5); color: #fff; font-size: 40px; font-weight: 800; letter-spacing: 2px; }
+  #buzz:active:not(:disabled) { transform: translateY(10px); box-shadow: 0 2px 0 #5e140c, 0 6px 20px rgba(0,0,0,.5); }
+  #buzz:disabled { background: radial-gradient(circle at 35% 30%, #888, #555 60%, #333); box-shadow: 0 12px 0 #222; }
+  #status { font-size: 26px; font-weight: 700; height: 34px; }
+  #who { opacity: .7; font-size: 16px; }
+  ol { font-size: 24px; width: min(420px, 92vw); padding-left: 40px; margin: 0; }
+  li { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.15); display: flex; justify-content: space-between; }
+  li:first-child { color: #ffd34d; font-weight: 800; }
+  li span { opacity: .7; font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="join" hidden>
+  <h1>Your name</h1>
+  <p><input id="name" maxlength="30" autocomplete="off"></p>
+  <p style="text-align:center"><button class="go" id="joinBtn">Join</button></p>
+</div>
+<div id="player" hidden style="display:flex;flex-direction:column;align-items:center;gap:24px">
+  <div id="status"></div>
+  <button id="buzz">BUZZ</button>
+  <button id="who"></button>
+</div>
+<div id="host" hidden style="display:flex;flex-direction:column;align-items:center;gap:24px">
+  <h1>Buzz order</h1>
+  <ol id="list"></ol>
+  <button class="go" id="reset">Reset</button>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let id = localStorage.buzzerId || (localStorage.buzzerId = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+let name = localStorage.buzzerName || "";
+let round = 0, ord = [], admin = null;
+
+function render() {
+  $("host").hidden = !admin;
+  $("join").hidden = admin || !!name;
+  $("player").hidden = admin || !name;
+  if (admin || !name) return;
+  $("who").textContent = name;
+  const pos = ord.indexOf(id);
+  $("buzz").disabled = pos >= 0;
+  $("status").textContent = pos === 0 ? "You were first!" : pos > 0 ? "You were #" + (pos + 1) : "";
+}
+
+function apply(s) {
+  if (s.error) return;
+  round = s.round; ord = s.order; admin = s.admin;
+  if (admin) $("list").innerHTML = s.buzzes.map((b, i) => {
+    const li = document.createElement("li");
+    li.textContent = b.name;
+    const t = document.createElement("span");
+    t.textContent = i ? "+" + b.dt.toFixed(2) + "s" : "";
+    li.append(t);
+    return li.outerHTML;
+  }).join("");
+  render();
+}
+
+async function call(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+  return r.json();
+}
+
+async function poll() {
+  try { apply(await call("/api/buzzer")); } catch (e) {}
+  setTimeout(poll, 400);
+}
+
+$("joinBtn").onclick = () => {
+  const n = $("name").value.trim();
+  if (!n) return;
+  name = localStorage.buzzerName = n;
+  render();
+};
+$("name").onkeydown = e => { if (e.key === "Enter") $("joinBtn").click(); };
+$("who").onclick = () => { name = ""; localStorage.removeItem("buzzerName"); $("name").value = ""; render(); };
+$("buzz").onpointerdown = async e => {
+  e.preventDefault();
+  if ($("buzz").disabled) return;
+  $("buzz").disabled = true;
+  if (navigator.vibrate) navigator.vibrate(80);
+  try { apply(await call("/api/buzzer", { id, name, round })); } catch (e) {}
+};
+$("reset").onclick = async () => apply(await call("/api/buzzer/reset", {}));
+poll();
+</script>
+</body>
+</html>
