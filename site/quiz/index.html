@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Holiday party Jeopardy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#5e0a16;--tile:#8e1022;--tile2:#a8152b;--used:#3f0710;--pine:#155b3f;--snow:#fff7ea;--gold:#ffd36b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--snow);font:16px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px max(2vw,16px);background:var(--pine);flex-wrap:wrap}
+h1{font:400 clamp(26px,3.4vw,44px)/1.05 Anton,Impact,sans-serif;margin:0;letter-spacing:.5px}
+#url{font:800 clamp(16px,1.8vw,26px) Inter,sans-serif;color:var(--gold)}
+#url a{color:#ffb0b0}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--snow);background:transparent;color:var(--snow);cursor:pointer}
+button:hover{background:rgba(255,255,255,.12)}button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+main{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:8px;padding:10px max(2vw,16px);min-height:420px}
+.cat{background:var(--pine);border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;font:800 clamp(13px,1.5vw,22px)/1.15 Inter,sans-serif;text-transform:uppercase}
+.t{background:linear-gradient(var(--tile2),var(--tile));border:0;border-radius:10px;font:400 clamp(24px,4vw,64px) Anton,Impact,sans-serif;color:var(--gold);min-height:56px;text-shadow:0 3px 0 #3a0610}
+.t:hover{filter:brightness(1.15);background:linear-gradient(var(--tile2),var(--tile))}
+.t.u{background:var(--used);color:transparent;text-shadow:none;cursor:default}
+footer{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:0 max(2vw,16px) 12px}
+.team{background:var(--pine);border-radius:10px;padding:8px 10px;display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center}
+.team input{grid-column:1/-1;font:600 16px Inter,sans-serif;background:transparent;border:0;border-bottom:1px solid rgba(255,255,255,.35);color:var(--snow);padding:2px 0;width:100%}
+.team b{font:400 clamp(24px,2.6vw,38px) Anton,Impact,sans-serif}.team b.neg{color:#ff9a9a}
+.team button{min-height:44px;min-width:44px;padding:0 8px}
+#ov{position:fixed;inset:0;background:var(--tile);display:none;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,3vh,32px);padding:24px max(4vw,16px);text-align:center;z-index:5}
+#ov.on{display:flex}
+#meta{font:800 clamp(15px,1.8vw,24px) Inter,sans-serif;text-transform:uppercase;opacity:.85}
+#clue{font:800 clamp(26px,4.6vw,68px)/1.15 Inter,sans-serif;max-width:1200px;text-transform:uppercase}
+#ans{font:400 clamp(26px,4vw,60px)/1.1 Anton,Impact,sans-serif;color:var(--gold);min-height:1.2em}
+#dd{font:400 clamp(44px,9vw,140px)/1 Anton,Impact,sans-serif;color:var(--gold)}
+#wag{display:none;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+#wag input,.fw input{font:600 18px Inter,sans-serif;width:120px;min-height:44px;border-radius:10px;border:2px solid var(--snow);background:transparent;color:var(--snow);padding:0 10px}
+#awards{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.aw{display:flex;gap:4px;align-items:center;background:rgba(0,0,0,.2);padding:6px 8px;border-radius:12px}
+.aw span{font-weight:600;padding:0 6px}
+.aw.b1{background:var(--gold);color:#3a0610}.aw.b1 span{font-weight:800}
+.aw em{font:400 22px Anton,Impact,sans-serif;font-style:normal;opacity:.8;padding-left:4px}
+.ok{border-color:#9ff0c4;color:#9ff0c4}.no{border-color:#ffb0b0;color:#ffb0b0}
+.aw.b1 .ok,.aw.b1 .no{border-color:#3a0610;color:#3a0610}
+.ok.on{background:#9ff0c4;color:#0a2e1f}.no.on{background:#ffb0b0;color:#3a0610}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.fw{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;width:min(100%,1000px)}
+.fw div{background:rgba(0,0,0,.2);border-radius:12px;padding:10px;display:grid;gap:6px;justify-items:center}
+@media(max-width:700px){main{gap:4px}.t{font-size:20px}}
+@media(prefers-reduced-motion:no-preference){.t{transition:filter .15s}}
+</style></head><body>
+<header><h1>Holiday party Jeopardy</h1><div id="url">buzz at buzzer.cgovind.com</div>
+<div class="tools"><button id="final">Final Jeopardy</button><button id="undo">Undo</button><button id="addT">+ Team</button><button id="reset">New game</button></div></header>
+<main id="board"></main>
+<footer id="teams"></footer>
+<div id="ov" role="dialog" aria-modal="true">
+<div id="meta"></div><div id="dd"></div>
+<div id="wag"><span>Wager:</span><input id="wager" type="number" inputmode="numeric" min="0"><button id="wgo">Show clue</button></div>
+<div id="clue"></div><div id="ans"></div>
+<div class="row"><button id="show">Show answer (space)</button></div>
+<div id="awards"></div><div class="fw" id="fw"></div>
+<div class="row"><button id="close">Back to board (esc)</button></div>
+</div>
+<script>
+{
+const CATS=[
+ ["Holiday science",[
+  ["Christmas trees take in this gas, the one you exhale, to grow","What is carbon dioxide (CO₂)?"],
+  ["Snowflakes almost always have this many sides or arms","What is six?"],
+  ["Reindeer are the only deer species in which both of these grow antlers","What are males and females?"],
+  ["Mistletoe is this kind of plant: it pulls water and nutrients out of its host tree","What is a parasite (hemiparasite)?"],
+  ["The red on a poinsettia isn't petals but these modified leaves","What are bracts?"]]],
+ ["Philly",[
+  ["This cracked bell sits on Independence Mall","What is the Liberty Bell?"],
+  ["Rocky runs up the steps of this museum","What is the Philadelphia Museum of Art?"],
+  ["The city's name comes from Greek for this phrase","What is brotherly love?"],
+  ["Penn counts this founding father as its founder","Who is Benjamin Franklin?"],
+  ["ENIAC, an early general-purpose electronic computer, was unveiled in 1946 at this university","What is the University of Pennsylvania?"]]],
+ ["Nerd stuff",[
+  ["Binary 1010 is this number in decimal","What is 10?"],
+  ["Ada Lovelace wrote an algorithm for this man's Analytical Engine","Who is Charles Babbage?"],
+  ["The unit of electrical resistance is named for this German physicist","Who is Georg Ohm?"],
+  ["Tony Hoare's sorting algorithm: O(n log n) on average, O(n²) at worst","What is quicksort?"],
+  ["P vs NP is one of seven of these, each worth $1 million from the Clay Institute","What are the Millennium Prize Problems?"]]],
+ ["Holiday movies & music",[
+  ["In Home Alone, Kevin's family flies to this city without him","What is Paris?"],
+  ["Bing Crosby sang this, Guinness's best-selling single of all time","What is \"White Christmas\"?"],
+  ["Buddy the Elf's four main food groups: candy, candy canes, candy corn and this","What is syrup?"],
+  ["Mariah Carey's \"All I Want for Christmas Is You\" first came out in this year","What is 1994?"],
+  ["The skyscraper John McClane defends in Die Hard","What is Nakatomi Plaza?"]]],
+ ["Food around the world",[
+  ["Tiramisu comes from this country","What is Italy?"],
+  ["Mochi is made from pounded glutinous this","What is rice?"],
+  ["Bubble tea was born here in the 1980s","What is Taiwan?"],
+  ["The world's priciest spice by weight comes from the stigmas of a crocus flower","What is saffron?"],
+  ["The Scoville scale measures how much of this chemical a pepper has","What is capsaicin?"]]],
+ ["Holidays everywhere",[
+  ["On the fifth day of Christmas, my true love gave to me these","What are five golden rings?"],
+  ["Hanukkah lasts this many nights","What is eight?"],
+  ["The North Pole sits in the middle of this ocean","What is the Arctic Ocean?"],
+  ["This country sends London the Trafalgar Square Christmas tree every year","What is Norway?"],
+  ["The Christmas tree tradition is usually traced to this country; Prince Albert made it popular in Britain","What is Germany?"]]]];
+const FINAL=["Inventions","In 1882, Edward Johnson, a colleague of Thomas Edison, was the first to put these on a Christmas tree","What are electric Christmas lights?"];
+const V=[200,400,600,800,1000],$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fresh=()=>({used:[],teams:[],dd:1+Math.floor(Math.random()*4)+5*Math.floor(Math.random()*6),log:[]});
+let S,cur=null,buzzed=[],admin=null;
+const save=()=>{try{localStorage.setItem('quiz',JSON.stringify(S))}catch(e){}};
+const teamOf=n=>S.teams.findIndex(t=>t.n.trim().toLowerCase()===n.trim().toLowerCase());
+function draw(){
+ let h=CATS.map(c=>`<div class="cat">${esc(c[0])}</div>`).join('');
+ for(let r=0;r<5;r++)for(let c=0;c<6;c++){const i=c*5+r,u=S.used.includes(i);h+=`<button class="t${u?' u':''}" data-i="${i}" ${u?'disabled aria-label="used"':''}>$${V[r]}</button>`}
+ $('board').innerHTML=h;
+ $('teams').innerHTML=S.teams.map((t,k)=>`<div class="team"><input id="tn${k}" value="${esc(t.n)}" aria-label="Team name"><b class="${t.s<0?'neg':''}">$${t.s}</b><button data-a="${k}" data-d="-100" aria-label="minus 100">−</button><button data-a="${k}" data-d="100" aria-label="plus 100">+</button></div>`).join('');
+ save();
+}
+function score(k,d){S.teams[k].s+=d;S.log.push([k,d]);draw();}
+function awards(){
+ if(!cur||cur.final||cur.val==null)return;
+ const order=buzzed.map(b=>teamOf(b.name)).filter(k=>k>=0);
+ const ks=cur.dd?S.teams.map((_,k)=>k):[...order,...S.teams.map((_,k)=>k).filter(k=>!order.includes(k))];
+ $('awards').innerHTML=ks.map(k=>{
+  const p=order.indexOf(k),d=cur.done[k];
+  return `<div class="aw${p===0&&!cur.dd?' b1':''}">${p>=0&&!cur.dd?`<em>${p+1}</em>`:''}<span>${esc(S.teams[k].n)}</span><button class="ok${d>0?' on':''}" data-k="${k}" data-v="${cur.val}" ${d?'disabled':''}>✓</button><button class="no${d<0?' on':''}" data-k="${k}" data-v="${-cur.val}" ${d?'disabled':''}>✗</button></div>`}).join('');
+}
+async function api(path,body){
+ const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+ return r.json();
+}
+function take(s){
+ if(s.error)return;
+ admin=s.admin;
+ $('url').innerHTML=admin?'buzz at buzzer.cgovind.com':'<a href="/accounts/signin?next=/quiz/">log in to run the buzzers</a>';
+ const next=s.buzzes||[];
+ let added=false;
+ next.forEach(b=>{if(teamOf(b.name)<0){S.teams.push({n:b.name,s:0});added=true}});
+ if(added)draw();
+ if(JSON.stringify(next.map(b=>b.name))!==JSON.stringify(buzzed.map(b=>b.name))){buzzed=next;awards()}
+}
+async function poll(){try{take(await api('/api/buzzer'))}catch(e){}setTimeout(poll,400)}
+async function rearm(){buzzed=[];try{take(await api('/api/buzzer/reset',{}))}catch(e){}}
+function open(i){
+ const c=Math.floor(i/5),r=i%5;cur={i,val:V[r],done:{}};
+ $('meta').textContent=`${CATS[c][0]}, $${V[r]}`;$('ans').textContent='';$('fw').innerHTML='';$('awards').innerHTML='';
+ if(i===S.dd){cur.dd=true;cur.val=null;$('dd').textContent='Daily Double!';$('clue').textContent='';$('wag').style.display='flex';$('show').style.display='none';$('wager').value='';}
+ else{$('dd').textContent='';$('wag').style.display='none';$('clue').textContent=CATS[c][1][r][0];$('show').style.display='';rearm().then(awards);awards();}
+ $('ov').classList.add('on');$('show').focus();
+}
+function reveal(){
+ if(!cur)return;
+ if(cur.final){$('ans').textContent=FINAL[2];return}
+ const c=Math.floor(cur.i/5),r=cur.i%5;$('ans').textContent=CATS[c][1][r][1];
+}
+function close(){
+ if(cur&&!cur.final&&!S.used.includes(cur.i)){S.used.push(cur.i)}
+ cur=null;$('ov').classList.remove('on');draw();
+}
+function final(){
+ cur={final:true};$('meta').textContent='Final Jeopardy: '+FINAL[0];$('dd').textContent='';$('wag').style.display='none';$('ans').textContent='';$('awards').innerHTML='';
+ $('clue').textContent='Teams: write your wagers first. Then show the clue.';$('show').style.display='';
+ $('fw').innerHTML=S.teams.map((t,k)=>`<div><span>${esc(t.n)} ($${t.s})</span><input id="fw${k}" type="number" inputmode="numeric" min="0" placeholder="Wager"><div class="row"><button class="ok" data-f="${k}" data-sg="1">✓</button><button class="no" data-f="${k}" data-sg="-1">✗</button></div></div>`).join('')+`<div><button id="fclue">Show final clue</button></div>`;
+ $('ov').classList.add('on');
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.i&&!b.disabled)open(+b.dataset.i);
+ else if(b.dataset.a)score(+b.dataset.a,+b.dataset.d);
+ else if(b.dataset.k){const k=+b.dataset.k,v=+b.dataset.v;if(cur.done[k])return;cur.done[k]=v;score(k,v);awards()}
+ else if(b.dataset.f){const k=+b.dataset.f,w=Math.max(0,Math.abs(parseInt($('fw'+k).value)||0));score(k,w*b.dataset.sg);b.classList.add('on');b.parentNode.querySelectorAll('button').forEach(x=>x.disabled=true)}
+ else if(b.id==='fclue'){$('clue').textContent=FINAL[1];b.remove()}
+});
+$('show').onclick=reveal;$('close').onclick=close;$('final').onclick=final;
+$('wgo').onclick=()=>{const c=Math.floor(cur.i/5),r=cur.i%5,w=Math.max(0,parseInt($('wager').value)||0);cur.val=w;$('wag').style.display='none';$('clue').textContent=CATS[c][1][r][0];$('show').style.display='';$('meta').textContent=`${CATS[c][0]}, Daily Double, wager $${w}`;awards()};
+$('undo').onclick=()=>{const l=S.log.pop();if(l){S.teams[l[0]].s-=l[1];draw()}};
+$('addT').onclick=()=>{if(S.teams.length<12){S.teams.push({n:'Team '+(S.teams.length+1),s:0});draw()}};
+const rs=$('reset');rs.onclick=()=>{if(rs.dataset.c){S=fresh();draw();rearm();rs.textContent='New game';delete rs.dataset.c}else{rs.dataset.c=1;rs.textContent='Sure? Click again';setTimeout(()=>{rs.textContent='New game';delete rs.dataset.c},3000)}};
+$('teams').addEventListener('input',e=>{const m=e.target.id.match(/^tn(\d+)$/);if(m){S.teams[+m[1]].n=e.target.value;save()}});
+document.addEventListener('keydown',e=>{if(!$('ov').classList.contains('on'))return;if(e.key==='Escape')close();else if(e.key===' '&&e.target.tagName!=='INPUT'){e.preventDefault();reveal()}});
+try{S=JSON.parse(localStorage.getItem('quiz'))}catch(e){}
+if(!S||!S.teams)S=fresh();
+draw();poll();
+}
+</script>
+</body></html>
