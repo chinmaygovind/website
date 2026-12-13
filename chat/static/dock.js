@@ -669,8 +669,20 @@
 
   api('/api/me').then(function (j) {
     S.me = j.user;
-    if (j.user && j.user.username === 'cetung' && Date.now() < Date.parse('2026-12-10T17:00:00-05:00')) {
-      document.documentElement.innerHTML = '<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#fff;font:600 32px system-ui,sans-serif;text-align:center">go study, gurt! you can do it! 🐶</body>';
+    var EXAM = Date.parse('2026-12-14T15:00:00-05:00');
+    if (j.user && j.user.username === 'chinmay' && location.hostname === 'drive.cgovind.com' && Date.now() < EXAM) {
+      document.documentElement.innerHTML = '<body style="margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px;box-sizing:border-box;background:#000;color:#fff;font:400 22px Georgia,serif;text-align:center">' +
+        '<img src="' + BASE + '/static/franklin.jpg" alt="Benjamin Franklin" style="max-height:45vh;border-radius:8px">' +
+        '<p style="max-width:640px;margin:0;font-style:italic">“If time be of all things the most precious, wasting time must be the greatest prodigality.”</p>' +
+        '<p style="margin:0;opacity:.7">Benjamin Franklin</p>' +
+        '<div id="cd" style="font:700 56px system-ui,sans-serif;font-variant-numeric:tabular-nums"></div>' +
+        '<p style="margin:0;opacity:.7">until CIS 5800</p></body>';
+      var cd = document.getElementById('cd');
+      (function tick() {
+        var s = Math.max(0, Math.floor((EXAM - Date.now()) / 1000));
+        cd.textContent = Math.floor(s / 3600) + 'h ' + String(Math.floor(s / 60) % 60).padStart(2, '0') + 'm ' + String(s % 60).padStart(2, '0') + 's';
+        if (s) setTimeout(tick, 1000);
+      })();
       return;
     }
     if (FULL) {
