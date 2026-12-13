@@ -9,6 +9,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--snow);font:16px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+body:not(.host){visibility:hidden}
 header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px max(2vw,16px);background:var(--pine);flex-wrap:wrap}
 h1{font:400 clamp(26px,3.4vw,44px)/1.05 Anton,Impact,sans-serif;margin:0;letter-spacing:.5px}
 #url{font:800 clamp(16px,1.8vw,26px) Inter,sans-serif;color:var(--gold)}
@@ -48,7 +49,7 @@ footer{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap
 @media(max-width:700px){main{gap:4px}.t{font-size:20px}}
 @media(prefers-reduced-motion:no-preference){.t{transition:filter .15s}}
 </style></head><body>
-<header><h1>Holiday party Jeopardy</h1><div id="url">buzz at buzzer.cgovind.com</div>
+<header><h1>Holiday party Jeopardy</h1><div id="url">buzz at quiz.cgovind.com</div>
 <div class="tools"><button id="final">Final Jeopardy</button><button id="undo">Undo</button><button id="addT">+ Team</button><button id="reset">New game</button></div></header>
 <main id="board"></main>
 <footer id="teams"></footer>
@@ -129,7 +130,8 @@ async function api(path,body){
 function take(s){
  if(s.error)return;
  admin=s.admin;
- $('url').innerHTML=admin?'buzz at buzzer.cgovind.com':'<a href="/accounts/signin?next=/quiz/">log in to run the buzzers</a>';
+ if(!admin){location.replace('/buzzer/');return}
+ document.body.classList.add('host');
  const next=s.buzzes||[];
  let added=false;
  next.forEach(b=>{if(teamOf(b.name)<0){S.teams.push({n:b.name,s:0});added=true}});
