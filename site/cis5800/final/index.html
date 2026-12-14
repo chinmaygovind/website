@@ -74,6 +74,9 @@ code { font-size: 0.8em; background: var(--wash-2); border-radius: 6px; padding:
 .nav button { background: none; border: 0; border-radius: 99px; padding: 0.28rem 0.85rem; color: var(--faint); font-size: 1rem; }
 .nav button:hover { color: var(--fg); }
 .nav button[aria-current="true"] { color: var(--fg); background: var(--wash-2); }
+.pdfs { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; font-size: 0.9rem; color: var(--faint); }
+.pdfs a { color: var(--fg); border: 1px solid var(--hair); border-radius: 99px; padding: 0.15rem 0.7rem; text-decoration: none; }
+.pdfs a:hover { background: var(--wash-2); }
 
 .wrap { max-width: 1180px; margin: 0 auto; padding-left: var(--gut-l); padding-right: var(--gut-r); padding-block: 2.6rem 5rem; }
 
@@ -3511,11 +3514,14 @@ function steps(u) {
   return '<span class="steps">' + [["read", learnDone(u)], ["practice", pracDone(u)], ["exam problems", codeDone(u)]]
     .map(([t, d]) => `<span class="step ${d ? "on" : ""}"><i></i>${t}</span>`).join("") + "</span>";
 }
+const PDFS = [["practice-final.pdf", "practice final (Dec 10)"], ["practice-final-solutions.pdf", "its solutions"],
+  ["dec7-practice.pdf", "Dec 7 practice"], ["dec7-practice-key.pdf", "its answer key"]];
 function topbar() {
   const items = [["home", "units"], ["format", "exam format"], ["mock", "mock final"], ["ref", "formulas"], ["sheet", "memorize"]];
   const cur = view.page === "unit" ? "home" : view.page;
   return `<header class="topbar"><div class="in"><button class="brand" data-go="home"><span class="sq"><i></i><i></i><i></i><i></i></span>cis 5800 · final</button>
-    <nav class="nav">${items.map(([p, t]) => `<button data-go="${p}" aria-current="${cur === p}">${t}</button>`).join("")}</nav></div></header>`;
+    <nav class="nav">${items.map(([p, t]) => `<button data-go="${p}" aria-current="${cur === p}">${t}</button>`).join("")}</nav>
+    <div class="pdfs"><span>practice PDFs:</span>${PDFS.map(([f, t]) => `<a href="pdfs/${f}" target="_blank" rel="noopener">${t}</a>`).join("")}</div></div></header>`;
 }
 function bindGo() { app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go({page: b.dataset.go})); }
 function countdown() {
