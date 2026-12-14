@@ -1014,188 +1014,203 @@ UNITS.push({
         {t: "mc", q: "If points transform as p<sub>B</sub> ∝ H p<sub>A</sub>, lines transform as:", opts: ["l<sub>B</sub> ∝ H⁻ᵀ l<sub>A</sub>", "l<sub>B</sub> ∝ H l<sub>A</sub>", "l<sub>B</sub> ∝ Hᵀ l<sub>A</sub>", "l<sub>B</sub> ∝ H⁻¹ l<sub>A</sub>"], a: 0, why: "0 = l<sub>A</sub>ᵀp<sub>A</sub> = l<sub>A</sub>ᵀH⁻¹Hp<sub>A</sub> = (H⁻ᵀl<sub>A</sub>)ᵀp<sub>B</sub>."}]},
 
     {h: "Recovering a homography from four points", b: () => `
-      <p class="lede">H has 8 degrees of freedom, and each point correspondence (x, y) ↔ (u, v) gives 2 equations. So <b>four point pairs</b> determine H, provided no three of the four points are collinear ("general position").</p>
-      <h4>The course's method: go through the canonical basis</h4>
-      <p>The slides (and your HW2 <span class="mono">est_homography</span>) use a neat construction. First find the homography that sends the four <b>canonical</b> points</p>
+      <p class="lede">You photograph a flat object, like a poster. You know where four of its points are on the poster, and you can see where those four points landed in the photo. That is enough to work out H: the 3×3 matrix that sends every point of the poster to the pixel where it appears.</p>
+      <h4>Why four points</h4>
+      <ul><li>H has 9 entries. Multiplying all of them by the same number gives the same map (the division by the last coordinate cancels it), so only <b>8 numbers</b> actually matter.</li>
+      <li>One matched point gives <b>2 equations</b>: one for where it lands horizontally, one for vertically.</li>
+      <li>8 numbers ÷ 2 equations per point = <b>4 points</b>.</li>
+      <li>Condition: <b>no three of the four points on one straight line</b>. Three points on a line don't give enough independent information to pin H down.</li></ul>
+      <h4>The course's method, step by step (also HW2's est_homography)</h4>
+      <p><b>Step 1: start from four special points.</b> Use</p>
       ${eq("e₁ = (1,0,0),  e₂ = (0,1,0),  e₃ = (0,0,1),  e₄ = (1,1,1)")}
-      <p>to four given points a, b, c, d (homogeneous 3-vectors).</p>
-      <ol><li>H e₁ is the first column of H, so H e₁ ∝ a means column 1 = λ₁a for some unknown scale λ₁. Likewise column 2 = λ₂b, column 3 = λ₃c: <span class="mono">H = [λ₁a  λ₂b  λ₃c]</span>.</li>
-      <li>The fourth point fixes the λ's: H(1,1,1)ᵀ = λ₁a + λ₂b + λ₃c ∝ d, i.e. <span class="mono">[a b c](λ₁, λ₂, λ₃)ᵀ ∝ d</span>.</li>
-      <li>Solve: <span class="mono">(λ₁, λ₂, λ₃)ᵀ ∝ [a b c]⁻¹ d</span>. [a b c] is invertible exactly when a, b, c are not collinear.</li></ol>
+      <p>and find the H that sends them to four given points a, b, c, d (each a homogeneous 3-vector).</p>
+      <ol><li><b>The first three points give the columns.</b> Multiplying H by e₁ = (1, 0, 0) just reads off H's first column. So "H sends e₁ to a" means the first column is a. But a homogeneous point is only known up to scale, so the column is a times some unknown number λ₁. The same goes for the other two:
+      ${eq("H = [λ₁a  λ₂b  λ₃c]   (columns)")}</li>
+      <li><b>The fourth point fixes the three unknown numbers.</b> H times (1, 1, 1) is the sum of H's columns, λ₁a + λ₂b + λ₃c, and it has to land on d:
+      ${eq("[a b c] (λ₁, λ₂, λ₃)ᵀ ∝ d   so   (λ₁, λ₂, λ₃)ᵀ ∝ [a b c]⁻¹ d")}
+      In practice, write out the three equations (one per row) and solve them. [a b c] can be inverted exactly when a, b, c are not on one line.</li></ol>
       ${fig("proj-30", "Columns of H are λ₁a, λ₂b, λ₃c; the fourth point (1,1,1) ↦ d fixes the three scales")}
-      <p>Then to map any four points a, b, c, d to any four points p, q, r, s: build H₁ (canonical → a, b, c, d) and H₂ (canonical → p, q, r, s), and go "back through the canonical basis":</p>
+      <p><b>Step 2: any four points to any four points.</b> To send a, b, c, d to p, q, r, s:</p>
+      <ul><li>build H₁, which sends the special points to a, b, c, d;</li>
+      <li>build H₂, which sends the special points to p, q, r, s;</li>
+      <li>then H₁⁻¹ takes a, b, c, d back to the special points, and H₂ takes those to p, q, r, s:</li></ul>
       ${eq("H ∝ H₂ H₁⁻¹")}
       ${fig("proj-31", "Map a,b,c,d → canonical points with H₁⁻¹, then canonical → p,q,r,s with H₂")}
-      <p><b>Why the fourth point matters:</b> three points only give the columns up to three separate scales; without d you can't tell [a b c] from [2a b c], which is a genuinely different map. The fourth point ties the three scales together, leaving one harmless overall scale.</p>
-      ${worked("Worked example 1: canonical points → (0,0), (2,0), (0,2), (3,3)", `
-        <ol><li>a = (0,0,1), b = (2,0,1), c = (0,2,1), d = (3,3,1).</li>
-        <li>Solve λ₁a + λ₂b + λ₃c = d: the x-row gives 2λ₂ = 3, the y-row 2λ₃ = 3, the last row λ₁ + λ₂ + λ₃ = 1. So λ₂ = λ₃ = 3/2 and λ₁ = −2.</li>
+      <p><b>Why three points are not enough:</b> they tell you which direction each column points, but not how long each column is compared to the others. For example, [a b c] and [2a b c] send e₁, e₂, e₃ to the same three points, but they move every other point differently. The fourth point decides the lengths. What is left is one overall scale for the whole matrix, which doesn't matter.</p>
+      ${worked("Worked example 1: special points → (0,0), (2,0), (0,2), (3,3)", `
+        <ol><li>As homogeneous vectors: a = (0,0,1), b = (2,0,1), c = (0,2,1), d = (3,3,1).</li>
+        <li>Solve λ₁a + λ₂b + λ₃c = d one row at a time. Row 1: 2λ₂ = 3. Row 2: 2λ₃ = 3. Row 3: λ₁ + λ₂ + λ₃ = 1. So λ₂ = λ₃ = 3/2 and λ₁ = −2.</li>
         <li>H = [−2a  (3/2)b  (3/2)c] = ${M([["0","3","0"],["0","0","3"],["−2","3/2","3/2"]])}.</li>
-        <li>Check: H(1,1,1)ᵀ = (3, 3, −2 + 3) = (3, 3, 1) ✓.</li></ol>`)}
-      ${worked("Worked example 2: unit square → trapezoid", `
-        <p>Map (0,0), (1,0), (0,1), (1,1) to (0,0), (4,0), (1,2), (3,2) (a square seen in perspective).</p>
-        <ol><li>H₁ (canonical → square): λ₁(0,0,1) + λ₂(1,0,1) + λ₃(0,1,1) = (λ₂, λ₃, λ₁+λ₂+λ₃) = (1,1,1) gives λ = (−1, 1, 1). H₁ = ${M([["0","1","0"],["0","0","1"],["−1","1","1"]])}, and H₁⁻¹ = ${M([["1","1","−1"],["1","0","0"],["0","1","0"]])}.</li>
-        <li>H₂ (canonical → trapezoid): λ₁(0,0,1) + λ₂(4,0,1) + λ₃(1,2,1) = (4λ₂ + λ₃, 2λ₃, λ₁+λ₂+λ₃) = (3,2,1) gives λ₃ = 1, λ₂ = ½, λ₁ = −½. H₂ = ${M([["0","2","1"],["0","0","2"],["−½","½","1"]])}.</li>
-        <li>H = H₂H₁⁻¹ = ${M([["2","1","0"],["0","2","0"],["0","½","½"]])} ∝ ${M([["4","2","0"],["0","4","0"],["0","1","1"]])}.</li>
-        <li>Check (1,1): H(1,1,1)ᵀ = (6, 4, 2) ∝ (3, 2, 1) ✓. Check (0,1): (2, 4, 2) ∝ (1, 2, 1) ✓.</li>
-        <li>Where does the square's center (½, ½) go? H(½, ½, 1)ᵀ = (3, 2, 1.5) → <b>(2, 4/3)</b>, not (2, 1), the average of the trapezoid's corners. Centers and midpoints are not preserved.</li></ol>`)}
-      <h4>The general DLT (lecture 6, for more than 4 points)</h4>
-      <p>From u = (h₁ᵀx)/(h₃ᵀx), v = (h₂ᵀx)/(h₃ᵀx) (h<sub>i</sub>ᵀ = rows of H, x = (x, y, 1)) cross-multiply to get two linear equations per point in the 9 entries of H:</p>
+        <li>Check the fourth point: H(1,1,1)ᵀ = (3, 3, −2 + 3) = (3, 3, 1), which is (3, 3) ✓.</li></ol>`)}
+      ${worked("Worked example 2: unit square → trapezoid (a square seen in perspective)", `
+        <p>Find H sending (0,0), (1,0), (0,1), (1,1) to (0,0), (4,0), (1,2), (3,2), in that order.</p>
+        <ol><li>H₁ (special points → square): λ₁(0,0,1) + λ₂(1,0,1) + λ₃(0,1,1) = (λ₂, λ₃, λ₁+λ₂+λ₃) must equal (1,1,1), so λ = (−1, 1, 1). H₁ = ${M([["0","1","0"],["0","0","1"],["−1","1","1"]])}, and H₁⁻¹ = ${M([["1","1","−1"],["1","0","0"],["0","1","0"]])}.</li>
+        <li>H₂ (special points → trapezoid): λ₁(0,0,1) + λ₂(4,0,1) + λ₃(1,2,1) = (4λ₂ + λ₃, 2λ₃, λ₁+λ₂+λ₃) must equal (3,2,1), so λ₃ = 1, λ₂ = ½, λ₁ = −½. H₂ = ${M([["0","2","1"],["0","0","2"],["−½","½","1"]])}.</li>
+        <li>H = H₂H₁⁻¹ = ${M([["2","1","0"],["0","2","0"],["0","½","½"]])}, or multiplied by 2: ${M([["4","2","0"],["0","4","0"],["0","1","1"]])}.</li>
+        <li>Check (1,1): H(1,1,1)ᵀ = (6, 4, 2), which is (3, 2) ✓. Check (0,1): (2, 4, 2), which is (1, 2) ✓.</li>
+        <li>Where does the square's center (½, ½) go? H(½, ½, 1)ᵀ = (3, 2, 1.5), which is <b>(2, 4/3)</b>. The trapezoid's "middle" by averaging corners would be (2, 1). So the center of the square does not land in the middle of the trapezoid: perspective does not keep midpoints.</li></ol>`)}
+      <h4>More than four points: the DLT (lecture 6)</h4>
+      <p>With real, slightly noisy matches you use more than 4 points and find the H that fits them all best. This is the <b>DLT</b> (Direct Linear Transform). Write the rows of H as h₁ᵀ, h₂ᵀ, h₃ᵀ and a source point as x = (x, y, 1). A match to the pixel (u, v) means u = (h₁ᵀx)/(h₃ᵀx) and v = (h₂ᵀx)/(h₃ᵀx). Multiply out the denominators to get two equations that are linear in the 9 entries of H (call them h):</p>
       ${eq("(−x, −y, −1, 0, 0, 0, ux, uy, u)·h = 0,   (0, 0, 0, −x, −y, −1, vx, vy, v)·h = 0")}
-      <p>Stack them into A h = 0 and take h = the right singular vector of A with the smallest singular value (‖h‖ = 1 removes the scale). With exactly 4 points this gives the same H as the canonical method; with more, it is a least-squares fit.</p>
-      ${idea("Four points, no three collinear → one H. Canonical method: columns λ₁a, λ₂b, λ₃c with λ = [a b c]⁻¹d; then H = H₂H₁⁻¹. Watch out: always check your H on one of the given points, and remember the answer is only up to scale.")}`,
+      <p>Stack two such rows per match into a matrix A, so A h = 0. h = 0 always solves this and is useless, so require ‖h‖ = 1. The best h is the <b>last column of V</b> in the SVD A = UΣVᵀ (the one with the smallest singular value). With exactly 4 points this gives the same H as the method above; with more points it is a least-squares fit.</p>
+      ${idea("Four matched points, no three on one line, determine H. Method: the columns of H are λ₁a, λ₂b, λ₃c, and the fourth point gives the λ's from [a b c]λ = d. For general points, H = H₂H₁⁻¹. Always check your H on one of the given points, and remember H is only defined up to scale.")}`,
       quick: [
-        {t: "vec", q: "With H = [[4,2,0],[0,4,0],[0,1,1]] (square → trapezoid), where does the point (0, 3) go?", fmt: "x, y", a: [1.5,3], tol: 0.001, why: "H(0, 3, 1)ᵀ = (6, 12, 4) → (1.5, 3). As y grows the image climbs toward the vanishing point (2, 4)."},
+        {t: "vec", q: "H = [[4,2,0],[0,4,0],[0,1,1]] maps the unit square onto a trapezoid. Where does the point (0, 3) go?", fmt: "x, y", a: [1.5,3], tol: 0.001, why: "H(0, 3, 1)ᵀ = (6, 12, 4) → (1.5, 3). As y grows the image climbs toward the vanishing point (2, 4)."},
         {t: "num", q: "How many point correspondences are needed to determine a homography of the plane (no three collinear)?", a: 4, tol: 0, why: "8 degrees of freedom, 2 equations per correspondence."}]},
 
     {h: "The line at infinity, vanishing points and affine maps", b: () => `
-      <p class="lede">Parallel lines meet at a point at infinity. A homography may send that point to a <b>finite</b> point of the image: a <b>vanishing point</b>. It sends the whole line at infinity to a finite line: the <b>horizon</b>. The homographies that refuse to do this are exactly the affine ones, and the practice final asks you to prove it.</p>
-      <h4>Vanishing points and the horizon from H</h4>
-      <p>Write H by columns, H = [h₁ h₂ h₃]. A direction (d₁, d₂) of the source plane is the point (d₁, d₂, 0), and</p>
-      ${eq("H (d₁, d₂, 0)ᵀ = d₁h₁ + d₂h₂   (vanishing point of that direction)")}
-      <p>The image of l<sub>∞</sub> is the line through all of these: <span class="mono">horizon ∝ H⁻ᵀ(0, 0, 1)ᵀ ∝ h₁ × h₂</span>. Every vanishing point of the plane lies on it.</p>
-      ${worked("Worked example: the trapezoid from lesson 4", `
-        <p>H = [[4,2,0],[0,4,0],[0,1,1]].</p>
-        <ol><li>Square's y-direction: H(0,1,0)ᵀ = (2, 4, 1) → vanishing point <b>(2, 4)</b>. Check: the left side (0,0)→(1,2) has slope 2, so at y = 4, x = 2; the right side (4,0)→(3,2) has slope −2, so at y = 4, x = 2 ✓. They meet there.</li>
-        <li>Square's x-direction: H(1,0,0)ᵀ = (4, 0, 0), still at infinity: the horizontal edges stay parallel in the image (bottom y = 0, top y = 2).</li>
-        <li>Horizon: h₁ × h₂ = (4,0,0) × (2,4,1) = (0·1 − 0·4, 0·2 − 4·1, 4·4 − 0·2) = (0, −4, 16) ∝ (0, 1, −4): the line <b>y = 4</b>.</li></ol>`)}
-      ${fig("proj-36", "Two-point perspective (Pélerin, 1505): two families of horizontal edges, two vanishing points on the horizon")}
-      <p><b>Two-point perspective:</b> a building has two families of horizontal parallel edges, so two vanishing points, both on the horizon. If the image plane is vertical (camera not tilted), vertical edges are parallel to it and stay parallel (their vanishing point is at infinity). Tilt the camera and the verticals converge too: three-point perspective.</p>
-      <h4>Affine transformations: bottom row (0, 0, 1)</h4>
-      ${eq("H<sub>affine</sub> = " + M([["H₁₁","H₁₂","H₁₃"],["H₂₁","H₂₂","H₂₃"],["0","0","1"]]) + "  ⇒  (x<sub>B</sub>, y<sub>B</sub>) = A (x<sub>A</sub>, y<sub>A</sub>) + t")}
-      <p>with A the top-left 2×2 block and t = (H₁₃, H₂₃). These are the affine maps of R²: translation [[1,0,t<sub>x</sub>],[0,1,t<sub>y</sub>],[0,0,1]], rotation [[cos θ, −sin θ, 0],[sin θ, cos θ, 0],[0,0,1]], scaling diag(α, β, 1), shears, and compositions. They have 6 DOF. They keep <b>parallel lines parallel</b>, ratios of lengths along a line, and midpoints. They do not keep angles or lengths in general.</p>
+      <p class="lede">Photograph a tiled floor. On the floor, the tile edges running away from you are parallel. In the photo they meet at one point, the <b>vanishing point</b>. Edges running in a different direction meet at a different point. All of the floor's vanishing points lie on one line in the photo: the <b>horizon</b>. This lesson shows how to compute both from H, and which homographies never create a horizon.</p>
+      <h4>Vanishing points from H</h4>
+      <p>A direction on the floor, "move by (d₁, d₂)", is the point at infinity (d₁, d₂, 0). Send it through H, whose columns are h₁, h₂, h₃:</p>
+      ${eq("H (d₁, d₂, 0)ᵀ = d₁h₁ + d₂h₂")}
+      <p>The 0 removes the third column. If the result has a nonzero last entry, it is an ordinary pixel: that direction's <b>vanishing point</b>. If the last entry is 0, those floor lines stay parallel in the photo.</p>
+      <h4>The horizon from H</h4>
+      <p>The floor's x-direction (1, 0, 0) vanishes at h₁, and its y-direction (0, 1, 0) at h₂. The horizon is the line through them:</p>
+      ${eq("horizon ∝ h₁ × h₂   (the same line as H⁻ᵀ(0, 0, 1)ᵀ)")}
+      ${worked("Worked example: vanishing points of a square seen in perspective", `
+        <p>H = [[4,2,0],[0,4,0],[0,1,1]] maps the unit square (0,0), (1,0), (0,1), (1,1) to the trapezoid (0,0), (4,0), (1,2), (3,2).</p>
+        <ol><li>Square's y-direction: H(0,1,0)ᵀ = (2, 4, 1), the pixel <b>(2, 4)</b>. Check: the left side goes (0,0) → (1,2) (slope 2) and reaches x = 2 at y = 4; the right side goes (4,0) → (3,2) (slope −2) and also reaches x = 2 at y = 4 ✓. Both sides meet there.</li>
+        <li>Square's x-direction: H(1,0,0)ᵀ = (4, 0, 0). The last entry is 0, so the horizontal edges stay parallel in the image (bottom at y = 0, top at y = 2).</li>
+        <li>Horizon: h₁ × h₂ = (4,0,0) × (2,4,1) = (0·1 − 0·4, 0·2 − 4·1, 4·4 − 0·2) = (0, −4, 16), which divides to (0, 1, −4): the line <b>y = 4</b>.</li></ol>`)}
+      ${fig("proj-36", "A building drawn in two-point perspective: two sets of horizontal edges, two vanishing points, both on the horizon")}
+      <p><b>A building seen at its corner:</b> the edges along the left wall and the edges along the right wall are two different horizontal directions, so they give two vanishing points, both on the horizon. If the camera is level, vertical edges stay vertical in the photo. If the camera tilts up or down, the vertical edges also start to meet, at a third vanishing point.</p>
+      <h4>Affine maps: no perspective at all</h4>
+      <p>Some maps only stretch, rotate, slide or slant (shear) a picture, like a scan of a document, or a photo of a poster taken perfectly straight on. These are the <b>affine</b> maps. As homographies they have bottom row (0, 0, 1):</p>
+      ${eq("H<sub>affine</sub> = " + M([["H₁₁","H₁₂","H₁₃"],["H₂₁","H₂₂","H₂₃"],["0","0","1"]]) + "  so  (x<sub>B</sub>, y<sub>B</sub>) = A (x<sub>A</sub>, y<sub>A</sub>) + t")}
+      <p>Here A is the top-left 2×2 block and t = (H₁₃, H₂₃). Examples: a slide by (t<sub>x</sub>, t<sub>y</sub>) is [[1,0,t<sub>x</sub>],[0,1,t<sub>y</sub>],[0,0,1]]; a rotation by θ is [[cos θ, −sin θ, 0],[sin θ, cos θ, 0],[0,0,1]]; a stretch is diag(α, β, 1). Affine maps have 6 numbers. They keep <b>parallel lines parallel</b>, keep midpoints, and keep ratios of lengths measured along one line. They do not in general keep angles or lengths.</p>
       ${fig("proj-38", "Homographies that keep points at infinity at infinity have bottom row (0, 0, 1): they are affine")}
-      <h4>Theorem (practice final Q3b): H maps the line at infinity to itself ⇔ H is affine</h4>
-      <p><b>(⇐) Affine maps keep infinity at infinity.</b></p>
-      <ol><li>Let H have last row (0, 0, h₃₃) with h₃₃ ≠ 0 (scale it to 1).</li>
-      <li>Take any point at infinity p = (x, y, 0). The last entry of Hp is 0·x + 0·y + h₃₃·0 = 0, so Hp is at infinity.</li>
-      <li>And a finite point (x, y, 1) gets last entry h₃₃ ≠ 0, so it stays finite.</li></ol>
-      <p><b>(⇒) If every point at infinity maps to a point at infinity, the last row is (0, 0, h₃₃).</b></p>
+      <h4>Theorem (practice final Q3b): H keeps every point at infinity at infinity exactly when H is affine</h4>
+      <p><b>Direction 1: an affine H keeps points at infinity at infinity.</b></p>
+      <ol><li>Let H's last row be (0, 0, h₃₃) with h₃₃ ≠ 0 (divide H by h₃₃ to make it 1).</li>
+      <li>Take any point at infinity p = (x, y, 0). The last entry of Hp is 0·x + 0·y + h₃₃·0 = 0, so Hp is also at infinity.</li>
+      <li>An ordinary point (x, y, 1) gets last entry h₃₃ ≠ 0, so it stays an ordinary point.</li></ol>
+      <p><b>Direction 2: if H keeps every point at infinity at infinity, its last row is (0, 0, h₃₃).</b></p>
       <ol><li>Write H's last row as (h₃₁, h₃₂, h₃₃). For p = (x, y, 0), the last entry of Hp is h₃₁x + h₃₂y.</li>
-      <li>We need h₃₁x + h₃₂y = 0 <b>for every</b> x, y. Take p = (1, 0, 0): h₃₁ = 0. Take p = (0, 1, 0): h₃₂ = 0.</li>
-      <li>Now the last row is (0, 0, h₃₃). Expanding the determinant along that row, det H = h₃₃·(H₁₁H₂₂ − H₁₂H₂₁). A homography is invertible, so det H ≠ 0, so <b>h₃₃ ≠ 0</b>.</li>
-      <li>Scale H by 1/h₃₃ (allowed, H is defined up to scale): the last row is (0, 0, 1). That is the affine form. ∎</li></ol>
-      <p><b>Same proof with lines</b> (a slicker version): H sends l<sub>∞</sub> to H⁻ᵀl<sub>∞</sub>. That equals μ·l<sub>∞</sub> ⇔ l<sub>∞</sub> = μHᵀl<sub>∞</sub> ⇔ Hᵀ(0, 0, 1)ᵀ ∝ (0, 0, 1)ᵀ. But Hᵀ(0, 0, 1)ᵀ is the last row of H. So the last row must be ∝ (0, 0, 1).</p>
-      <p><b>Consequence:</b> parallel lines meet on l<sub>∞</sub>; an affine map keeps their meeting point on l<sub>∞</sub>, so they stay parallel. A non-affine homography moves l<sub>∞</sub> to a finite horizon and makes them converge.</p>
-      ${idea("Vanishing point of direction d = H(d₁, d₂, 0). Horizon = H⁻ᵀ(0,0,1) ∝ h₁ × h₂. Affine ⇔ last row (0, 0, 1) ⇔ l<sub>∞</sub> maps to itself. Watch out: in the proof, say why h₃₃ ≠ 0 (invertibility). The professor stressed that \"any old a, b, c, d, e, f\" is not enough: the matrix must be invertible.")}`,
+      <li>This must be 0 <b>for every</b> x and y. Try p = (1, 0, 0): h₃₁ = 0. Try p = (0, 1, 0): h₃₂ = 0.</li>
+      <li>So the last row is (0, 0, h₃₃). Expanding the determinant along that row gives det H = h₃₃·(H₁₁H₂₂ − H₁₂H₂₁). H is invertible, so det H ≠ 0, so <b>h₃₃ ≠ 0</b>.</li>
+      <li>Divide H by h₃₃ (allowed, since H is only defined up to scale). The last row becomes (0, 0, 1): the affine form. ∎</li></ol>
+      <p><b>A shorter proof using lines:</b> H sends the line at infinity l<sub>∞</sub> = (0, 0, 1) to H⁻ᵀl<sub>∞</sub>. That is l<sub>∞</sub> again exactly when Hᵀ(0, 0, 1)ᵀ ∝ (0, 0, 1)ᵀ. But Hᵀ(0, 0, 1)ᵀ is H's last row, so the last row must be a multiple of (0, 0, 1).</p>
+      <p><b>What this means:</b> parallel lines meet at a point at infinity. An affine map keeps that meeting point at infinity, so the lines stay parallel. Any other homography moves it to an ordinary pixel, so the lines visibly converge.</p>
+      ${idea("Vanishing point of floor direction (d₁, d₂) = H(d₁, d₂, 0) = d₁h₁ + d₂h₂. Horizon = h₁ × h₂. Affine means last row (0, 0, 1), which is exactly the case where nothing at infinity moves to a finite pixel. In the proof, say why h₃₃ ≠ 0: H is invertible. The professor stressed that the invertibility step is needed.")}`,
       quick: [
         {t: "mc", q: "Which of these is guaranteed to keep parallel lines parallel?", opts: ["[[2, 1, 5], [0, 3, −1], [0, 0, 1]]", "[[1, 0, 0], [0, 1, 0], [0, 1, 1]]", "[[1, 0, 0], [0, 1, 0], [1, 0, 1]]", "Any invertible 3×3 matrix"], a: 0, why: "Only the first has last row (0, 0, 1) (affine), which maps the line at infinity to itself. The others have a nonzero h₃₁ or h₃₂ and create a finite horizon."},
         {t: "num", q: "H = [[1,0,0],[0,1,0],[0,1,1]]. The image of the line at infinity is the horizontal line y = ?", a: 1, tol: 0, why: "A point at infinity (x, y, 0) maps to (x, y, y) ∝ (x/y, 1, 1): every one lands on y = 1. Equivalently Hᵀ⁻¹(0,0,1) = (0, −1, 1): −y + 1 = 0."}]},
 
     {h: "What projection preserves: the cross ratio", b: () => `
-      <p class="lede">The guest lecture's big question: a TV broadcaster wants to draw the first-down line at the right place on the field, a referee wants to know if a player is offside. Perspective destroys lengths, ratios and even midpoints. One number survives: the <b>cross ratio</b> of four collinear points.</p>
-      ${fig("xratio-2", "The motivating problem: locate the blue line in yards, then draw the yellow line 10 yards ahead")}
-      <h4>Midpoints: preserved by parallel projection, not by perspective</h4>
+      <p class="lede">Photograph four evenly spaced lane markers on a straight road going away from you. In the photo the gaps between them shrink with distance. So the photo changes distances, changes ratios of distances, and doesn't even keep the middle marker in the middle. One combination of the four distances comes out the same in the world and in the photo. It is called the <b>cross ratio</b>, and it is what lets you measure along a road from a single photo.</p>
+      ${fig("xratio-2", "A sports broadcast wants to draw a line on the field at a known distance: that needs measurement from the image")}
+      <h4>Midpoints: kept by a straight-on view, lost in perspective</h4>
       ${fig("xratio-7", "Parallel projection between planes keeps the midpoint B of AC as the midpoint Q of PR")}
       ${fig("xratio-8", "Central (perspective) projection through O: R is the midpoint of PQ, but its image is not the midpoint")}
-      <p>Parallel projection is an affine map, and affine maps keep ratios along a line (lesson 5). Perspective projection is a general homography and does not. The round table in the lecture photo is a circle seen as an ellipse: even "radius left = radius right" fails.</p>
-      <h4>Definition (the course's form)</h4>
-      <p>For four collinear points A, B, C, D, with AC meaning the <b>signed</b> distance from A to C along the line:</p>
+      <p>Projecting with parallel rays (a straight-on, no-perspective view) is an affine map, and affine maps keep ratios along a line (previous lesson). A real camera projects through one point, which is a general homography, and that does not keep ratios. A round table photographed at an angle looks like an oval: its center is no longer halfway between the near and far edges in the photo.</p>
+      <h4>Definition</h4>
+      <p>Take four points A, B, C, D on one line. Write AC for the <b>signed distance</b> from A to C: pick one direction along the line as positive, then AC = (position of C) − (position of A). The course's cross ratio is</p>
       ${eq("CR(A, B, C, D) = (AC / AD) : (BC / BD) = (AC · BD) / (AD · BC)")}
-      ${eq("CR(A, B, C, D) = CR(A′, B′, C′, D′)   for any perspective image")}
+      <p>The theorem: if A′, B′, C′, D′ are the four points' positions in a photo,</p>
+      ${eq("CR(A, B, C, D) = CR(A′, B′, C′, D′)")}
       ${fig("xratio-11", "Four rays from U cut two lines in A,B,C,D and A′,B′,C′,D′: same cross ratio")}
-      <p>Memorize: four <b>equally spaced</b> points at 0, 1, 2, 3 have CR = (2/3)/(1/2) = <b>4/3</b>.</p>
-      <h4>Proof of invariance, step by step (the slides' proof)</h4>
-      <ol><li><b>Points on a line as RP¹ vectors.</b> A point at position x on a line is the 2-vector (x, 1). The distance between two points is a 2×2 determinant:
+      <p><b>Value to memorize:</b> four equally spaced points at 0, 1, 2, 3 give AC = 2, AD = 3, BC = 1, BD = 2, so CR = (2/3) : (1/2) = <b>4/3</b>.</p>
+      <h4>Proof that it doesn't change (the slides' proof)</h4>
+      <ol><li><b>Write each point on the line as a 2-vector.</b> A point at position x becomes (x, 1), the same "add a 1" idea as before, one dimension lower. The distance between two points is then a 2×2 determinant:
       ${eq("x<sub>i</sub> − x<sub>j</sub> = det " + M([["x<sub>i</sub>","x<sub>j</sub>"],["1","1"]]) + " = |X<sub>i</sub>  X<sub>j</sub>|")}</li>
-      <li><b>Projection from one line to another is a 1-D homography.</b> There is an invertible 2×2 matrix H (H ∈ GL(2)) with A′ ∝ HA, B′ ∝ HB, and so on. (Why: it is the reference-plane argument of lesson 3, one dimension lower. With U as origin, a point of line 1 is the ray [q₁ o₁](x, 1)ᵀ, a point of line 2 is [q₂ o₂](x′, 1)ᵀ, and the same ray gives (x′, 1) ∝ [q₂ o₂]⁻¹[q₁ o₁](x, 1).)</li>
-      <li><b>Fix the scale.</b> HA usually doesn't end in 1, so write <span class="mono">A′ = λ<sub>A</sub>HA</span> with the number λ<sub>A</sub> chosen to make the second entry 1. Same for λ<sub>B</sub>, λ<sub>C</sub>, λ<sub>D</sub>.</li>
-      <li><b>How one distance changes.</b>
+      <li><b>Projecting one line onto another is a 2×2 homography.</b> There is an invertible 2×2 matrix H with A′ ∝ HA, B′ ∝ HB, and so on. (Same reason as for planes: each point of line 1 sits on a ray from the projection center, and that ray hits line 2 at one point. Describing the same ray from both lines gives a 2×2 matrix.)</li>
+      <li><b>Fix the scale.</b> HA usually doesn't end in 1. Write <span class="mono">A′ = λ<sub>A</sub>HA</span>, where λ<sub>A</sub> is whatever number makes the second entry 1. Do the same for B, C, D.</li>
+      <li><b>See how one distance changes.</b>
       ${eq("|A′ B′| = |λ<sub>A</sub>HA  λ<sub>B</sub>HB| = |H [A B] diag(λ<sub>A</sub>, λ<sub>B</sub>)| = λ<sub>A</sub>λ<sub>B</sub>·|H|·|A B|")}
-      (det of a product = product of dets.)</li>
-      <li><b>Plug into the cross ratio.</b>
+      (The determinant of a product is the product of the determinants.) So each distance gets multiplied by |H| and by the λ's of its two endpoints.</li>
+      <li><b>Put that into the cross ratio.</b>
       ${eq("(|A′C′|·|B′D′|) / (|A′D′|·|B′C′|) = (λ<sub>A</sub>λ<sub>C</sub>|H||AC| · λ<sub>B</sub>λ<sub>D</sub>|H||BD|) / (λ<sub>A</sub>λ<sub>D</sub>|H||AD| · λ<sub>B</sub>λ<sub>C</sub>|H||BC|)")}
-      Top: λ<sub>A</sub>λ<sub>B</sub>λ<sub>C</sub>λ<sub>D</sub>|H|². Bottom: λ<sub>A</sub>λ<sub>B</sub>λ<sub>C</sub>λ<sub>D</sub>|H|². Every point appears exactly once on top and once on the bottom, so all the λ's and |H|² cancel, leaving (|AC|·|BD|)/(|AD|·|BC|). ∎</li></ol>
+      Top: λ<sub>A</sub>λ<sub>B</sub>λ<sub>C</sub>λ<sub>D</sub>|H|². Bottom: λ<sub>A</sub>λ<sub>B</sub>λ<sub>C</sub>λ<sub>D</sub>|H|². Each of the four points appears once on top and once on the bottom, so every λ and the |H|² cancel. What remains is (|AC|·|BD|)/(|AD|·|BC|), the original cross ratio. ∎</li></ol>
       ${fig("xratio-13", "The key identity: |A′ B′| = λ<sub>A</sub>λ<sub>B</sub>|H||A B|")}
       ${fig("xratio-14", "Substituting into the cross ratio: the λ's and |H| cancel")}
-      <p><b>The same proof with plain algebra.</b> A 1-D homography is x′ = (ax + b)/(cx + d) with ad − bc ≠ 0. Then</p>
+      <p><b>The same proof in plain algebra.</b> A 2×2 homography on a line is x′ = (ax + b)/(cx + d), with ad − bc ≠ 0. Putting two such fractions over a common denominator gives</p>
       ${eq("x′<sub>i</sub> − x′<sub>j</sub> = (ad − bc)(x<sub>i</sub> − x<sub>j</sub>) / ((cx<sub>i</sub> + d)(cx<sub>j</sub> + d))")}
-      <p>(put the two fractions over a common denominator; the ac and bd terms cancel). In CR each factor (cx + d) for A, B, C, D appears once above and once below, and (ad − bc)² cancels. Note why a <b>plain</b> ratio like AC/BC is not invariant: (cx<sub>A</sub>+d) and (cx<sub>B</sub>+d) don't cancel. You need four points so that every factor appears on both sides.</p>
-      ${worked("Worked example: check invariance (and see the midpoint fail)", `
-        <p>Points at 0, 2, 4, 6 on a line are projected by x′ = x/(x + 1) (that is H = [[1,0],[1,1]]).</p>
-        <ol><li>Images: 0, 2/3, 4/5, 6/7.</li>
-        <li>World CR: AC = 4, AD = 6, BC = 2, BD = 4: (4/6)/(2/4) = <b>4/3</b> (equally spaced!).</li>
-        <li>Image CR: A′C′ = 4/5, A′D′ = 6/7, B′C′ = 4/5 − 2/3 = 2/15, B′D′ = 6/7 − 2/3 = 4/21. (4/5 ÷ 6/7) ÷ (2/15 ÷ 4/21) = (14/15) ÷ (7/10) = <b>4/3</b> ✓.</li>
+      <p>In the cross ratio, each point's factor (cx + d) appears once on top and once on the bottom, and (ad − bc)² cancels. This also shows why a ratio of just two distances, like AC/BC, does change: the factors for A and B don't cancel. You need four points so that every factor appears on both sides.</p>
+      ${worked("Worked example: check that it doesn't change (and that the midpoint does)", `
+        <p>Points at 0, 2, 4, 6 on a line are projected by x′ = x/(x + 1), which is H = [[1,0],[1,1]].</p>
+        <ol><li>Their images: 0, 2/3, 4/5, 6/7.</li>
+        <li>World cross ratio: AC = 4, AD = 6, BC = 2, BD = 4, so (4/6) : (2/4) = <b>4/3</b> (they are equally spaced).</li>
+        <li>Image cross ratio: A′C′ = 4/5, A′D′ = 6/7, B′C′ = 4/5 − 2/3 = 2/15, B′D′ = 6/7 − 2/3 = 4/21. So (4/5 ÷ 6/7) ÷ (2/15 ÷ 4/21) = (14/15) ÷ (7/10) = <b>4/3</b> ✓.</li>
         <li>But B = 2 is the midpoint of A = 0 and C = 4, while its image 2/3 is not the midpoint of 0 and 4/5 (that would be 2/5).</li></ol>`)}
-      ${idea("CR(A,B,C,D) = (AC/AD) : (BC/BD). It is the same in the world and in the image. Proof: distances are 2×2 determinants; each point picks up its own scale λ and every distance picks up |H|; each appears equally often above and below. Watch out: the value depends on the order of the letters. Any order works as long as you use the same order in the world and in the image, and use signed distances.")}`,
+      ${idea("CR(A,B,C,D) = (AC/AD) : (BC/BD) has the same value in the world and in any photo. Why: in the 2-vector form, each distance picks up |H| and one λ per endpoint, and in the cross ratio every λ and |H| appears equally often on top and bottom. The value depends on the order of the letters, so use the same order in the world and in the photo, and use signed distances.")}`,
       quick: [
         {t: "num", q: "World points A, B, C, D at positions 0, 1, 3, 4 on a line. CR(A,B,C,D) = (AC/AD):(BC/BD) = ?", a: 1.125, tol: 0.001, why: "AC = 3, AD = 4, BC = 2, BD = 3: (3/4)/(2/3) = 9/8 = 1.125."}]},
 
     {h: "A point at infinity: vanishing points from equally spaced markers", b: () => `
-      <p class="lede">When one of the four world points is at infinity, the cross ratio collapses to a plain ratio of lengths. Its image is the vanishing point, which is finite. That single fact lets you (1) measure ratios on the ground if you know the vanishing point, and (2) find the vanishing point if you know ratios on the ground. Practice-final Q3(c) is exactly this.</p>
-      <h4>Why the cross ratio becomes a ratio</h4>
-      <p>Let D slide off to infinity along the line. Then AD and BD both become huge and differ by the fixed AB, so AD/BD → 1:</p>
-      ${eq("CR(A, B, C, ∞) = (AC/AD) : (BC/BD) → AC / BC")}
-      <p>In the image, D′ is the vanishing point V of the line's direction: an ordinary finite point. So</p>
+      <p class="lede">Look down a straight road. The point "infinitely far along the road" is not a real place, but in the photo it is an ordinary pixel: the vanishing point, where the road's edges meet. Using it as one of the four points makes the cross ratio much simpler. Practice final Q3(c) is exactly this.</p>
+      <h4>Why the cross ratio becomes a plain ratio</h4>
+      <p>Let D be infinitely far along the line. Then AD and BD are both huge, and they differ only by the fixed distance AB, so AD/BD gets closer and closer to 1. In the world:</p>
+      ${eq("CR(A, B, C, D at infinity) = (AC/AD) : (BC/BD) → AC / BC")}
+      <p>In the photo, D′ is the vanishing point V, an ordinary pixel. So</p>
       ${eq("(A′C′ / A′V) : (B′C′ / B′V) = AC / BC")}
       ${fig("xratio-17", "D is at infinity on the ground, but D′ is a finite point on the horizon: the cross ratio becomes AC/BC")}
-      <h4>Use 1: a known vanishing point gives ground ratios</h4>
-      ${fig("xratio-18", "Train example: knowing the vanishing point D′, image distances give AC/BC in the world")}
-      <p>Slide example: on the drawing A′C′ = 4, A′D′ = 8, B′C′ = 2, B′D′ = 6 (cm), so (4/8):(2/6) = 1.5 = AC/BC. With AC = 50 km, BC = 50/1.5 ≈ 33.3 km.</p>
-      <h4>Use 2: known ground ratios give the vanishing point</h4>
+      <h4>Use 1: if you know the vanishing point, you can measure ratios on the ground</h4>
+      ${fig("xratio-18", "Knowing the vanishing point D′, distances in the picture give AC/BC in the world")}
+      <p>Slide example: on the drawing A′C′ = 4, A′D′ = 8, B′C′ = 2, B′D′ = 6 (cm), so (4/8) : (2/6) = 1.5 = AC/BC. If AC = 50 km in the world, then BC = 50/1.5 ≈ 33.3 km.</p>
+      <h4>Use 2: if you know ratios on the ground, you can find the vanishing point</h4>
       ${fig("xratio-19", "If A,B,C are equally spaced on the ground, AC/BC = 2, and A′,B′,C′ in pixels pin down D′")}
-      <p>Do it for two ground directions and you get two vanishing points; the line through them is the horizon, found without any parallel lines in the picture.</p>
+      <p>Do this for two different directions on the ground and you get two vanishing points. The line through them is the horizon. This works even if the photo has no visible parallel lines.</p>
       ${fig("xratio-20", "Two known ratios give two vanishing points D′ and D″, and so the horizon")}
-      ${worked("Worked example: practice-final Q3(c), every step", `
+      ${worked("Worked example: practice final Q3(c), every step", `
         <p>Three equally spaced markers on a straight road appear at 0, 60 and 100 pixels along the road's image line. Find the vanishing point, and where a fourth equally spaced marker appears.</p>
-        <ol><li><b>Draw it.</b> A′ = 0, B′ = 60, C′ = 100, vanishing point V at unknown position v. The gaps shrink (60, then 40), so the road recedes in the + direction and v > 100.</li>
-        <li><b>World side.</b> Markers at 0, 1, 2 and V at infinity: CR(A, B, C, V) = AC/BC = 2/1 = 2.</li>
+        <ol><li><b>Draw it.</b> A′ = 0, B′ = 60, C′ = 100, and the vanishing point V at an unknown position v. The gaps shrink (60, then 40), so the road goes away from the camera in the + direction, and v > 100.</li>
+        <li><b>World side.</b> Markers at 0, 1, 2 and V infinitely far: CR(A, B, C, V) = AC/BC = 2/1 = 2.</li>
         <li><b>Image side.</b> A′C′ = 100, B′C′ = 40, A′V = v, B′V = v − 60:
         ${eq("(100 / v) : (40 / (v − 60)) = 100(v − 60) / (40v) = 2")}</li>
-        <li>Solve: 100v − 6000 = 80v ⇒ 20v = 6000 ⇒ <b>v = 300 px</b>.</li>
-        <li><b>Fourth marker D</b> (world position 3) at unknown image position x. Use A, B, D, V: world AD/BD = 3/2. Image: (x / 300) : ((x − 60)/240) = 3/2, i.e. (x/(x − 60))·(240/300) = 3/2.</li>
-        <li>So x/(x − 60) = 15/8 ⇒ 8x = 15x − 900 ⇒ <b>x = 900/7 ≈ 128.6 px</b>.</li>
-        <li><b>Check without V</b> (the way the professor set it up in review): CR(A,B,C,D) for equal spacing is 4/3. Image: (100/x) : (40/(x − 60)) = 100(x − 60)/(40x) = 4/3 ⇒ 300x − 18000 = 160x ⇒ x = 18000/140 = 900/7 ✓.</li>
-        <li>Sanity: 0, 60, 100, 128.6: gaps 60, 40, 28.6 keep shrinking toward 300 ✓.</li></ol>`)}
-      <p><b>A shortcut you can derive (not on the slides):</b> markers at image positions 0, a, b with equal world spacing satisfy (b/(b − a))·((v − a)/v) = 2, so</p>
+        <li>Solve: 100v − 6000 = 80v, so 20v = 6000, so <b>v = 300 px</b>.</li>
+        <li><b>Fourth marker D</b> (world position 3) at an unknown image position x. Use A, B, D, V. World: AD/BD = 3/2. Image: (x / 300) : ((x − 60)/240) = 3/2, i.e. (x/(x − 60))·(240/300) = 3/2.</li>
+        <li>So x/(x − 60) = 15/8, so 8x = 15x − 900, so <b>x = 900/7 ≈ 128.6 px</b>.</li>
+        <li><b>Check without V</b> (the way the professor set it up in the review): four equally spaced points have CR = 4/3. Image: (100/x) : (40/(x − 60)) = 100(x − 60)/(40x) = 4/3, so 300x − 18000 = 160x, so x = 18000/140 = 900/7 ✓.</li>
+        <li>Sanity check: positions 0, 60, 100, 128.6 have gaps 60, 40, 28.6, which keep shrinking toward 300 ✓.</li></ol>`)}
+      <p><b>A shortcut you can derive (not on the slides):</b> three equally spaced markers at image positions 0, a, b satisfy (b/(b − a))·((v − a)/v) = 2, which solves to</p>
       ${eq("v = a·b / (2a − b)")}
-      <p>Check: a = 60, b = 100 → 6000/20 = 300 ✓. If 2a = b (equal gaps in the image) v is infinite: the road is parallel to the image plane. Derive it on the exam rather than quoting it.</p>
+      <p>Check: a = 60, b = 100 gives 6000/20 = 300 ✓. If 2a = b (equal gaps in the image), v is infinite: the road runs parallel to the image, straight across the view. On the exam, derive it rather than quoting it.</p>
       ${worked("Worked example: markers at 0, 40, 60", `
-        <ol><li>Vanishing point: (60/v) : (20/(v − 40)) = 2 ⇒ 60(v − 40) = 40v ⇒ <b>v = 120</b>. (Shortcut: 40·60/(80 − 60) = 120 ✓.)</li>
-        <li>Fourth marker: (x/(x − 40))·(80/120) = 3/2 ⇒ x/(x − 40) = 9/4 ⇒ 4x = 9x − 360 ⇒ <b>x = 72</b>.</li>
-        <li>Fifth marker (world 4): AE/BE = 4/3: (x/(x − 40))·(2/3) = 4/3 ⇒ x/(x − 40) = 2 ⇒ <b>x = 80</b>. Sequence 0, 40, 60, 72, 80, … → 120.</li></ol>`)}
-      <h4>All four points finite: the car on the road (slide)</h4>
+        <ol><li>Vanishing point: (60/v) : (20/(v − 40)) = 2, so 60(v − 40) = 40v, so <b>v = 120</b>. (Shortcut: 40·60/(80 − 60) = 120 ✓.)</li>
+        <li>Fourth marker: (x/(x − 40))·(80/120) = 3/2, so x/(x − 40) = 9/4, so 4x = 9x − 360, so <b>x = 72</b>.</li>
+        <li>Fifth marker (world position 4): AE/BE = 4/3, so (x/(x − 40))·(2/3) = 4/3, so x/(x − 40) = 2, so <b>x = 80</b>. The positions go 0, 40, 60, 72, 80, … and approach 120.</li></ol>`)}
+      <h4>When all four points are ordinary: the car on the road (slide)</h4>
       ${fig("xratio-15", "Distances along a road: 4 km sign A, 2 km sign B, car C, intersection D")}
       ${worked("Worked example: how far is the car from the intersection?", `
-        <p>World: A = 4 km sign, B = 2 km sign, D = intersection, C = car, unknown CD = x. So AD = 4, BD = 2, AC = 4 − x, BC = 2 − x. Image: A′D′ = 300, A′C′ = 275, B′C′ = 50 px, so B′D′ = A′D′ − A′B′ = 300 − (275 − 50) = 75.</p>
-        <ol><li>Image CR: (275/300) : (50/75) = 0.9167/0.6667 = <b>1.375</b>.</li>
-        <li>World CR: ((4 − x)/4) : ((2 − x)/2) = (4 − x)/(2(2 − x)).</li>
-        <li>Set equal: 4 − x = 2.75(2 − x) = 5.5 − 2.75x ⇒ 1.75x = 1.5 ⇒ <b>x = 0.857 km</b>.</li></ol>`)}
-      ${idea("Point at infinity in the world ⇒ its image is a vanishing point, and the cross ratio reduces to AC/BC. Equally spaced A, B, C: AC/BC = 2. Watch out: B′V = v − 60, not v; measure every image distance from the right point, and draw the picture first (the professor gives credit for a consistent picture).")}`,
+        <p>World: A is a sign 4 km before the intersection, B a sign 2 km before it, D the intersection, C the car, and x the unknown distance CD. So AD = 4, BD = 2, AC = 4 − x, BC = 2 − x. Image: A′D′ = 300, A′C′ = 275, B′C′ = 50 px, so A′B′ = 275 − 50 = 225 and B′D′ = 300 − 225 = 75.</p>
+        <ol><li>Image cross ratio: (275/300) : (50/75) = 0.9167/0.6667 = <b>1.375</b>.</li>
+        <li>World cross ratio: ((4 − x)/4) : ((2 − x)/2) = (4 − x)/(2(2 − x)).</li>
+        <li>Set them equal: 4 − x = 2.75(2 − x) = 5.5 − 2.75x, so 1.75x = 1.5, so <b>x ≈ 0.857 km</b>.</li></ol>`)}
+      ${idea("If one of the four points is infinitely far away in the world, its photo position is the vanishing point, and the cross ratio reduces to AC/BC. For three equally spaced points A, B, C, AC/BC = 2. Watch out: B′V = v − 60, not v. Measure every image distance between the right two points, and draw the picture first (the professor gives credit for a consistent picture).")}`,
       quick: [
         {t: "num", q: "Equally spaced markers appear at 0, 50 and 80 pixels along a road's image. Where is the vanishing point?", a: 200, tol: 0.5, why: "(80/v) : (30/(v − 50)) = 2 ⇒ 80(v − 50) = 60v ⇒ 20v = 4000 ⇒ v = 200. (Shortcut ab/(2a − b) = 4000/20.)"}]},
 
     {h: "Single-view metrology: height transfer", b: () => `
-      <p class="lede">From one photo (or a painting) and no camera calibration, you can measure the height of a person if you know the height of something else standing on the same ground. The tools are the horizon, a vertical vanishing point and one cross ratio.</p>
-      ${fig("xratio-21", "Piero della Francesca's Flagellation: the statue is 180 cm, how tall is the man?")}
+      <p class="lede">One photo shows a person and a statue of known height standing on the same flat ground. How tall is the person? Comparing their heights in pixels doesn't work, because whichever one is farther away looks smaller. The fix: move the statue's height over to where the person stands, using lines parallel to the ground, then compare the two heights on the person's own vertical line with one cross ratio. No camera calibration is needed.</p>
+      ${fig("xratio-21", "A painting with a 180 cm statue: how tall is the man?")}
       <h4>The five steps</h4>
-      <ol><li><b>Find the horizon</b> (the image of the ground's line at infinity), e.g. from two vanishing points of ground directions such as floor-tile edges. The slides assume it is horizontal.</li>
-      <li><b>Connect the feet.</b> The line through the statue's base S and the man's feet M is a line on the ground; it meets the horizon at A, the vanishing point of the ground direction S→M.</li>
+      <ol><li><b>Find the horizon</b>: the line through two vanishing points of ground directions, for example from floor-tile edges. The slides assume the horizon is horizontal in the image.</li>
+      <li><b>Connect the feet.</b> Draw the line through the statue's base S and the person's feet M. It lies on the ground, so it heads toward a vanishing point on the horizon. Call the point where it hits the horizon A.</li>
       ${fig("xratio-23", "The line through both feet meets the horizon at A")}
-      <li><b>Transfer the height.</b> Draw the line from A through the statue's top T, and let it hit the man's vertical line at B. In 3-D, line TB passes through the same point at infinity as SM, so TB is parallel to SM: STBM is a parallelogram and <b>MB equals the statue's height</b> in the world (but not in pixels).</li>
+      <li><b>Move the statue's height over.</b> Draw the line from A through the statue's top T, and extend it until it hits the person's vertical line. Call that point B. In the real world, the line T→B goes toward the same vanishing point as S→M, so it is parallel to the ground line S→M. That makes S, T, B, M the corners of a parallelogram, so <b>the real height from M up to B equals the statue's height</b>. (In pixels it doesn't, which is the whole point.)</li>
       ${fig("xratio-24", "Line from A through the statue top is parallel to the ground: MB is as tall as the statue")}
-      <li><b>Get the vertical vanishing point V</b>: where the statue's vertical line ST and the man's vertical line MB meet (it may be at infinity if the verticals look parallel).</li>
+      <li><b>Find the vertical vanishing point V</b>: where the statue's vertical line (S to T) and the person's vertical line (M to B) meet when extended. If the vertical lines look parallel in the photo, V is at infinity.</li>
       ${fig("xratio-26", "S T and M B meet at the vertical vanishing point V (may be at infinity)")}
-      <li><b>Cross ratio on the man's vertical line.</b> Points M (feet), B, H (head), V. In the world V is at infinity, so
-      ${eq("CR(H, B, M, V) = (HM / HV) : (BM / BV)  →  HM / BM   (world)")}
-      and you compute the same CR from pixels. Then height of man = (HM/BM) × height of statue.</li></ol>
+      <li><b>Use one cross ratio on the person's vertical line</b>, with the four points M (feet), B, H (head) and V. In the world, V is infinitely far up, so
+      ${eq("CR(H, B, M, V) = (HM / HV) : (BM / BV)  →  HM / BM   (in the world)")}
+      Compute the same cross ratio from pixel positions. That number is (person's height)/(statue's height).</li></ol>
       ${fig("xratio-27", "Compute the cross ratio {V, H, B, M} in pixels; in the world V is at infinity")}
       <h4>A formula you can use</h4>
-      <p>Measure positions along the man's line from his feet, in pixels: B at b, H at h, V at v. Then HM = h, HV = v − h, BM = b, BV = v − b, so</p>
-      ${eq("man / statue = HM/BM = h(v − b) / (b(v − h))")}
-      <p>If the verticals are parallel in the image (v → ∞) this is just h/b. If V is below the feet (camera looking down), v is negative; the signed formula still works.</p>
+      <p>Measure positions along the person's vertical line from the feet, in pixels: B at b, H at h, V at v. Then HM = h, HV = v − h, BM = b, BV = v − b, so</p>
+      ${eq("person / statue = HM/BM = h(v − b) / (b(v − h))")}
+      <p>If the vertical lines are parallel in the image (V at infinity), this is just h/b. If V is below the feet (camera looking down), v is negative, and the formula still works with signed positions.</p>
       ${worked("Worked example: the man's height", `
-        <p>Statue = 160 cm. Along the man's vertical line, from his feet: B at 100 px, head H at 110 px, vertical vanishing point V at 550 px.</p>
+        <p>The statue is 160 cm. Along the man's vertical line, measured from his feet: B at 100 px, his head H at 110 px, the vertical vanishing point V at 550 px.</p>
         <ol><li>HM = 110, HV = 550 − 110 = 440, BM = 100, BV = 550 − 100 = 450.</li>
         <li>CR = (110/440) : (100/450) = 0.25 / 0.2222 = <b>9/8 = 1.125</b>.</li>
         <li>Man = 1.125 × 160 = <b>180 cm</b>.</li>
-        <li>The naive pixel ratio 110/100 = 1.1 would say 176 cm. The 4 cm error is perspective: equal heights look shorter the closer they are to V.</li></ol>`)}
-      <h4>Summary from the slides</h4>
-      <ul><li>A known vanishing point lets you compute any ratio along that direction.</li>
-      <li>Two vanishing points let you transfer distances between parallel lines.</li>
-      <li>No focal length or other intrinsics were used anywhere. This is how image forensics on paintings and old photos works.</li></ul>
+        <li>Just dividing pixel heights, 110/100 = 1.1, would say 176 cm. The 4 cm difference is the perspective effect the cross ratio corrects for.</li></ol>`)}
+      <h4>What this lesson shows</h4>
+      <ul><li>A known vanishing point lets you compute any ratio of lengths along that direction.</li>
+      <li>Two vanishing points (here A on the horizon, and V) let you move a length from one place to another.</li>
+      <li>The focal length and other camera parameters were never used. This is how heights are estimated from paintings and old photos.</li></ul>
       <p>Textbook: Hartley &amp; Zisserman, <i>Multiple View Geometry</i>, ch. 2 (homogeneous coordinates, line at infinity, affine vs projective), §4.1 (DLT) and ch. 8 (single-view geometry and metrology).</p>
-      ${idea("Height transfer = horizon (via feet line) → parallel line through the reference top → one cross ratio with the vertical vanishing point at infinity in the world. Watch out: B is on the <b>man's</b> line, not the statue's, and V must be the vertical vanishing point, not A.")}`,
+      ${idea("Height transfer: the feet line gives A on the horizon; the line from A through the statue's top gives B on the person's line, where MB really equals the statue's height; then one cross ratio with the vertical vanishing point V gives person/statue. Watch out: B is on the <b>person's</b> vertical line, not the statue's, and V is the vertical vanishing point, not A.")}`,
       quick: [
         {t: "num", q: "Reference statue 180 cm. On the person's vertical line, from the feet: B at 100 px, head H at 80 px, vertical vanishing point at 400 px. Person's height in cm?", a: 135, tol: 0.5, why: "HM/BM = h(v − b)/(b(v − h)) = 80·300/(100·320) = 24000/32000 = 3/4. Height = 0.75 × 180 = 135 cm (a child; the naive 0.8 would say 144)."}]}
   ],
