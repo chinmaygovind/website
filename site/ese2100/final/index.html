@@ -4220,7 +4220,7 @@ function renderQ(host, q, done) {
     const opts = el("div", "opts" + (q.fixed ? " lettered" : "")); let pick = -1;
     const chk = btn("check", "pillbtn go"); chk.disabled = true;
     const bs = order.map(i => {
-      const b = el("button", "opt", q.opts[i]); b.dataset.i = i; b.setAttribute("aria-pressed", "false");
+      const b = el("button", "opt", `<span class="ot">${q.opts[i]}</span>`); b.dataset.i = i; b.setAttribute("aria-pressed", "false");
       b.onclick = () => { if (over) return; pick = i; bs.forEach(x => x.setAttribute("aria-pressed", "false")); b.setAttribute("aria-pressed", "true"); chk.disabled = false; };
       opts.append(b); return b;
     });
