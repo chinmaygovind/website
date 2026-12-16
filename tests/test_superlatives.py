@@ -6,8 +6,8 @@ DUO = len(QUESTIONS) - 1
 
 def test_clean_keeps_only_staff_and_real_questions():
     out = clean({"0": "Kate Li", "1": "Not A TA", "99": "Kate Li", "0why": "x",
-                 "25why": " because ", str(DUO): ["Max Li", "Kate Li"], "2": ["Kate Li"]})
-    assert out == {"0": "Kate Li", "25why": "because", str(DUO): ["Kate Li", "Max Li"]}
+                 "30why": " because ", str(DUO): ["Max Li", "Kate Li"], "2": ["Kate Li"]})
+    assert out == {"0": "Kate Li", "30why": "because", str(DUO): ["Kate Li", "Max Li"]}
     assert clean({str(DUO): ["Kate Li", "Kate Li"]}) == {}
     assert len(set(STAFF)) == len(STAFF)
 
@@ -29,14 +29,21 @@ def test_only_admin_sees_tallies(client, logged_in):
     client.post(API + "vote", json={"answers": {"0": "Kate Li", str(DUO): ["Max Li", "Kate Li"]}})
     client.get("/accounts/logout")
     logged_in("chinmay")
-    client.post(API + "vote", json={"answers": {"0": "Kate Li", "26": "Max Li", "26why": "lol"}})
+    client.post(API + "vote", json={"answers": {"0": "Kate Li", "31": "Max Li", "31why": "lol"}})
     r = client.get(API + "status").json["results"]
     assert r[0]["votes"] == [["Kate Li", 2]]
     assert r[DUO]["votes"] == [["Kate Li & Max Li", 1]]
-    assert r[26]["whys"] == [{"pick": "Max Li", "why": "lol"}]
+    assert r[31]["whys"] == [{"pick": "Max Li", "why": "lol"}]
 
 
 def test_new_ta_question_only_takes_new_tas():
     i = next(k for k, q in enumerate(QUESTIONS) if q[1] == "new")
     assert clean({str(i): "Tina Hou"}) == {str(i): "Tina Hou"}
     assert clean({str(i): "Kate Li"}) == {}
+
+
+def test_rizz_questions_leave_out_two():
+    for i, q in enumerate(QUESTIONS):
+        if q[1] == "rizz":
+            assert clean({str(i): "David Fu"}) == {} and clean({str(i): "Nicholas Tarsis"}) == {}
+            assert clean({str(i): "Kate Li"}) == {str(i): "Kate Li"}

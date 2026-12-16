@@ -45,7 +45,12 @@ ALIASES = {
     "Gurmehr Singh Bindra": "Bindra",
 }
 
-# (title, kind, asks why). kind "duo" is two picks, "new" picks from NEW_TAS only.
+RIZZ = [n for n in STAFF if n not in ("David Fu", "Nicholas Tarsis")]
+
+# Who each kind of question may name. "duo" is two picks.
+POOL = {"pick": STAFF, "duo": STAFF, "new": NEW_TAS, "rizz": RIZZ}
+
+# (title, kind, asks why)
 QUESTIONS = [
     ("Most active chatter during grading", "pick", False),
     ("Most likely to never leave staff", "pick", False),
@@ -56,26 +61,31 @@ QUESTIONS = [
     ("Most likely to want to haze others", "pick", False),
     ("Biggest drama queen/king", "pick", False),
     ("Most likely to not grade during grading", "pick", False),
+    ("Harshest grader", "pick", False),
+    ("Most likely to be found in Towne at 3am", "pick", False),
+    ("Most likely to have a line out the door at OH", "pick", False),
+    ("Most likely to show up late to their own recitation", "pick", False),
     ("Most likely to get fired", "pick", False),
     ("Most likely to get asked out by a student", "pick", False),
     ("Most likely to be mistaken for a student", "pick", False),
+    ("Most likely to marry another TA", "pick", False),
     ("Most likely to have a building named after them", "pick", False),
     ("Most likely for Rajiv to not know they're a TA", "pick", False),
     ("Most unique voice", "pick", False),
     ("Best drip", "pick", False),
     ("Most brainrotted", "pick", False),
-    ("Most likely to win in a fight", "pick", False),
+    ("Most chronically online", "pick", False),
     ("Most likely to start a fight then lose", "pick", False),
     ("Most likely to not wave to you on Locust", "pick", False),
     ("Most likely to become next head TA", "pick", False),
     ("Most likely to commit a white collar crime", "pick", False),
+    ("Most likely to drop out for a startup", "pick", False),
     ("Most likely to become famous", "pick", False),
-    ("Most likely to not do something CIS-related in the future", "pick", False),
     ("Most likely to be the students' favorite TA", "pick", False),
     ("Most likely to take home to your parents", "pick", True),
     ("Biggest red flag", "pick", True),
-    ("Most rizz", "pick", True),
-    ("Least rizz", "pick", True),
+    ("Most rizz", "rizz", True),
+    ("Least rizz", "rizz", True),
     ("Best dynamic duo", "duo", False),
 ]
 
@@ -94,9 +104,9 @@ def clean(raw):
     out = {}
     for i, (_, kind, why) in enumerate(QUESTIONS):
         v = raw.get(str(i))
-        pool = NEW_TAS if kind == "new" else STAFF
+        pool = POOL[kind]
         if kind == "duo":
-            if (isinstance(v, list) and len(v) == 2 and all(p in STAFF for p in v)
+            if (isinstance(v, list) and len(v) == 2 and all(p in pool for p in v)
                     and v[0] != v[1]):
                 out[str(i)] = sorted(v)
         elif v in pool:
@@ -131,7 +141,7 @@ def status():
     user = current_user()
     mine = _mine(user)
     out = {"user": user.display if user else None, "login": LOGIN, "staff": STAFF, "aliases": ALIASES,
-           "questions": [{"q": q, "kind": k, "why": w, "pool": NEW_TAS if k == "new" else None}
+           "questions": [{"q": q, "kind": k, "why": w, "pool": POOL[k] if POOL[k] is not STAFF else None}
                          for q, k, w in QUESTIONS],
            "answers": json.loads(mine.answers) if mine else None,
            "count": SuperlativeBallot.query.count(), "admin": admin_user() is not None}
