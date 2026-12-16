@@ -36,6 +36,13 @@ STAFF = [
     "Victor Zhu", "Vincent Zhang", "Winston Chen", "Yinqi Chen", "Zach Leong",
 ]
 
+ALIASES = {
+    "Alex Yang": "Chukka", "David Fu": "DF DFu", "Manny Levine": "Emanuel",
+    "Max Li": "Maxwell", "Max Zhang": "Maxwell", "Megan Mann": "Meg",
+    "Richard Zhang": "Richie", "Suzanna Wang": "Suzzy", "Zach Leong": "Zachary",
+    "Gurmehr Singh Bindra": "Bindra",
+}
+
 # (title, kind, asks why). kind "duo" is two picks.
 QUESTIONS = [
     ("Most active chatter during grading", "pick", False),
@@ -120,7 +127,7 @@ def _mine(user):
 def status():
     user = current_user()
     mine = _mine(user)
-    out = {"user": user.display if user else None, "login": LOGIN, "staff": STAFF,
+    out = {"user": user.display if user else None, "login": LOGIN, "staff": STAFF, "aliases": ALIASES,
            "questions": [{"q": q, "kind": k, "why": w} for q, k, w in QUESTIONS],
            "answers": json.loads(mine.answers) if mine else None,
            "count": SuperlativeBallot.query.count(), "admin": admin_user() is not None}

@@ -27,9 +27,19 @@
       .q { border: 2px solid var(--accent); border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; }
       .q label { display: block; margin-bottom: 8px; }
       .q .row { display: flex; gap: 10px; }
-      select, input, button { font: inherit; }
-      select, input { flex: 1; width: 100%; padding: 6px 8px; border: 2px solid #000; border-radius: 6px; background: #fff; }
-      input { margin-top: 8px; }
+      input, button { font: inherit; }
+      input { width: 100%; padding: 8px 10px; border: 2px solid #000; border-radius: 6px; background: #fff; }
+      input.picked { border-color: var(--accent); color: var(--accent); }
+      .why { margin-top: 8px; }
+      .ac { position: relative; flex: 1; min-width: 0; }
+      .ac ul {
+        position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 0;
+        list-style: none; background: #fff; border: 2px solid #000; border-radius: 6px;
+        box-shadow: 4px 4px 0 #000; max-height: 264px; overflow-y: auto;
+      }
+      .ac li { padding: 10px 12px; cursor: pointer; }
+      .ac li.on { background: var(--accent); color: #fff; }
+      .ac li small { opacity: .6; margin-left: 6px; }
       .button {
         display: inline-block; padding: 12px 28px; border: 3px solid #000; border-radius: 10px;
         background: var(--accent); color: #fff; text-decoration: none; font-size: 26px; cursor: pointer;
@@ -43,6 +53,17 @@
       #results h2 { font-size: 34px; font-weight: normal; color: var(--accent); margin: 0 0 12px; }
       #results ol { margin: 4px 0 0; padding-left: 28px; }
       #results .why { color: var(--faint); font-size: 17px; }
+      @media (max-width: 600px) {
+        main { padding: 24px 14px 120px; }
+        .q { padding: 12px; }
+        .q .row { flex-direction: column; gap: 8px; }
+        .send {
+          position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 14px;
+          background: #fff; border-top: 2px solid #000; z-index: 10;
+        }
+        .send .button { flex: 1; text-align: center; padding: 10px; font-size: 22px; }
+        #msg { font-size: 17px; flex-basis: 100%; order: -1; }
+      }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -70,20 +91,85 @@
       const $ = (id) => document.getElementById(id);
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-      function picker(staff, name, value) {
-        const opts = staff.map((p) => `<option${p === value ? " selected" : ""}>${esc(p)}</option>`).join("");
-        return `<select name="${name}"><option value=""></option>${opts}</select>`;
+      let STAFF = [], ALIASES = {};
+
+      function rank(name, query) {
+        const q = query.trim().toLowerCase();
+        if (!q) return null;
+        const n = name.toLowerCase(), words = n.split(/[\s-]+/);
+        const alias = (ALIASES[name] || "").toLowerCase().split(/\s+/).filter(Boolean);
+        if (n.startsWith(q)) return 0;
+        const parts = q.split(/\s+/);
+        if (parts.every((p) => words.some((w) => w.startsWith(p)))) return 1;
+        if (alias.some((w) => w.startsWith(q))) return 2;
+        if (n.replace(/[\s-]/g, "").includes(q.replace(/[\s-]/g, ""))) return 3;
+        return null;
+      }
+
+      function matches(query) {
+        return STAFF.map((name) => [rank(name, query), name])
+          .filter(([r]) => r !== null)
+          .sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1]))
+          .map(([, name]) => name);
+      }
+
+      function canonical(text) {
+        const t = text.trim().toLowerCase();
+        return STAFF.find((n) => n.toLowerCase() === t) || "";
+      }
+
+      function picker(name, value) {
+        return `<div class="ac"><input name="${name}" value="${esc(value || "")}" class="${value ? "picked" : ""}"
+          autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="next"
+          placeholder="type a name" role="combobox" aria-autocomplete="list" aria-expanded="false"><ul role="listbox" hidden></ul></div>`;
+      }
+
+      function wire(box) {
+        const input = box.querySelector("input"), list = box.querySelector("ul");
+        let hits = [], on = 0;
+        const show = () => {
+          hits = matches(input.value).slice(0, 8);
+          on = 0;
+          list.innerHTML = hits.map((n, i) => `<li role="option" data-i="${i}" class="${i === on ? "on" : ""}">${esc(n)}${
+            ALIASES[n] && rank(n, input.value) === 2 ? `<small>${esc(ALIASES[n])}</small>` : ""}</li>`).join("");
+          list.hidden = !hits.length;
+          input.setAttribute("aria-expanded", String(!list.hidden));
+          input.classList.toggle("picked", !!canonical(input.value));
+        };
+        const hi = (i) => { on = (i + hits.length) % hits.length; [...list.children].forEach((li, k) => li.classList.toggle("on", k === on)); list.children[on].scrollIntoView({ block: "nearest" }); };
+        const choose = (name) => { input.value = name; input.classList.add("picked"); list.hidden = true; input.setAttribute("aria-expanded", "false"); };
+        input.addEventListener("input", show);
+        input.addEventListener("focus", () => { if (input.value && !canonical(input.value)) show(); });
+        input.addEventListener("keydown", (e) => {
+          if (list.hidden || !hits.length) return;
+          if (e.key === "ArrowDown") { e.preventDefault(); hi(on + 1); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); hi(on - 1); }
+          else if (e.key === "Enter" || e.key === "Tab") { if (e.key === "Enter") e.preventDefault(); choose(hits[on]); }
+          else if (e.key === "Escape") { list.hidden = true; }
+        });
+        list.addEventListener("pointerdown", (e) => {
+          const li = e.target.closest("li");
+          if (li) { e.preventDefault(); choose(hits[+li.dataset.i]); }
+        });
+        input.addEventListener("blur", () => {
+          const exact = canonical(input.value);
+          if (exact) choose(exact);
+          else if (input.value.trim()) { const best = matches(input.value)[0]; if (best) choose(best); else input.value = ""; }
+          list.hidden = true;
+        });
       }
 
       function render(s) {
+        STAFF = s.staff; ALIASES = s.aliases || {};
         const a = s.answers || {};
         $("questions").innerHTML = s.questions.map((q, i) => {
           const pick = q.kind === "duo"
-            ? picker(s.staff, i + "a", (a[i] || [])[0]) + picker(s.staff, i + "b", (a[i] || [])[1])
-            : picker(s.staff, String(i), a[i]);
-          const why = q.why ? `<input name="${i}why" maxlength="500" placeholder="why?" value="${esc(a[i + "why"] || "")}">` : "";
+            ? picker(i + "a", (a[i] || [])[0]) + picker(i + "b", (a[i] || [])[1])
+            : picker(String(i), a[i]);
+          const why = q.why ? `<input class="why" name="${i}why" maxlength="500" placeholder="why?" value="${esc(a[i + "why"] || "")}">` : "";
           return `<div class="q"><label>${esc(q.q)}</label><div class="row">${pick}</div>${why}</div>`;
         }).join("");
+        document.querySelectorAll(".ac").forEach(wire);
         if (s.answers) $("msg").textContent = "Your vote is in. Change anything and submit again.";
       }
 
@@ -106,9 +192,13 @@
       $("ballot").addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = new FormData(e.target), answers = {};
-        for (const [k, v] of f) if (v && !/[ab]$/.test(k)) answers[k] = v;
+        const pick = (k) => canonical(f.get(k) || "");
+        for (const [k, v] of f) {
+          if (/why$/.test(k)) { if (v.trim()) answers[k] = v; }
+          else if (!/[ab]$/.test(k) && pick(k)) answers[k] = pick(k);
+        }
         for (const k of f.keys()) if (k.endsWith("a")) {
-          const i = k.slice(0, -1), x = f.get(i + "a"), y = f.get(i + "b");
+          const i = k.slice(0, -1), x = pick(i + "a"), y = pick(i + "b");
           if (x && y) answers[i] = [x, y];
         }
         const r = await fetch("api/vote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers }) });
