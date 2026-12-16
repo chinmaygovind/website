@@ -36,6 +36,8 @@ STAFF = [
     "Victor Zhu", "Vincent Zhang", "Winston Chen", "Yinqi Chen", "Zach Leong",
 ]
 
+NEW_TAS = ["Abhay Bhaskar", "Ava Zhao", "Justin Xia", "Timothy Kong", "Tina Hou"]
+
 ALIASES = {
     "Alex Yang": "Chukka", "David Fu": "DF DFu", "Manny Levine": "Emanuel",
     "Max Li": "Maxwell", "Max Zhang": "Maxwell", "Megan Mann": "Meg",
@@ -43,12 +45,12 @@ ALIASES = {
     "Gurmehr Singh Bindra": "Bindra",
 }
 
-# (title, kind, asks why). kind "duo" is two picks.
+# (title, kind, asks why). kind "duo" is two picks, "new" picks from NEW_TAS only.
 QUESTIONS = [
     ("Most active chatter during grading", "pick", False),
     ("Most likely to never leave staff", "pick", False),
     ("Most likely to leave staff", "pick", False),
-    ("Most cracked new TA", "pick", False),
+    ("Most cracked new TA", "new", False),
     ("Most likely to warm your heart", "pick", False),
     ("Most likely to get hazed", "pick", False),
     ("Most likely to want to haze others", "pick", False),
@@ -92,11 +94,12 @@ def clean(raw):
     out = {}
     for i, (_, kind, why) in enumerate(QUESTIONS):
         v = raw.get(str(i))
+        pool = NEW_TAS if kind == "new" else STAFF
         if kind == "duo":
             if (isinstance(v, list) and len(v) == 2 and all(p in STAFF for p in v)
                     and v[0] != v[1]):
                 out[str(i)] = sorted(v)
-        elif v in STAFF:
+        elif v in pool:
             out[str(i)] = v
         w = raw.get("%dwhy" % i)
         if why and isinstance(w, str) and w.strip():
@@ -128,7 +131,8 @@ def status():
     user = current_user()
     mine = _mine(user)
     out = {"user": user.display if user else None, "login": LOGIN, "staff": STAFF, "aliases": ALIASES,
-           "questions": [{"q": q, "kind": k, "why": w} for q, k, w in QUESTIONS],
+           "questions": [{"q": q, "kind": k, "why": w, "pool": NEW_TAS if k == "new" else None}
+                         for q, k, w in QUESTIONS],
            "answers": json.loads(mine.answers) if mine else None,
            "count": SuperlativeBallot.query.count(), "admin": admin_user() is not None}
     if out["admin"]:

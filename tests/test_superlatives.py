@@ -34,3 +34,9 @@ def test_only_admin_sees_tallies(client, logged_in):
     assert r[0]["votes"] == [["Kate Li", 2]]
     assert r[DUO]["votes"] == [["Kate Li & Max Li", 1]]
     assert r[26]["whys"] == [{"pick": "Max Li", "why": "lol"}]
+
+
+def test_new_ta_question_only_takes_new_tas():
+    i = next(k for k, q in enumerate(QUESTIONS) if q[1] == "new")
+    assert clean({str(i): "Tina Hou"}) == {str(i): "Tina Hou"}
+    assert clean({str(i): "Kate Li"}) == {}

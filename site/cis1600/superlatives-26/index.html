@@ -91,7 +91,7 @@
       const $ = (id) => document.getElementById(id);
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-      let STAFF = [], ALIASES = {};
+      let STAFF = [], ALIASES = {}, POOLS = [];
 
       function rank(name, query) {
         const q = query.trim().toLowerCase();
@@ -106,40 +106,41 @@
         return null;
       }
 
-      function matches(query) {
-        return STAFF.map((name) => [rank(name, query), name])
+      function matches(query, pool) {
+        if (!query.trim()) return [...pool].sort();
+        return pool.map((name) => [rank(name, query), name])
           .filter(([r]) => r !== null)
           .sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1]))
           .map(([, name]) => name);
       }
 
-      function canonical(text) {
+      function canonical(text, pool) {
         const t = text.trim().toLowerCase();
-        return STAFF.find((n) => n.toLowerCase() === t) || "";
+        return pool.find((n) => n.toLowerCase() === t) || "";
       }
 
       function picker(name, value) {
-        return `<div class="ac"><input name="${name}" value="${esc(value || "")}" class="${value ? "picked" : ""}"
+        return `<div class="ac" data-q="${parseInt(name)}"><input name="${name}" value="${esc(value || "")}" class="${value ? "picked" : ""}"
           autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="next"
           placeholder="type a name" role="combobox" aria-autocomplete="list" aria-expanded="false"><ul role="listbox" hidden></ul></div>`;
       }
 
       function wire(box) {
-        const input = box.querySelector("input"), list = box.querySelector("ul");
+        const input = box.querySelector("input"), list = box.querySelector("ul"), pool = POOLS[box.dataset.q];
         let hits = [], on = 0;
         const show = () => {
-          hits = matches(input.value).slice(0, 8);
+          hits = matches(input.value, pool);
           on = 0;
           list.innerHTML = hits.map((n, i) => `<li role="option" data-i="${i}" class="${i === on ? "on" : ""}">${esc(n)}${
             ALIASES[n] && rank(n, input.value) === 2 ? `<small>${esc(ALIASES[n])}</small>` : ""}</li>`).join("");
           list.hidden = !hits.length;
           input.setAttribute("aria-expanded", String(!list.hidden));
-          input.classList.toggle("picked", !!canonical(input.value));
+          input.classList.toggle("picked", !!canonical(input.value, pool));
         };
         const hi = (i) => { on = (i + hits.length) % hits.length; [...list.children].forEach((li, k) => li.classList.toggle("on", k === on)); list.children[on].scrollIntoView({ block: "nearest" }); };
         const choose = (name) => { input.value = name; input.classList.add("picked"); list.hidden = true; input.setAttribute("aria-expanded", "false"); };
         input.addEventListener("input", show);
-        input.addEventListener("focus", () => { if (input.value && !canonical(input.value)) show(); });
+        input.addEventListener("focus", () => { if (!canonical(input.value, pool)) show(); });
         input.addEventListener("keydown", (e) => {
           if (list.hidden || !hits.length) return;
           if (e.key === "ArrowDown") { e.preventDefault(); hi(on + 1); }
@@ -152,15 +153,16 @@
           if (li) { e.preventDefault(); choose(hits[+li.dataset.i]); }
         });
         input.addEventListener("blur", () => {
-          const exact = canonical(input.value);
+          const exact = canonical(input.value, pool);
           if (exact) choose(exact);
-          else if (input.value.trim()) { const best = matches(input.value)[0]; if (best) choose(best); else input.value = ""; }
+          else if (input.value.trim()) { const best = matches(input.value, pool)[0]; if (best) choose(best); else input.value = ""; }
           list.hidden = true;
         });
       }
 
       function render(s) {
         STAFF = s.staff; ALIASES = s.aliases || {};
+        POOLS = s.questions.map((q) => q.pool || STAFF);
         const a = s.answers || {};
         $("questions").innerHTML = s.questions.map((q, i) => {
           const pick = q.kind === "duo"
@@ -175,7 +177,7 @@
 
       function results(s) {
         $("results").hidden = false;
-        $("count").textContent = s.count + (s.count === 1 ? " ballot" : " ballots");
+        $("count").textContent = "results (only you see these), " + s.count + (s.count === 1 ? " ballot" : " ballots");
         $("tally").innerHTML = s.results.map((r) => `<div class="q"><label>${esc(r.q)}</label>
           <ol>${r.votes.slice(0, 5).map(([n, v]) => `<li>${esc(n)} (${v})</li>`).join("")}</ol>
           ${r.whys.map((w) => `<div class="why">${esc(w.pick || "")}: ${esc(w.why)}</div>`).join("")}</div>`).join("");
@@ -192,7 +194,7 @@
       $("ballot").addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = new FormData(e.target), answers = {};
-        const pick = (k) => canonical(f.get(k) || "");
+        const pick = (k) => canonical(f.get(k) || "", POOLS[parseInt(k)]);
         for (const [k, v] of f) {
           if (/why$/.test(k)) { if (v.trim()) answers[k] = v; }
           else if (!/[ab]$/.test(k) && pick(k)) answers[k] = pick(k);
