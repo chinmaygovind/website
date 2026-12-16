@@ -878,6 +878,19 @@ must not be: the whole point is that you do not know what `Temperature` or
 - **One pointer handler for the whole panel**, rAF-throttled: the dodge, the
   drawn cursor and the trail all want the mouse, and mousemove fires far more
   often than the screen redraws. On the default difficulty nothing dodges, so it
+## `/cis1600/superlatives-26`
+
+CIS 1600's Fall 2026 staff superlatives, `noindex`, linked only from
+`/cis1600/`. Static page, xkcd Script like `/merch`; its JSON is the
+`superlatives` blueprint in `accounts/superlatives.py`, table
+`superlative_ballots` (one row per account, answers as JSON). **The staff list
+and the questions live in that file, not the page**, so validation and the form
+cannot disagree. Staff is `CIS 1600 Staff Contacts.vcf` in Drive (Sep 2026,
+nicknames where people go by them) plus Chinmay; the questions merge the sp25
+and Spring 2026 Google Forms. Voting needs a login, any account can vote, and
+submitting again replaces your ballot. Only `ADMIN_USERNAMES` see the tallies
+(top five per question, plus every "why"), at the foot of the same page.
+
   does a couple of assignments and schedules no frame.
 
 ### The four control kinds

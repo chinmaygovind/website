@@ -105,6 +105,9 @@ def init_app(app: Flask):
     from .santa import bp as santa_bp
     app.register_blueprint(santa_bp)
 
+    from .superlatives import bp as superlatives_bp
+    app.register_blueprint(superlatives_bp)
+
     with app.app_context():
         # Creates `user_profiles` and nothing else that isn't already there -
         # CREATE TABLE IF NOT EXISTS, so the shared `users` table is untouched,

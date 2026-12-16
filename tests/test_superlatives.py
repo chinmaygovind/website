@@ -1,0 +1,36 @@
+from accounts.superlatives import QUESTIONS, STAFF, clean
+
+API = "/cis1600/superlatives-26/api/"
+DUO = len(QUESTIONS) - 1
+
+
+def test_clean_keeps_only_staff_and_real_questions():
+    out = clean({"0": "Kate Li", "1": "Not A TA", "99": "Kate Li", "0why": "x",
+                 "25why": " because ", str(DUO): ["Max Li", "Kate Li"], "2": ["Kate Li"]})
+    assert out == {"0": "Kate Li", "25why": "because", str(DUO): ["Kate Li", "Max Li"]}
+    assert clean({str(DUO): ["Kate Li", "Kate Li"]}) == {}
+    assert len(set(STAFF)) == len(STAFF)
+
+
+def test_voting_needs_login_and_replaces_your_ballot(client, logged_in):
+    assert client.post(API + "vote", json={"answers": {"0": "Kate Li"}}).status_code == 401
+    assert client.get(API + "status").json["user"] is None
+    logged_in("alice")
+    assert client.post(API + "vote", json={"answers": {"0": "nobody"}}).status_code == 400
+    client.post(API + "vote", json={"answers": {"0": "Kate Li"}})
+    client.post(API + "vote", json={"answers": {"0": "Max Li"}})
+    s = client.get(API + "status").json
+    assert s["answers"] == {"0": "Max Li"} and s["count"] == 1
+    assert not s["admin"] and "results" not in s
+
+
+def test_only_admin_sees_tallies(client, logged_in):
+    logged_in("bob")
+    client.post(API + "vote", json={"answers": {"0": "Kate Li", str(DUO): ["Max Li", "Kate Li"]}})
+    client.get("/accounts/logout")
+    logged_in("chinmay")
+    client.post(API + "vote", json={"answers": {"0": "Kate Li", "26": "Max Li", "26why": "lol"}})
+    r = client.get(API + "status").json["results"]
+    assert r[0]["votes"] == [["Kate Li", 2]]
+    assert r[DUO]["votes"] == [["Kate Li & Max Li", 1]]
+    assert r[26]["whys"] == [{"pick": "Max Li", "why": "lol"}]

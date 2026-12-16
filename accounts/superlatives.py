@@ -1,0 +1,144 @@
+"""CIS 1600 Fall 2026 staff superlatives: one ballot per cgovind.com account.
+
+The page is static (`site/cis1600/superlatives-26/`); this is its JSON. The
+staff list and the questions live here so the page and the validation cannot
+disagree. Voting needs a login; sending again replaces your ballot. Only an
+admin (see `admin.admin_user`) sees the tallies.
+"""
+
+import json
+from collections import Counter
+from datetime import datetime
+
+from flask import Blueprint, jsonify, request
+
+from .admin import admin_user
+from .models import db
+from .routes import current_user
+
+bp = Blueprint("superlatives", __name__, url_prefix="/cis1600/superlatives-26/api")
+
+LOGIN = "/accounts/login?next=/cis1600/superlatives-26/"
+
+STAFF = [
+    "Aaditya Kadam", "Abhay Bhaskar", "Alex Yang", "Alicia Zhang", "Amanda Guan",
+    "Andrew Chang", "Anika Madan", "Ava Zhao", "Chinmay Govind", "Cindy Yang",
+    "Daniel Li", "Darren Chen", "David Fu", "Dilini Ranaweera", "Edward Zhang",
+    "Elizabeth Luo", "Gurmehr Singh Bindra", "Helen Luo", "Henry Gaudet", "Ishaan Shah",
+    "Jacob Brodkey", "Jan Mejia-Toro", "Jason Liu", "Jessie Chen", "Jonathan Pei",
+    "Justin Xia", "Kate Li", "Kevin Han", "Kevin Li", "Kevin Song",
+    "Luke Ni", "Luke Tong", "Maggie Du", "Mallika Kulkarni", "Manny Levine",
+    "Max Li", "Max Zhang", "Megan Mann", "Megan Yang", "Michael Feng",
+    "Mohit Shah", "Nicholas Tarsis", "Nneka Okigbo", "Olivia Hu", "Patrick Dugan",
+    "Rachel Ma", "Rajas Nanda", "Rhea Malik", "Richard Zhang", "Rishabh Mallela",
+    "Roberto Tamez", "Rohith Yelisetty", "Ronit Kapoor", "Shaurya Singhi", "Sophia Fu",
+    "Suzanna Wang", "Thomas Zeuthen", "Timothy Kong", "Tina Hou", "Tina Ni",
+    "Victor Zhu", "Vincent Zhang", "Winston Chen", "Yinqi Chen", "Zach Leong",
+]
+
+# (title, kind, asks why). kind "duo" is two picks.
+QUESTIONS = [
+    ("Most active chatter during grading", "pick", False),
+    ("Most likely to never leave staff", "pick", False),
+    ("Most likely to leave staff", "pick", False),
+    ("Most cracked new TA", "pick", False),
+    ("Most likely to warm your heart", "pick", False),
+    ("Most likely to get hazed", "pick", False),
+    ("Most likely to want to haze others", "pick", False),
+    ("Biggest drama queen/king", "pick", False),
+    ("Most likely to not grade during grading", "pick", False),
+    ("Most likely to get fired", "pick", False),
+    ("Most likely to get asked out by a student", "pick", False),
+    ("Most likely to be mistaken for a student", "pick", False),
+    ("Most likely to have a building named after them", "pick", False),
+    ("Most likely for Rajiv to not know they're a TA", "pick", False),
+    ("Most unique voice", "pick", False),
+    ("Best drip", "pick", False),
+    ("Most brainrotted", "pick", False),
+    ("Most likely to win in a fight", "pick", False),
+    ("Most likely to start a fight then lose", "pick", False),
+    ("Most likely to not wave to you on Locust", "pick", False),
+    ("Most likely to become next head TA", "pick", False),
+    ("Most likely to commit a white collar crime", "pick", False),
+    ("Most likely to become famous", "pick", False),
+    ("Most likely to not do something CIS-related in the future", "pick", False),
+    ("Most likely to be the students' favorite TA", "pick", False),
+    ("Most likely to take home to your parents", "pick", True),
+    ("Biggest red flag", "pick", True),
+    ("Most rizz", "pick", True),
+    ("Least rizz", "pick", True),
+    ("Best dynamic duo", "duo", False),
+]
+
+
+class SuperlativeBallot(db.Model):
+    __tablename__ = "superlative_ballots"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, unique=True, nullable=False)
+    answers = db.Column(db.Text, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def clean(raw):
+    """Keep only valid answers: {"3": "Name"}, {"29": ["A", "B"]}, {"3why": "text"}."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {}
+    for i, (_, kind, why) in enumerate(QUESTIONS):
+        v = raw.get(str(i))
+        if kind == "duo":
+            if (isinstance(v, list) and len(v) == 2 and all(p in STAFF for p in v)
+                    and v[0] != v[1]):
+                out[str(i)] = sorted(v)
+        elif v in STAFF:
+            out[str(i)] = v
+        w = raw.get("%dwhy" % i)
+        if why and isinstance(w, str) and w.strip():
+            out["%dwhy" % i] = w.strip()[:500]
+    return out
+
+
+def tally(ballots):
+    """Per question: [[name, votes], ...] most first, and the reasons given."""
+    res = []
+    for i, (title, kind, _) in enumerate(QUESTIONS):
+        votes, whys = Counter(), []
+        for b in ballots:
+            v = b.get(str(i))
+            if v:
+                votes[" & ".join(v) if kind == "duo" else v] += 1
+            if b.get("%dwhy" % i):
+                whys.append({"pick": v, "why": b["%dwhy" % i]})
+        res.append({"q": title, "votes": votes.most_common(), "whys": whys})
+    return res
+
+
+def _mine(user):
+    return SuperlativeBallot.query.filter_by(user_id=user.id).first() if user else None
+
+
+@bp.get("/status")
+def status():
+    user = current_user()
+    mine = _mine(user)
+    out = {"user": user.display if user else None, "login": LOGIN, "staff": STAFF,
+           "questions": [{"q": q, "kind": k, "why": w} for q, k, w in QUESTIONS],
+           "answers": json.loads(mine.answers) if mine else None,
+           "count": SuperlativeBallot.query.count(), "admin": admin_user() is not None}
+    if out["admin"]:
+        out["results"] = tally([json.loads(b.answers) for b in SuperlativeBallot.query])
+    return jsonify(out)
+
+
+@bp.post("/vote")
+def vote():
+    user = current_user()
+    if user is None:
+        return jsonify(error="Log in first.", login=LOGIN), 401
+    answers = clean((request.get_json(silent=True) or {}).get("answers"))
+    if not answers:
+        return jsonify(error="Pick somebody for at least one."), 400
+    mine = _mine(user) or SuperlativeBallot(user_id=user.id)
+    mine.answers = json.dumps(answers)
+    db.session.add(mine)
+    db.session.commit()
+    return jsonify(ok=True, answers=answers)
