@@ -35,7 +35,7 @@
       .ac ul {
         position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 0;
         list-style: none; background: #fff; border: 2px solid #000; border-radius: 6px;
-        box-shadow: 4px 4px 0 #000; max-height: 264px; overflow-y: auto;
+        box-shadow: 4px 4px 0 #000; max-height: min(264px, 45vh); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
       }
       .ac li { padding: 10px 12px; cursor: pointer; }
       .ac li.on { background: var(--accent); color: #fff; }
@@ -148,9 +148,10 @@
           else if (e.key === "Enter" || e.key === "Tab") { if (e.key === "Enter") e.preventDefault(); choose(hits[on]); }
           else if (e.key === "Escape") { list.hidden = true; }
         });
-        list.addEventListener("pointerdown", (e) => {
+        list.addEventListener("pointerdown", (e) => e.preventDefault());
+        list.addEventListener("click", (e) => {
           const li = e.target.closest("li");
-          if (li) { e.preventDefault(); choose(hits[+li.dataset.i]); }
+          if (li) choose(hits[+li.dataset.i]);
         });
         input.addEventListener("blur", () => {
           const exact = canonical(input.value, pool);
