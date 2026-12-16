@@ -21,28 +21,19 @@ bp = Blueprint("superlatives", __name__, url_prefix="/cis1600/superlatives-26/ap
 LOGIN = "/accounts/login?next=/cis1600/superlatives-26/"
 
 STAFF = [
-    "Aaditya Kadam", "Abhay Bhaskar", "Alex Yang", "Alicia Zhang", "Amanda Guan",
-    "Andrew Chang", "Anika Madan", "Ava Zhao", "Chinmay Govind", "Cindy Yang",
-    "Daniel Li", "Darren Chen", "David Fu", "Dilini Ranaweera", "Edward Zhang",
-    "Elizabeth Luo", "Gurmehr Singh Bindra", "Helen Luo", "Henry Gaudet", "Ishaan Shah",
-    "Jacob Brodkey", "Jan Mejia-Toro", "Jason Liu", "Jessie Chen", "Jonathan Pei",
-    "Justin Xia", "Kate Li", "Kevin Han", "Kevin Li", "Kevin Song",
-    "Luke Ni", "Luke Tong", "Maggie Du", "Mallika Kulkarni", "Manny Levine",
-    "Max Li", "Max Zhang", "Megan Mann", "Megan Yang", "Michael Feng",
-    "Mohit Shah", "Nicholas Tarsis", "Nneka Okigbo", "Olivia Hu", "Patrick Dugan",
-    "Rachel Ma", "Rajas Nanda", "Rhea Malik", "Richard Zhang", "Rishabh Mallela",
-    "Roberto Tamez", "Rohith Yelisetty", "Ronit Kapoor", "Shaurya Singhi", "Sophia Fu",
-    "Suzanna Wang", "Thomas Zeuthen", "Timothy Kong", "Tina Hou", "Tina Ni",
-    "Victor Zhu", "Vincent Zhang", "Winston Chen", "Yinqi Chen", "Zach Leong",
+    "Abhay Bhaskar", "Gurmehr Singh Bindra", "Jacob Brodkey", "David Fu", "Henry Gaudet",
+    "Chinmay Govind", "Tina Hou", "Aaditya Kadam", "Timothy Kong", "Manny Levine",
+    "Kate Li", "Anika Madan", "Megan Mann", "Jan Mejía-Toro", "Rajas Nanda",
+    "Nneka Okigbo", "Jonathan Pei", "Nicholas Tarsis", "Justin Xia", "Alex Yang",
+    "Vincent Zhang", "Max Zhang", "Ava Zhao",
 ]
 
 NEW_TAS = ["Abhay Bhaskar", "Ava Zhao", "Justin Xia", "Timothy Kong", "Tina Hou"]
 
 ALIASES = {
-    "Alex Yang": "Chukka", "David Fu": "DF DFu", "Manny Levine": "Emanuel",
-    "Max Li": "Maxwell", "Max Zhang": "Maxwell", "Megan Mann": "Meg",
-    "Richard Zhang": "Richie", "Suzanna Wang": "Suzzy", "Zach Leong": "Zachary",
-    "Gurmehr Singh Bindra": "Bindra",
+    "Alex Yang": "Chuhua Chukka", "David Fu": "DF DFu", "Manny Levine": "Emanuel",
+    "Max Zhang": "Maxwell", "Megan Mann": "Meg", "Jan Mejía-Toro": "Mejia Toro Mario",
+    "Nicholas Tarsis": "Nick",
 }
 
 RIZZ = [n for n in STAFF if n not in ("David Fu", "Nicholas Tarsis")]

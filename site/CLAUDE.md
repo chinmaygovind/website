@@ -885,8 +885,9 @@ CIS 1600's Fall 2026 staff superlatives, `noindex`, linked only from
 `superlatives` blueprint in `accounts/superlatives.py`, table
 `superlative_ballots` (one row per account, answers as JSON). **The staff list
 and the questions live in that file, not the page**, so validation and the form
-cannot disagree. Staff is `CIS 1600 Staff Contacts.vcf` in Drive (Sep 2026,
-nicknames where people go by them) plus Chinmay; the questions merge the sp25
+cannot disagree. Staff is the 23 TAs on the course site's staff page
+(`cis.upenn.edu/~cis1600/current/staff.html`), not the contacts file in Drive,
+which holds every past TA too; the questions merge the sp25
 and Spring 2026 Google Forms. Voting needs a login, any account can vote, and
 submitting again replaces your ballot. Only `ADMIN_USERNAMES` see the tallies
 (top five per question, plus every "why"), at the foot of the same page.

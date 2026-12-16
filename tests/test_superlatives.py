@@ -6,10 +6,10 @@ DUO = len(QUESTIONS) - 1
 
 def test_clean_keeps_only_staff_and_real_questions():
     out = clean({"0": "Kate Li", "1": "Not A TA", "99": "Kate Li", "0why": "x",
-                 "30why": " because ", str(DUO): ["Max Li", "Kate Li"], "2": ["Kate Li"]})
-    assert out == {"0": "Kate Li", "30why": "because", str(DUO): ["Kate Li", "Max Li"]}
+                 "30why": " because ", str(DUO): ["Kate Li", "Ava Zhao"], "2": ["Kate Li"]})
+    assert out == {"0": "Kate Li", "30why": "because", str(DUO): ["Ava Zhao", "Kate Li"]}
     assert clean({str(DUO): ["Kate Li", "Kate Li"]}) == {}
-    assert len(set(STAFF)) == len(STAFF)
+    assert len(set(STAFF)) == len(STAFF) == 23
 
 
 def test_voting_needs_login_and_replaces_your_ballot(client, logged_in):
@@ -18,22 +18,22 @@ def test_voting_needs_login_and_replaces_your_ballot(client, logged_in):
     logged_in("alice")
     assert client.post(API + "vote", json={"answers": {"0": "nobody"}}).status_code == 400
     client.post(API + "vote", json={"answers": {"0": "Kate Li"}})
-    client.post(API + "vote", json={"answers": {"0": "Max Li"}})
+    client.post(API + "vote", json={"answers": {"0": "Ava Zhao"}})
     s = client.get(API + "status").json
-    assert s["answers"] == {"0": "Max Li"} and s["count"] == 1
+    assert s["answers"] == {"0": "Ava Zhao"} and s["count"] == 1
     assert not s["admin"] and "results" not in s
 
 
 def test_only_admin_sees_tallies(client, logged_in):
     logged_in("bob")
-    client.post(API + "vote", json={"answers": {"0": "Kate Li", str(DUO): ["Max Li", "Kate Li"]}})
+    client.post(API + "vote", json={"answers": {"0": "Kate Li", str(DUO): ["Kate Li", "Ava Zhao"]}})
     client.get("/accounts/logout")
     logged_in("chinmay")
-    client.post(API + "vote", json={"answers": {"0": "Kate Li", "31": "Max Li", "31why": "lol"}})
+    client.post(API + "vote", json={"answers": {"0": "Kate Li", "31": "Ava Zhao", "31why": "lol"}})
     r = client.get(API + "status").json["results"]
     assert r[0]["votes"] == [["Kate Li", 2]]
-    assert r[DUO]["votes"] == [["Kate Li & Max Li", 1]]
-    assert r[31]["whys"] == [{"pick": "Max Li", "why": "lol"}]
+    assert r[DUO]["votes"] == [["Ava Zhao & Kate Li", 1]]
+    assert r[31]["whys"] == [{"pick": "Ava Zhao", "why": "lol"}]
 
 
 def test_new_ta_question_only_takes_new_tas():
