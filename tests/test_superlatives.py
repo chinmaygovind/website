@@ -33,7 +33,15 @@ def test_only_admin_sees_tallies(client, logged_in):
     r = client.get(API + "status").json["results"]
     assert [v[:2] for v in r[0]["votes"]] == [["Kate Li", 2]] and len(r[0]["votes"][0][2]) == 2
     assert r[DUO]["votes"][0][:2] == ["Ava Zhao & Kate Li", 1]
-    assert r[31]["whys"] == [{"pick": "Ava Zhao", "why": "lol"}]
+    assert r[31]["whys"] == [{"pick": "Ava Zhao", "why": "lol", "who": "chinmay"}]
+
+
+def test_results_viewer_sees_tallies_but_is_not_admin(client, logged_in):
+    logged_in("NOkigbo")
+    client.post(API + "vote", json={"answers": {"0": "Kate Li"}})
+    s = client.get(API + "status").json
+    assert not s["admin"] and s["results"][0]["votes"][0][:2] == ["Kate Li", 1]
+    assert client.get("/admin").status_code != 200
 
 
 def test_new_ta_question_only_takes_new_tas():
@@ -53,4 +61,4 @@ def test_duo_keeps_its_why():
     out = clean({str(DUO): ["Kate Li", "Ava Zhao"], "%dwhy" % DUO: "inseparable"})
     assert out["%dwhy" % DUO] == "inseparable"
     from accounts.superlatives import tally
-    assert tally([out])[DUO]["whys"] == [{"pick": "Ava Zhao & Kate Li", "why": "inseparable"}]
+    assert tally([out])[DUO]["whys"] == [{"pick": "Ava Zhao & Kate Li", "why": "inseparable", "who": ""}]

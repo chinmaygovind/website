@@ -3,7 +3,7 @@
 The page is static (`site/cis1600/superlatives-26/`); this is its JSON. The
 staff list and the questions live here so the page and the validation cannot
 disagree. Voting needs a login; sending again replaces your ballot. Only an
-admin (see `admin.admin_user`) sees the tallies.
+admin (see `admin.admin_user`) or a username in `RESULTS_VIEWERS` sees the tallies.
 """
 
 import json
@@ -35,6 +35,9 @@ ALIASES = {
     "Max Zhang": "Maxwell", "Megan Mann": "Meg", "Jan Mejía-Toro": "Mejia Toro Mario",
     "Nicholas Tarsis": "Nick",
 }
+
+# Non-admin usernames (lowercase) who may see the tallies; nothing else on the site.
+RESULTS_VIEWERS = {"nokigbo"}
 
 RIZZ = [n for n in STAFF if n not in ("David Fu", "Nicholas Tarsis")]
 
@@ -109,7 +112,7 @@ def clean(raw):
 
 
 def tally(ballots, voters=None):
-    """Per question: [[name, votes, [voter, ...]], ...] most first, and the reasons given."""
+    """Per question: [[name, votes, [voter, ...]], ...] most first, and the reasons given and by whom."""
     voters = voters or [""] * len(ballots)
     res = []
     for i, (title, kind, _) in enumerate(QUESTIONS):
@@ -122,9 +125,16 @@ def tally(ballots, voters=None):
                 votes[v] += 1
                 who.setdefault(v, []).append(voter)
             if b.get("%dwhy" % i):
-                whys.append({"pick": v, "why": b["%dwhy" % i]})
+                whys.append({"pick": v, "why": b["%dwhy" % i], "who": voter})
         res.append({"q": title, "votes": [[n, c, who[n]] for n, c in votes.most_common()], "whys": whys})
     return res
+
+
+def can_see_results(user):
+    """True for a site admin or a username in RESULTS_VIEWERS."""
+    if admin_user() is not None:
+        return True
+    return bool(user) and not user.is_bot and (user.username or "").lower() in RESULTS_VIEWERS
 
 
 def _mine(user):
@@ -140,7 +150,7 @@ def status():
                          for q, k, w in QUESTIONS],
            "answers": json.loads(mine.answers) if mine else None,
            "count": SuperlativeBallot.query.count(), "admin": admin_user() is not None}
-    if out["admin"]:
+    if can_see_results(user):
         rows = SuperlativeBallot.query.all()
         names = {u.id: u.display for u in User.query.filter(User.id.in_([b.user_id for b in rows]))}
         out["results"] = tally([json.loads(b.answers) for b in rows], [names.get(b.user_id, "?") for b in rows])
