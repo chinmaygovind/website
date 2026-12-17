@@ -892,6 +892,12 @@ and Spring 2026 Google Forms. Voting needs a login, any account can vote, and
 submitting again replaces your ballot. Only `ADMIN_USERNAMES` see the tallies
 (top five per question, plus every "why"), at the foot of the same page.
 
+`/cis1600/superlatives-26/results/` is the reveal slideshow: the title, then per
+question its name, a blank, #3, #2, #1 (each with its vote count), then "the
+end". Click / → / space advances, ← / right-click goes back, `f` is fullscreen.
+It reads `results` from the same `api/status`, so it shows nothing unless an
+admin is logged in; questions with no votes are skipped.
+
   does a couple of assignments and schedules no frame.
 
 ### The four control kinds
