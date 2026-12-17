@@ -42,7 +42,8 @@ def sheet(monkeypatch):
     return writes
 
 
-@pytest.mark.parametrize("method,path", [("get", ""), ("post", "read"), ("post", "submit"), ("get", "lookup")])
+@pytest.mark.parametrize("method,path", [("get", ""), ("post", "read"), ("post", "submit"), ("get", "lookup"),
+                                         ("get", "photo?p=abcdefgh1234"), ("post", "cam?t=forged"), ("get", "cam")])
 def test_stranger_and_non_admin_get_404(client, logged_in, sheet, method, path):
     assert getattr(client, method)(BASE + path).status_code == 404
     logged_in("alice")
@@ -147,3 +148,24 @@ def test_no_sheet_configured_is_503_not_a_crash(client, as_admin, monkeypatch):
     resp = client.post(BASE + "submit", json=GOOD)
     assert resp.status_code == 503
     assert "not set up" in resp.get_json()["error"]
+
+
+def test_phone_pairing(client, as_admin):
+    import re
+
+    page = client.get(BASE).get_data(as_text=True)
+    cam = re.search(r'CAM="https://[^/]+([^"]+)"', page).group(1)
+    pair = re.search(r'PAIR="([^"]+)"', page).group(1)
+    assert client.get(BASE + "photo?p=" + pair).status_code == 204
+
+    client.get("/accounts/logout")  # the phone has no login, only the signed link
+    assert client.get(cam).status_code == 200
+    assert client.post(cam, data=b"\xff\xd8photo").get_json() == {"ok": True}
+    assert client.post(cam.replace("t=", "t=x")).status_code == 404  # tampered token
+    assert client.get(BASE + "photo?p=" + pair).status_code == 404   # photos are admin-only
+
+    client.post("/accounts/login", data={"username": "chinmay", "password": PASSWORD})
+    resp = client.get(BASE + "photo?p=" + pair)
+    assert resp.status_code == 200 and resp.data == b"\xff\xd8photo"
+    assert client.get(BASE + "photo?p=" + pair).status_code == 204  # handed over once
+    assert client.get(BASE + "photo?p=../../etc").status_code == 404

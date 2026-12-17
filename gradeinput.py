@@ -30,10 +30,12 @@ import datetime
 import json
 import os
 import re
+import secrets
 import threading
 from urllib import parse as urlparse
 
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, session, url_for
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 bp = Blueprint("gradeinput", __name__)
 
@@ -56,9 +58,36 @@ class SheetError(Exception):
 
 @bp.before_request
 def _admin_only():
+    if request.endpoint == "gradeinput.cam" and _pair_from_token(request.args.get("t", "")):
+        return  # the phone: it holds a signed pairing link instead of a login
     from accounts.admin import admin_user
     if admin_user() is None:
         abort(404)
+
+
+# --------------------------------------------------------------------------
+# Phone pairing: the page's QR code is a signed link to /cam for one pair id.
+# The phone posts photos there; the laptop page polls /photo for them. Files,
+# not memory, because the two requests can land on different gunicorn workers.
+# --------------------------------------------------------------------------
+
+def _signer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="gradeinput-cam")
+
+
+def _pair_from_token(t):
+    try:
+        return _signer().loads(t, max_age=24 * 3600)
+    except BadSignature:
+        return None
+
+
+def _photo_path(pair):
+    if not re.fullmatch(r"[\w-]{8,32}", pair or ""):
+        abort(404)
+    d = os.path.join(current_app.instance_path, "gradeinput")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, pair + ".jpg")
 
 
 def _exam(slug):
@@ -278,7 +307,47 @@ def read_cover(jpeg, maxes):
 @bp.route("/cis1600/gradeinput/<slug>/")
 def page(slug):
     maxes = _exam(slug)
-    return PAGE.replace("__MAXES__", json.dumps(maxes)).replace("__SLUG__", slug)
+    pair = session.setdefault("gradeinput_pair", secrets.token_urlsafe(12))
+    cam = "https://%s%s" % (request.host, url_for("gradeinput.cam", slug=slug, t=_signer().dumps(pair)))
+    return (PAGE.replace("__MAXES__", json.dumps(maxes)).replace("__SLUG__", slug)
+            .replace("__PAIR__", json.dumps(pair)).replace("__CAM__", json.dumps(cam)))
+
+
+@bp.route("/cis1600/gradeinput/qrcode.js")
+def qrcode_js():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), "drive/static/js/vendor/qrcode.js"))
+
+
+@bp.route("/cis1600/gradeinput/<slug>/cam", methods=["GET", "POST"])
+def cam(slug):
+    _exam(slug)
+    pair = _pair_from_token(request.args.get("t", ""))
+    if pair is None:  # an admin without a token: nothing to pair with
+        abort(404)
+    if request.method == "GET":
+        return CAM_PAGE
+    jpeg = request.get_data()
+    if not jpeg or len(jpeg) > 10_000_000:
+        return jsonify(error="Send one JPEG under 10MB"), 400
+    path = _photo_path(pair)
+    with open(path + ".tmp", "wb") as f:
+        f.write(jpeg)
+    os.replace(path + ".tmp", path)  # the laptop never sees half a file
+    return jsonify(ok=True)
+
+
+@bp.route("/cis1600/gradeinput/<slug>/photo")
+def photo(slug):
+    """The phone's newest photo, once: it is deleted as it is handed over."""
+    _exam(slug)
+    path = _photo_path(request.args.get("p", ""))
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        os.remove(path)
+    except FileNotFoundError:
+        return "", 204
+    return Response(data, mimetype="image/jpeg")
 
 
 def _lookup(penn_id, maxes):
@@ -347,11 +416,9 @@ body{margin:0;background:#f6f6f4;color:#1c1c1e;font:18px/1.4 -apple-system,syste
 main{max-width:1100px;margin:0 auto;padding:24px}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}
 .top h1{font-size:15px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8e8e93;margin:0}
-select{font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid #e5e5ea;background:#fff;max-width:50%}
-#cam{position:relative;border-radius:20px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:72vh;margin:0 auto}
-video,#shot{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#shot{display:none}
-#hint{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);color:#fff;
- -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding:10px 20px;border-radius:24px;white-space:nowrap;cursor:pointer}
+#capture{display:flex;gap:36px;align-items:center}#qr svg{display:block;width:240px;height:240px}
+#capture h2{font-size:34px;font-weight:800;letter-spacing:-.5px;margin:4px 0 10px;line-height:1.15}
+#hint{color:#636366}#shot{display:none;max-width:100%;max-height:50vh;border-radius:14px;margin-top:16px}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .4s ease-out}
 @keyframes fl{from{opacity:.9}to{opacity:0}}
 kbd{font:inherit;font-weight:700;border:1.5px solid currentColor;border-radius:6px;padding:0 6px}
@@ -375,11 +442,11 @@ kbd{font:inherit;font-weight:700;border:1.5px solid currentColor;border-radius:6
 #done{position:fixed;inset:0;background:#30d158;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;
  font-size:44px;font-weight:800;text-align:center;padding:24px}#done.on{display:flex;animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
 @keyframes pop{from{opacity:0;transform:scale(.9)}}
-.busy #hint{animation:pulse 1s ease-in-out infinite}@keyframes pulse{50%{opacity:.5}}
+.busy #hint{animation:pulse 1s ease-in-out infinite;color:#1c1c1e;font-weight:700}@keyframes pulse{50%{opacity:.5}}
 </style><main>
-<div class=top><h1>CIS 1600 __SLUG__</h1><select id=camsel aria-label=Camera style="display:none"></select></div>
-<div id=capture><div id=cam><video id=v autoplay playsinline muted></video><img id=shot alt="">
- <div id=hint>Hold the cover up, then press <kbd>Space</kbd></div></div></div>
+<div class=top><h1>CIS 1600 __SLUG__</h1></div>
+<div id=capture class=card><div id=qr></div><div><div class=ask>Phone camera</div>
+ <h2>Scan this with your phone, then photograph the cover there</h2><div id=hint>Waiting for a photo…</div><img id=shot alt=""></div></div>
 <div id=conf>
  <div class=card><div class=ask>Is this you?</div><div id=who></div>
   <div class=idrow>Penn ID <input id=pid inputmode=numeric autocomplete=off></div>
@@ -389,21 +456,19 @@ kbd{font:inherit;font-weight:700;border:1.5px solid currentColor;border-radius:6
   <div id=nmsg class="msg no"></div><div id=cmsg class=msg></div></div>
  <div class=keys><button id=retake>Retake <kbd>Esc</kbd></button><button id=yes>Looks right <kbd>Space</kbd></button></div>
 </div></main>
-<div id=flash></div><div id=done></div><canvas id=c hidden></canvas><script>
-const MAX=__MAXES__,BASE=location.pathname.replace(/\/?$/,"/"),$=id=>document.getElementById(id);
+<div id=flash></div><div id=done></div><script src="../qrcode.js"></script><script>
+const PAIR=__PAIR__,CAM=__CAM__,MAX=__MAXES__,BASE=location.pathname.replace(/\/?$/,"/"),$=id=>document.getElementById(id);
 const num=v=>String(v).trim()===""?null:Number(v),TOTAL=MAX.reduce((a,b)=>a+b,0);
 let stage="capture",roster=null,busy=false,filled=false;
 scores.innerHTML=MAX.map((m,i)=>`<div class=t id=t${i}><label for=q${i}>Q${i+1}</label><input id=q${i} inputmode=decimal><span>/${m}</span></div>`).join("");
 of.textContent="/ "+TOTAL;
-// Camera, with a picker when there is more than one (a laptop with a document camera).
-let stream;function start(id){if(stream)stream.getTracks().forEach(t=>t.stop());
- navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id}}:{facingMode:"environment",width:{ideal:3840},height:{ideal:2160}}})
- .then(s=>{stream=s;v.srcObject=s;return navigator.mediaDevices.enumerateDevices()}).then(ds=>{
-  const cams=ds.filter(d=>d.kind==="videoinput");camsel.style.display=cams.length>1?"":"none";
-  if(!camsel.options.length)camsel.innerHTML=cams.map((d,i)=>`<option value="${d.deviceId}">${d.label||"Camera "+(i+1)}</option>`).join("");
-  const cur=stream.getVideoTracks()[0].getSettings().deviceId;if(cur)camsel.value=cur})
- .catch(e=>hint.textContent="Camera error: "+e)}
-camsel.onchange=()=>{localStorage.gradeCam=camsel.value;start(camsel.value)};start(localStorage.gradeCam);
+const qc=qrcode(0,"M");qc.addData(CAM);qc.make();qr.innerHTML=qc.createSvgTag(6,2);
+const WAIT="Waiting for a photo…";
+// The phone posts to /cam; poll for it whenever we're waiting for a cover.
+function poll(){if(stage!=="capture"||busy)return setTimeout(poll,600);
+ fetch(BASE+"photo?p="+encodeURIComponent(PAIR)).then(r=>r.status===200?r.blob():null).then(b=>{if(b)readBlob(b)})
+ .catch(()=>{}).finally(()=>setTimeout(poll,600))}
+poll();
 function show(s){stage=s;capture.style.display=s==="capture"?"":"none";conf.style.display=s==="confirm"?"block":"none"}
 function sc(){return MAX.map((_,i)=>num($("q"+i).value))}
 function setMsg(el,cls,t){el.className="msg "+cls;el.textContent=t||""}
@@ -421,18 +486,17 @@ function setRoster(r,err){roster=r;filled=!!(r&&r.filled);
 document.addEventListener("input",e=>{if(e.target.id==="pid")return;verify()});
 let lt;pid.addEventListener("input",()=>{clearTimeout(lt);lt=setTimeout(()=>fetch(BASE+"lookup?penn_id="+encodeURIComponent(pid.value))
  .then(r=>r.json()).then(d=>setRoster(d.roster,d.roster_error)),400)});
-function snap(){if(busy||!v.videoWidth)return;busy=true;document.body.classList.add("busy");
+function readBlob(j){busy=true;document.body.classList.add("busy");
  flash.classList.remove("go");void flash.offsetWidth;flash.classList.add("go");
- const k=1600/Math.max(v.videoWidth,v.videoHeight);c.width=v.videoWidth*k;c.height=v.videoHeight*k;
- c.getContext("2d").drawImage(v,0,0,c.width,c.height);shot.src=c.toDataURL("image/jpeg",.6);shot.style.display="block";
+ if(shot.src)URL.revokeObjectURL(shot.src);shot.src=URL.createObjectURL(j);shot.style.display="block";
  hint.textContent="Reading…";
- c.toBlob(j=>fetch(BASE+"read",{method:"POST",body:j}).then(r=>r.json()).then(d=>{
-  if(d.error){hint.textContent=d.error+". Press Space to try again";return}
+ fetch(BASE+"read",{method:"POST",body:j}).then(r=>r.json()).then(d=>{
+  if(d.error){hint.textContent=d.error+". Take the photo again";return}
   pid.value=d.penn_id||"";d.scores.forEach((s,i)=>$("q"+i).value=s===null?"":s);wt.value=d.written_total===null?"":d.written_total;
   setMsg(nmsg,"no",d.notes||"");show("confirm");setRoster(d.roster,d.roster_error||"Couldn't look up the sheet")})
  .catch(e=>hint.textContent="Error: "+e).finally(()=>{busy=false;document.body.classList.remove("busy");shot.style.display="none";
-  if(stage==="capture"&&hint.textContent==="Reading…")hint.innerHTML="Hold the cover up, then press <kbd>Space</kbd>"}),"image/jpeg",.85)}
-function back(){show("capture");hint.innerHTML="Hold the cover up, then press <kbd>Space</kbd>"}
+  if(stage==="capture"&&hint.textContent==="Reading…")hint.textContent=WAIT})}
+function back(){show("capture");hint.textContent=WAIT}
 function save(){if(!verify()||busy)return;busy=true;yes.disabled=true;yes.firstChild.textContent="Saving… ";
  fetch(BASE+"submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
   penn_id:pid.value,scores:sc(),written_total:num(wt.value),overwrite:filled})}).then(r=>r.json()).then(d=>{
@@ -440,10 +504,39 @@ function save(){if(!verify()||busy)return;busy=true;yes.disabled=true;yes.firstC
   done.innerHTML="✓<br>Saved "+d.name.replace(/[&<>]/g,"");done.classList.add("on");
   setTimeout(()=>{done.classList.remove("on");back()},1300)})
  .catch(e=>setMsg(cmsg,"err","Error: "+e)).finally(()=>{busy=false;yes.firstChild.textContent="Looks right ";verify()})}
-hint.onclick=snap;yes.onclick=save;retake.onclick=back;
+yes.onclick=save;retake.onclick=back;
 document.addEventListener("keydown",e=>{const typing=e.target.tagName==="INPUT";
  if(e.key==="Enter"&&typing){e.target.blur();return}
  if(e.key==="Escape"){if(typing)e.target.blur();if(stage==="confirm")back();return}
  if(e.code!=="Space"||typing||e.repeat)return;e.preventDefault();
- if(stage==="capture")snap();else if(stage==="confirm")save()});
+ if(stage==="confirm")save()});
+</script>"""
+
+
+CAM_PAGE = r"""<!doctype html><html lang=en><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name=robots content=noindex><title>Exam camera</title><style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font:600 17px -apple-system,system-ui,sans-serif}
+video{width:100%;height:100dvh;object-fit:cover;display:block}
+#b{position:fixed;left:50%;bottom:calc(32px + env(safe-area-inset-bottom));transform:translateX(-50%);width:84px;height:84px;
+ border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.35);transition:transform .1s}
+#b:active{transform:translateX(-50%) scale(.88)}
+#m{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(0,0,0,.6);
+ color:#fff;padding:9px 18px;border-radius:22px;white-space:nowrap;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#m.ok{background:#30d158}#m.err{background:#ff3b30}
+#f{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#f.go{animation:fl .4s ease-out}
+@keyframes fl{from{opacity:.9}to{opacity:0}}
+</style><video id=v autoplay playsinline muted></video><div id=m>Fill the frame with the cover</div>
+<button id=b aria-label="Take photo"></button><div id=f></div><canvas id=c hidden></canvas><script>
+navigator.mediaDevices.getUserMedia({video:{facingMode:"environment",width:{ideal:3840},height:{ideal:2160}}})
+ .then(s=>v.srcObject=s).catch(e=>{m.className="err";m.textContent="Camera error: "+e});
+let busy=false;
+b.onclick=()=>{if(busy||!v.videoWidth)return;busy=true;
+ f.classList.remove("go");void f.offsetWidth;f.classList.add("go");if(navigator.vibrate)navigator.vibrate(30);
+ const k=Math.min(1,2000/Math.max(v.videoWidth,v.videoHeight));c.width=v.videoWidth*k;c.height=v.videoHeight*k;
+ c.getContext("2d").drawImage(v,0,0,c.width,c.height);m.className="";m.textContent="Sending…";
+ c.toBlob(j=>fetch(location.href,{method:"POST",body:j}).then(r=>{if(!r.ok)throw r.status;
+  m.className="ok";m.textContent="✓ Sent, check the laptop"})
+ .catch(e=>{m.className="err";m.textContent=e===404?"Link expired, scan the QR again":"Didn't send, try again"})
+ .finally(()=>busy=false),"image/jpeg",.85)};
 </script>"""
