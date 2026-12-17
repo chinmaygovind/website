@@ -180,7 +180,7 @@
         $("results").hidden = false;
         $("count").textContent = "results (only you see these), " + s.count + (s.count === 1 ? " ballot" : " ballots");
         $("tally").innerHTML = s.results.map((r) => `<div class="q"><label>${esc(r.q)}</label>
-          <ol>${r.votes.slice(0, 5).map(([n, v]) => `<li>${esc(n)} (${v})</li>`).join("")}</ol>
+          <ol>${r.votes.map(([n, v, who]) => `<li>${esc(n)} (${v}) <span class="why">${esc(who.join(", "))}</span></li>`).join("")}</ol>
           ${r.whys.map((w) => `<div class="why">${esc(w.pick || "")}: ${esc(w.why)}</div>`).join("")}</div>`).join("");
       }
 

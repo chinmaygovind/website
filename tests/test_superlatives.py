@@ -31,8 +31,8 @@ def test_only_admin_sees_tallies(client, logged_in):
     logged_in("chinmay")
     client.post(API + "vote", json={"answers": {"0": "Kate Li", "31": "Ava Zhao", "31why": "lol"}})
     r = client.get(API + "status").json["results"]
-    assert r[0]["votes"] == [["Kate Li", 2]]
-    assert r[DUO]["votes"] == [["Ava Zhao & Kate Li", 1]]
+    assert [v[:2] for v in r[0]["votes"]] == [["Kate Li", 2]] and len(r[0]["votes"][0][2]) == 2
+    assert r[DUO]["votes"][0][:2] == ["Ava Zhao & Kate Li", 1]
     assert r[31]["whys"] == [{"pick": "Ava Zhao", "why": "lol"}]
 
 

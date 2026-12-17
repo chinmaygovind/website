@@ -13,7 +13,7 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request
 
 from .admin import admin_user
-from .models import db
+from .models import User, db
 from .routes import current_user
 
 bp = Blueprint("superlatives", __name__, url_prefix="/cis1600/superlatives-26/api")
@@ -108,20 +108,22 @@ def clean(raw):
     return out
 
 
-def tally(ballots):
-    """Per question: [[name, votes], ...] most first, and the reasons given."""
+def tally(ballots, voters=None):
+    """Per question: [[name, votes, [voter, ...]], ...] most first, and the reasons given."""
+    voters = voters or [""] * len(ballots)
     res = []
     for i, (title, kind, _) in enumerate(QUESTIONS):
-        votes, whys = Counter(), []
-        for b in ballots:
+        votes, who, whys = Counter(), {}, []
+        for b, voter in zip(ballots, voters):
             v = b.get(str(i))
             if v and kind == "duo":
                 v = " & ".join(v)
             if v:
                 votes[v] += 1
+                who.setdefault(v, []).append(voter)
             if b.get("%dwhy" % i):
                 whys.append({"pick": v, "why": b["%dwhy" % i]})
-        res.append({"q": title, "votes": votes.most_common(), "whys": whys})
+        res.append({"q": title, "votes": [[n, c, who[n]] for n, c in votes.most_common()], "whys": whys})
     return res
 
 
@@ -139,7 +141,9 @@ def status():
            "answers": json.loads(mine.answers) if mine else None,
            "count": SuperlativeBallot.query.count(), "admin": admin_user() is not None}
     if out["admin"]:
-        out["results"] = tally([json.loads(b.answers) for b in SuperlativeBallot.query])
+        rows = SuperlativeBallot.query.all()
+        names = {u.id: u.display for u in User.query.filter(User.id.in_([b.user_id for b in rows]))}
+        out["results"] = tally([json.loads(b.answers) for b in rows], [names.get(b.user_id, "?") for b in rows])
     return jsonify(out)
 
 
