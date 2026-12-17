@@ -802,6 +802,12 @@ if accounts_enabled:
 
     visits.init_app(app, accounts_db, "site")
 
+    # CIS 1600 exam cover-page entry: admin-only, and the one model call on this
+    # server, by Chinmay's choice - see gradeinput.py's docstring.
+    import gradeinput
+
+    app.register_blueprint(gradeinput.bp)
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5002)), debug=True)
