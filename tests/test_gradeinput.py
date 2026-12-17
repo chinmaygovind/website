@@ -22,7 +22,7 @@ ROWS = [
     ["Lovelace, Ada", "6880001", "12345678", "ada", "CIS 1600-001", "210"],
     ["Turing, Alan", "6880002", "87654321", "alan", "CIS 1600-001", "203"] + [1] * 11 + ["=SUM(G4:Q4)"],
 ]
-GOOD = {"penn_id": "12345678", "scores": list(MAXES), "written_total": sum(MAXES)}
+GOOD = {"penn_id": "12345678", "scores": list(MAXES)}
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def sheet(monkeypatch):
     monkeypatch.setattr(gradeinput, "sheet_rows", lambda: [list(r) for r in ROWS])
     monkeypatch.setattr(gradeinput, "sheet_write", writes.append)
     monkeypatch.setattr(gradeinput, "read_cover", lambda jpeg, maxes: (
-        {"name": "Ada L", "penn_id": "1234 5678", "scores": list(MAXES), "written_total": sum(MAXES), "notes": ""}, None))
+        {"name": "Ada L", "penn_id": "1234 5678", "scores": list(MAXES), "notes": ""}, None))
     return writes
 
 
@@ -63,10 +63,10 @@ def test_unknown_exam_is_404(client, as_admin):
 
 
 def test_check():
-    assert gradeinput.check([7, 9], [7, 9], 16) == []
-    assert gradeinput.check([7, 9], [7, 9], 15) == ["Scores add to 16 but the written total is 15"]
-    assert gradeinput.check([7, 9], [8, None], None) == ["Q1 is 8, outside 0 to 7", "Q2 is blank", "No written total"]
-    assert gradeinput.check([7, 9], [3.5, 4.5], 8) == []
+    assert gradeinput.check([7, 9], [7, 9]) == []
+    assert gradeinput.check([7, 9], [8, None]) == ["Q1 is 8, outside 0 to 7", "Q2 is blank"]
+    assert gradeinput.check([7, 9], [3.5, 4.5]) == []
+    assert gradeinput.check([7, 9], [-1, 0]) == ["Q1 is -1, outside 0 to 7"]
 
 
 @pytest.mark.parametrize("header", [
@@ -128,9 +128,8 @@ def test_submit_wont_overwrite_scores_unless_asked(client, as_admin, sheet):
 
 
 @pytest.mark.parametrize("bad", [
-    {"written_total": 1},
     {"scores": MAXES[:-1]},
-    {"scores": [m + 1 for m in MAXES], "written_total": sum(MAXES) + len(MAXES)},
+    {"scores": [m + 1 for m in MAXES]},
     {"scores": ["x"] * len(MAXES)},
 ])
 def test_submit_refuses_bad_numbers(client, as_admin, sheet, bad):

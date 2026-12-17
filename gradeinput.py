@@ -100,7 +100,7 @@ def _exam(slug):
 # The numbers
 # --------------------------------------------------------------------------
 
-def check(maxes, scores, written_total):
+def check(maxes, scores):
     """Problems with a cover's numbers, as human-readable strings. Empty = good."""
     problems = []
     for i, (s, m) in enumerate(zip(scores, maxes), 1):
@@ -108,10 +108,6 @@ def check(maxes, scores, written_total):
             problems.append("Q%d is blank" % i)
         elif not 0 <= s <= m:
             problems.append("Q%d is %g, outside 0 to %d" % (i, s, m))
-    if written_total is None:
-        problems.append("No written total")
-    elif None not in scores and abs(sum(scores) - written_total) > 1e-9:
-        problems.append("Scores add to %g but the written total is %g" % (sum(scores), written_total))
     return problems
 
 
@@ -242,10 +238,9 @@ def _schema():
             "name": {"type": "string"},
             "penn_id": {"type": "string"},
             "scores": {"type": "array", "items": num},
-            "written_total": num,
             "notes": {"type": "string"},
         },
-        "required": ["name", "penn_id", "scores", "written_total", "notes"],
+        "required": ["name", "penn_id", "scores", "notes"],
         "additionalProperties": False,
     }
 
@@ -259,7 +254,6 @@ def _prompt(maxes):
         "scores: one number per question in order, the score written in that question's boxes "
         "(null if blank or unreadable). If more than one box in a row has a number, use the "
         "right-most one and say so in notes.\n"
-        "written_total: the number written in the Total row (null if blank).\n"
         "notes: anything uncertain or illegible, or \"\"." % rows
     )
 
@@ -369,7 +363,7 @@ def read(slug):
     if err:
         return jsonify(error=err), 502
     data["scores"] = (list(data["scores"]) + [None] * len(maxes))[:len(maxes)]
-    data["problems"] = check(maxes, data["scores"], data["written_total"])
+    data["problems"] = check(maxes, data["scores"])
     data["roster"], data["roster_error"] = _lookup(data["penn_id"], maxes)
     return jsonify(data)
 
@@ -387,12 +381,11 @@ def submit(slug):
     d = request.get_json(silent=True) or {}
     try:
         scores = [None if s is None else float(s) for s in d.get("scores", [])]
-        total = None if d.get("written_total") is None else float(d["written_total"])
     except (TypeError, ValueError):
         return jsonify(error="Scores must be numbers"), 400
     if len(scores) != len(maxes):
         return jsonify(error="Expected %d scores" % len(maxes)), 400
-    problems = check(maxes, scores, total)
+    problems = check(maxes, scores)
     if problems:  # re-checked here: the page's check is a convenience, this is the gate
         return jsonify(error="; ".join(problems)), 400
     try:
@@ -401,7 +394,7 @@ def submit(slug):
             return jsonify(error="%s already has scores in the sheet" % st["name"], filled=True), 409
         cells = {(st["row"], c): s for c, s in zip(st["cols"]["q"], scores)}
         if st["cols"]["total"] is not None and not st["total_is_formula"]:
-            cells[(st["row"], st["cols"]["total"])] = total
+            cells[(st["row"], st["cols"]["total"])] = sum(scores)
         sheet_write(cells)
     except SheetError as e:
         return jsonify(error=str(e)), 503
@@ -452,7 +445,7 @@ kbd{font:inherit;font-weight:700;border:1.5px solid currentColor;border-radius:6
   <div class=idrow>Penn ID <input id=pid inputmode=numeric autocomplete=off></div>
   <div id=rmsg class=msg></div></div>
  <div class=card><div id=scores></div>
-  <div class=tot><span>Total</span><b id=sum></b><span id=of></span><span style="margin-left:auto;font-size:16px;color:#8e8e93">written on cover</span><input id=wt inputmode=decimal></div>
+  <div class=tot><span>Total</span><b id=sum></b><span id=of></span><span style="margin-left:auto;font-size:16px;color:#8e8e93">write this on the cover</span></div>
   <div id=nmsg class="msg no"></div><div id=cmsg class=msg></div></div>
  <div class=keys><button id=retake>Retake <kbd>Esc</kbd></button><button id=yes>Looks right <kbd>Space</kbd></button></div>
 </div></main>
@@ -472,13 +465,11 @@ poll();
 function show(s){stage=s;capture.style.display=s==="capture"?"":"none";conf.style.display=s==="confirm"?"block":"none"}
 function sc(){return MAX.map((_,i)=>num($("q"+i).value))}
 function setMsg(el,cls,t){el.className="msg "+cls;el.textContent=t||""}
-function verify(){const s=sc(),t=num(wt.value),p=[];
+function verify(){const s=sc(),p=[];
  s.forEach((x,i)=>{const bad=x===null||isNaN(x)||x<0||x>MAX[i];$("t"+i).classList.toggle("bad",bad);if(bad)p.push("Q"+(i+1))});
  const sm=s.reduce((a,b)=>a+(b||0),0);sum.textContent=sm;let m;
- if(p.length)m="Check "+p.join(", ");else if(t===null||isNaN(t))m="No written total on the cover";
- else if(Math.abs(sm-t)>1e-9)m="Scores add to "+sm+" but the cover says "+t;
- else if(!roster)m="Not matched to a student in the sheet";
- setMsg(cmsg,m?"err":"ok",m||"Total checks out"+(filled?" (this will overwrite scores already in the sheet)":""));
+ if(p.length)m="Check "+p.join(", ");else if(!roster)m="Not matched to a student in the sheet";
+ setMsg(cmsg,m?"err":"ok",m||"Scores look valid"+(filled?" (this will overwrite scores already in the sheet)":""));
  yes.disabled=!!m||busy;return !m}
 function setRoster(r,err){roster=r;filled=!!(r&&r.filled);
  who.textContent=r?r.name:"?";
@@ -492,14 +483,14 @@ function readBlob(j){busy=true;document.body.classList.add("busy");
  hint.textContent="Reading…";
  fetch(BASE+"read",{method:"POST",body:j}).then(r=>r.json()).then(d=>{
   if(d.error){hint.textContent=d.error+". Take the photo again";return}
-  pid.value=d.penn_id||"";d.scores.forEach((s,i)=>$("q"+i).value=s===null?"":s);wt.value=d.written_total===null?"":d.written_total;
+  pid.value=d.penn_id||"";d.scores.forEach((s,i)=>$("q"+i).value=s===null?"":s);
   setMsg(nmsg,"no",d.notes||"");show("confirm");setRoster(d.roster,d.roster_error||"Couldn't look up the sheet")})
  .catch(e=>hint.textContent="Error: "+e).finally(()=>{busy=false;document.body.classList.remove("busy");shot.style.display="none";
   if(stage==="capture"&&hint.textContent==="Reading…")hint.textContent=WAIT})}
 function back(){show("capture");hint.textContent=WAIT}
 function save(){if(!verify()||busy)return;busy=true;yes.disabled=true;yes.firstChild.textContent="Saving… ";
  fetch(BASE+"submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-  penn_id:pid.value,scores:sc(),written_total:num(wt.value),overwrite:filled})}).then(r=>r.json()).then(d=>{
+  penn_id:pid.value,scores:sc(),overwrite:filled})}).then(r=>r.json()).then(d=>{
   if(d.error){setMsg(cmsg,"err",d.error);return}
   done.innerHTML="✓<br>Saved "+d.name.replace(/[&<>]/g,"");done.classList.add("on");
   setTimeout(()=>{done.classList.remove("on");back()},1300)})
