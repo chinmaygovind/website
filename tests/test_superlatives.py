@@ -47,3 +47,10 @@ def test_rizz_questions_leave_out_two():
         if q[1] == "rizz":
             assert clean({str(i): "David Fu"}) == {} and clean({str(i): "Nicholas Tarsis"}) == {}
             assert clean({str(i): "Kate Li"}) == {str(i): "Kate Li"}
+
+
+def test_duo_keeps_its_why():
+    out = clean({str(DUO): ["Kate Li", "Ava Zhao"], "%dwhy" % DUO: "inseparable"})
+    assert out["%dwhy" % DUO] == "inseparable"
+    from accounts.superlatives import tally
+    assert tally([out])[DUO]["whys"] == [{"pick": "Ava Zhao & Kate Li", "why": "inseparable"}]

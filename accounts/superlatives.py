@@ -77,7 +77,7 @@ QUESTIONS = [
     ("Biggest red flag", "pick", True),
     ("Most rizz", "rizz", True),
     ("Least rizz", "rizz", True),
-    ("Best dynamic duo", "duo", False),
+    ("Best dynamic duo", "duo", True),
 ]
 
 
@@ -115,8 +115,10 @@ def tally(ballots):
         votes, whys = Counter(), []
         for b in ballots:
             v = b.get(str(i))
+            if v and kind == "duo":
+                v = " & ".join(v)
             if v:
-                votes[" & ".join(v) if kind == "duo" else v] += 1
+                votes[v] += 1
             if b.get("%dwhy" % i):
                 whys.append({"pick": v, "why": b["%dwhy" % i]})
         res.append({"q": title, "votes": votes.most_common(), "whys": whys})
