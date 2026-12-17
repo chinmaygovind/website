@@ -410,6 +410,7 @@ main{max-width:1100px;margin:0 auto;padding:24px}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px}
 .top h1{font-size:15px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8e8e93;margin:0}
 #capture{display:flex;gap:36px;align-items:center}#qr svg{display:block;width:240px;height:240px}
+.paired #qr svg{width:96px;height:96px;opacity:.5}
 #capture h2{font-size:34px;font-weight:800;letter-spacing:-.5px;margin:4px 0 10px;line-height:1.15}
 #hint{color:#636366}#shot{display:none;max-width:100%;max-height:50vh;border-radius:14px;margin-top:16px}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.go{animation:fl .4s ease-out}
@@ -439,7 +440,7 @@ kbd{font:inherit;font-weight:700;border:1.5px solid currentColor;border-radius:6
 </style><main>
 <div class=top><h1>CIS 1600 __SLUG__</h1></div>
 <div id=capture class=card><div id=qr></div><div><div class=ask>Phone camera</div>
- <h2>Scan this with your phone, then photograph the cover there</h2><div id=hint>Waiting for a photo…</div><img id=shot alt=""></div></div>
+ <h2 id=head>Scan this with your phone, then photograph the cover there</h2><div id=hint>Waiting for a photo…</div><img id=shot alt=""></div></div>
 <div id=conf>
  <div class=card><div class=ask>Is this you?</div><div id=who></div>
   <div class=idrow>Penn ID <input id=pid inputmode=numeric autocomplete=off></div>
@@ -477,7 +478,8 @@ function setRoster(r,err){roster=r;filled=!!(r&&r.filled);
 document.addEventListener("input",e=>{if(e.target.id==="pid")return;verify()});
 let lt;pid.addEventListener("input",()=>{clearTimeout(lt);lt=setTimeout(()=>fetch(BASE+"lookup?penn_id="+encodeURIComponent(pid.value))
  .then(r=>r.json()).then(d=>setRoster(d.roster,d.roster_error)),400)});
-function readBlob(j){busy=true;document.body.classList.add("busy");
+function readBlob(j){busy=true;document.body.classList.add("busy","paired");
+ head.textContent="Phone connected. Take the next cover's photo on your phone";
  flash.classList.remove("go");void flash.offsetWidth;flash.classList.add("go");
  if(shot.src)URL.revokeObjectURL(shot.src);shot.src=URL.createObjectURL(j);shot.style.display="block";
  hint.textContent="Reading…";
@@ -493,7 +495,7 @@ function save(){if(!verify()||busy)return;busy=true;yes.disabled=true;yes.firstC
   penn_id:pid.value,scores:sc(),overwrite:filled})}).then(r=>r.json()).then(d=>{
   if(d.error){setMsg(cmsg,"err",d.error);return}
   done.innerHTML="✓<br>Saved "+d.name.replace(/[&<>]/g,"");done.classList.add("on");
-  setTimeout(()=>{done.classList.remove("on");back()},1300)})
+  setTimeout(()=>{done.classList.remove("on");back();shot.style.display="none";hint.textContent="Saved "+d.name+". "+WAIT},1300)})
  .catch(e=>setMsg(cmsg,"err","Error: "+e)).finally(()=>{busy=false;yes.firstChild.textContent="Looks right ";verify()})}
 yes.onclick=save;retake.onclick=back;
 document.addEventListener("keydown",e=>{const typing=e.target.tagName==="INPUT";
