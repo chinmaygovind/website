@@ -213,10 +213,42 @@
       "playlist": "frost"
     },
     "rally1": {
-      "playlist": "f1"
+      "playlist": "rally"
     }
   },
   "playlists": {
+    "rally": [
+      {
+        "file": "f1-rallyfunk.mp3",
+        "artist": "SLOWYMANE",
+        "title": "RALLY FUNK",
+        "url": "https://www.youtube.com/watch?v=ZRL3I0--ad0"
+      },
+      {
+        "file": "f1-rallyhouse.mp3",
+        "artist": "prod. DTM",
+        "title": "Rally House",
+        "url": "https://www.youtube.com/watch?v=vg4JGLfF33w"
+      },
+      {
+        "file": "f1-flyingrally.mp3",
+        "artist": "prod. DTM",
+        "title": "Flying Rally",
+        "url": "https://www.youtube.com/watch?v=eiTAr-6lSw0"
+      },
+      {
+        "file": "excitebike_arena.mp3",
+        "artist": "MK8DX",
+        "title": "Excitebike Arena",
+        "url": "https://www.youtube.com/watch?v=LqyFsdi3BN8"
+      },
+      {
+        "file": "gba_mario_circuit.mp3",
+        "artist": "MK8DX",
+        "title": "GBA Mario Circuit",
+        "url": "https://www.youtube.com/watch?v=73-7ENHTYGY"
+      }
+    ],
     "frost": [
       {
         "file": "eight.mp3",
