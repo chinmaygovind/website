@@ -1030,3 +1030,40 @@ none of them changes; only generated dive dailies do.
   the time: hill terrain, sea pinned at `SEA_Y`, `_plunge` as the signature
   (at most two a lap), and 12% less road for the slower water. Harbor and
   Monument were tried and their ground reads as bare slabs on hill terrain.
+
+## Ice, mud and a flush road (Windy Windy Road, Rally 1)
+
+Both tracks were adopted from Subtocjandgrgames' community tracks and reworked,
+and everything they needed from the engine is opt-in, so no other track moves.
+
+- **`surface = "ice"`** on a track (or a document) makes its tarmac `KIND.ICE`,
+  where grip is capped at `ICE_GRIP` (tuning.py). Acceleration and braking are
+  untouched. `laptime.py` knows nothing of grip, so `_time_it` scales the ideal
+  by `ICE_LAP`, measured off the max bot. It is in `moves.fingerprint` only when
+  set. A cached `trackmesh.js` without `KIND.ICE` simply drives as tarmac.
+- **`pal.frost`** and **`pal.mud`** colour the road per vertex from smooth
+  noise (`mudColor`), and both split a flat road into eight lanes the way
+  Rainbow Road does - without that a road with no `pipe` is one quad edge to
+  edge and takes the kerb's colour across its whole width, which is what made
+  the ice track's start straight solid white. Colour only.
+- **Puddles** (`pal.mud.every`, `.first`, `.puddle`) are laid by `buildTrack`
+  on level road and handed to render.js as `built.puddles`. `Puddles` there
+  splashes them, and the followed car's drops fly to the lens the way
+  `Leaves.toLens` does. Nothing is collided.
+- **`pal.terrain.drop`** is how far the run-off sits under the tarmac (default
+  1.2). At 0.3 the road lies flush, and the height grid then has no slack: its
+  bilinear cells stand proud wherever the road curves upward, so under a drop
+  below 1.2 `buildTerrain` takes the 3x3 minimum for cells near the road and
+  lets the swept apron, which is exact, be what shows.
+- **`taper = True`** spreads a width change over about forty units either side
+  (`_one`), instead of a step in the kerb between two moves.
+- **`pal.peaks`** is a ring of snow-capped mountains past the terrain. Drawn
+  only.
+- **A document may name its music** (`"music": "<music.json key>"`); a pool
+  track gets its entry in `music.json` by slug as usual.
+- **Two traps met on the way.** A road wide enough that `hw + hw + 2` reaches a
+  leg far below it becomes a crossing, the upper stations leave the height
+  field and the ground at the end of that run buries the road - check
+  `checks.crossings` after widening. And a climb that starts inside the dozen
+  stations `buildTerrain` grows a crossing by does the same; keep the road
+  level until clear of a bridge.

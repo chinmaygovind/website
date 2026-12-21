@@ -323,7 +323,9 @@ def test_every_pad_is_on_a_straight():
                 continue
             assert not e.get("curv"), "%s has a pad in a corner at %d" % (t["slug"], i)
             assert not e.get("air"), "%s has a pad over a gap at %d" % (t["slug"], i)
-            assert not e.get("pf"), "%s has a pad in a pipe at %d" % (t["slug"], i)
+            # A zero-rise profile only subdivides a flat road (Super-G).
+            assert not any(r for _, r in e.get("pf") or ()), \
+                "%s has a pad in a pipe at %d" % (t["slug"], i)
 
 
 def test_a_pad_is_never_the_last_thing_before_a_braking_zone():

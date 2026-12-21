@@ -208,6 +208,12 @@
     },
     "ashore": {
       "playlist": "coast"
+    },
+    "windyroad": {
+      "playlist": "frost"
+    },
+    "rally1": {
+      "playlist": "f1"
     }
   },
   "playlists": {

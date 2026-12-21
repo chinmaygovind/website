@@ -314,6 +314,9 @@ def _meta(mod, folder):
         "origin": tuple(getattr(mod, "origin", (0.0, 0.0, 0.0, 0.0))),
         "closed": bool(getattr(mod, "closed", False)),
         "exposed": bool(getattr(mod, "exposed", False)),
+        # "ice" makes the whole road slippery (`ICE_GRIP`). None is tarmac.
+        "surface": getattr(mod, "surface", None),
+        "taper": bool(getattr(mod, "taper", False)),
         "wants_scenery": bool(getattr(mod, "scenery", False)),
         # Who made it, for a track adopted from a player: shown as "by X" on
         # its card, the way a community track's is. None for our own.
@@ -480,6 +483,7 @@ def _one(e):
     t = {"slug": e["slug"], "name": e["name"],
          "ground": e["ground"], "difficulty": e["difficulty"],
          "exposed": e["exposed"], "closed": e["closed"],
+         "surface": e.get("surface"),
          # Whether this track ships a `scenery.js`. On the track rather than
          # left in `_meta` because the *browser* needs the answer: the switcher
          # swaps the world in place, so it has to know to go and fetch the
@@ -492,6 +496,16 @@ def _one(e):
          "medal_times": e["medal_times"],
          "cell": CELL, "level": LEVEL, "station": STATION}
     t.update(built.build())
+    if e.get("taper"):
+        # A width change between two moves is a step in the kerb. `taper`
+        # spreads it over about forty units either side instead. Opt-in, so no
+        # other track moves.
+        line, n, k = t["line"], len(t["line"]), 6
+        hw = [s_["hw"] for s_ in line]
+        for i, s_ in enumerate(line):
+            idx = ([(i + j) % n for j in range(-k, k + 1)] if e["closed"]
+                   else [min(n - 1, max(0, i + j)) for j in range(-k, k + 1)])
+            s_["hw"] = round(sum(hw[j] for j in idx) / len(idx), 3)
     # Both derived from the ribbon rather than authored, so a new track gets them
     # for free and cannot get them wrong.
     t["pole_side"] = pole_side(t)
@@ -568,6 +582,10 @@ import laptime  # noqa: E402
 # query on purpose: medals read off the current board would move under the player
 # every time somebody set a record, and the card in the corner is a target rather
 # than a running commentary.
+# How much longer a lap of an ice road is than the same road in tarmac.
+ICE_LAP = 1.07
+
+
 def _time_it(t):
     """The ideal lap and the three medals, onto a built track.
 
@@ -577,6 +595,10 @@ def _time_it(t):
     not. See `from_document`.
     """
     t["ideal"] = laptime.ideal_lap(t)
+    if t.get("surface") == "ice":
+        # The lap-time model knows nothing of grip, and on ice the same road is
+        # slower: the max bot measured 48.9s against 45.6s on Ice Road Trucker.
+        t["ideal"] = round(t["ideal"] * ICE_LAP, 2)
     t["medals"] = (laptime.named_medals(t["medal_times"])
                    if t["medal_times"] else laptime.medals(t["ideal"]))
     return t
@@ -818,6 +840,8 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
         "origin": tuple(doc.get("origin") or (0.0, 0.0, 0.0, 0.0)),
         "closed": bool(doc.get("closed")),
         "exposed": bool(doc.get("exposed")),
+        "surface": "ice" if doc.get("surface") == "ice" else None,
+        "taper": bool(doc.get("taper")),
         # A user track never ships a `scenery.js`; what it has instead is baked
         # geometry on the document, which needs no fetch and no bundle.
         "wants_scenery": False,
@@ -831,8 +855,10 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
         # track's board is too small and too self-selected to cut from.
         "medal_times": None,
         "pal": doc.get("pal"),
-        # A daily plays the music of the world it borrowed its look from.
-        "music": (doc["generated"].get("look")
+        # A daily plays the music of the world it borrowed its look from; a
+        # document can also name a `music.json` entry itself.
+        "music": (doc.get("music") if isinstance(doc.get("music"), str)
+                  else doc["generated"].get("look")
                   if isinstance(doc.get("generated"), dict) else None),
         "build": lambda b: moves.replay(doc, b, spans=spans),
         "module": None,

@@ -534,6 +534,10 @@ def fingerprint(built, scenery=None):
     for g in built.get("gates", ()):
         h.update(repr(sorted(g.items())).encode())
     h.update(repr(built.get("spawn")).encode())
+    # Only when set, so no existing hash moves: an ice road is a different road
+    # to drive, and a board set on tarmac means nothing on it.
+    if built.get("surface"):
+        h.update(("surface:%s\n" % built["surface"]).encode())
     for part in _solid_scenery(scenery):
         h.update(part)
     return h.hexdigest()

@@ -3149,6 +3149,178 @@ class Leaves {
   }
 }
 
+// Puddles
+//
+// A `mud` palette leaves standing water on the road (the pools `buildTrack` lays, in
+// trackmesh.js, handed over as `built.puddles`). A car driving through one
+// throws a spray of it up from the wheels. Beside `Leaves` for its reason: it
+// moves, and it is visual only - nothing here is in the collider.
+class Puddles {
+  constructor(scene, spots, color, canvas) {
+    this.scene = scene;
+    this.canvas = canvas || null;
+    this.spots = spots.map(p => ({ x: p[0], y: p[1], z: p[2], r: (p[3] || 1.5) + 0.7, cool: 0 }));
+    this.N = 260;
+    this.geo = new THREE.BoxGeometry(1, 1, 1);
+    this.mesh = new THREE.InstancedMesh(this.geo, new THREE.MeshLambertMaterial({ color }), this.N);
+    this.mesh.frustumCulled = false;
+    this.drop = [];
+    for (let i = 0; i < this.N; i++) {
+      this.drop.push({ life: 0, max: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0.2, floor: 0 });
+    }
+    this.next = 0;
+    this.live = 0;
+    this.onLens = 0;
+    this.m = new THREE.Matrix4();
+    this.q = new THREE.Quaternion();
+    this.sc = new THREE.Vector3();
+    this.m.makeScale(0, 0, 0);
+    for (let i = 0; i < this.N; i++) this.mesh.setMatrixAt(i, this.m);
+    scene.add(this.mesh);
+  }
+
+  /** Splash any puddle `car` is in. */
+  hit(car, own) {
+    const cp = car && car.pos, speed = (car && car.speed) || 0;
+    if (!cp || Math.abs(speed) < 6) return;
+    const cv = car.vel || { x: 0, y: 0, z: 0 };
+    const vl = Math.hypot(cv.x, cv.z) || 1;
+    const fx = cv.x / vl, fz = cv.z / vl;
+    for (const p of this.spots) {
+      if (p.cool > 0) continue;
+      const dx = cp.x - p.x, dz = cp.z - p.z;
+      if (dx * dx + dz * dz > p.r * p.r || Math.abs(cp.y - p.y) > 1.6) continue;
+      p.cool = 0.3;
+      const k = Math.min(1, Math.abs(speed) / 45);
+      if (own && this.camera && this.canvas) {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.height) for (let n = 4 + Math.round(4 * k); n > 0; n--) this.toLens(p, this.camera, rect);
+      }
+      for (let n = Math.round(10 + 16 * k); n > 0; n--) {
+        const D = this.drop[this.next = (this.next + 1) % this.N];
+        if (D.lens) continue;
+        const side = Math.random() < 0.5 ? -1 : 1, out = (2 + Math.random() * 6) * (0.5 + k);
+        D.p.set(cp.x - fz * side * 0.9 + (Math.random() - 0.5), p.y + 0.1,
+                cp.z + fx * side * 0.9 + (Math.random() - 0.5));
+        D.v.set(cv.x * 0.55 - fz * side * out, (3 + Math.random() * 7) * (0.5 + k),
+                cv.z * 0.55 + fx * side * out);
+        D.life = D.max = 0.45 + Math.random() * 0.45;
+        D.size = 0.12 + Math.random() * 0.2;
+        D.floor = p.y;
+      }
+      this.live = this.N;
+    }
+  }
+
+  update(dt, car, camera) {
+    if (!(dt > 0) || dt > 0.25) dt = 1 / 60;
+    this.camera = camera || null;
+    for (const p of this.spots) if (p.cool > 0) p.cool -= dt;
+    this.hit(car, true);
+    if (!this.live) return;
+    let any = false;
+    for (let i = 0; i < this.N; i++) {
+      const D = this.drop[i];
+      if (D.life <= 0) continue;
+      if (D.lens) {
+        const f = D.lens;
+        any = true;
+        f.t = Math.min(1, f.t + dt / f.T);
+        const e = f.t * f.t, w = 1 - e;
+        D.p.set(w * w * f.start.x + 2 * w * e * f.mid.x + e * e * f.end.x,
+                w * w * f.start.y + 2 * w * e * f.mid.y + e * e * f.end.y,
+                w * w * f.start.z + 2 * w * e * f.mid.z + e * e * f.end.z);
+        if (camera) camera.localToWorld(D.p);
+        if (f.t >= 1 || !camera) {
+          D.life = 0; D.lens = null;
+          this.m.makeScale(0, 0, 0);
+          this.splat(f);
+        } else {
+          this.sc.setScalar(D.size);
+          this.m.compose(D.p, camera.quaternion, this.sc);
+        }
+        this.mesh.setMatrixAt(i, this.m);
+        continue;
+      }
+      D.life -= dt;
+      D.v.y -= 26 * dt;
+      D.p.addScaledVector(D.v, dt);
+      if (D.p.y < D.floor) D.life = 0;
+      if (D.life > 0) {
+        any = true;
+        this.sc.setScalar(D.size * Math.min(1, D.life / 0.2));
+        this.m.compose(D.p, this.q, this.sc);
+      } else {
+        this.m.makeScale(0, 0, 0);
+      }
+      this.mesh.setMatrixAt(i, this.m);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (!any) this.live = 0;
+  }
+
+  /**
+   * One drop out of the splash and onto the lens, as one motion - the leaves'
+   * trick (`Leaves.toLens`): the flight is in camera space and ends at the
+   * screen spot and size the drop on the glass will have, so nothing jumps.
+   */
+  toLens(p, camera, rect) {
+    if (this.onLens >= 14) return;
+    const px = rect.height * (0.018 + Math.random() * 0.03);
+    const nx = (Math.random() * 2 - 1) * 0.95, ny = Math.random() * 1.5 - 0.85;
+    const size = 0.14;
+    const tan = Math.tan(camera.fov * Math.PI / 360);
+    const depth = size * rect.height / (2 * tan * px);
+    const end = new THREE.Vector3(nx * depth * tan * camera.aspect, ny * depth * tan, -depth);
+    const start = camera.worldToLocal(new THREE.Vector3(
+      p.x + (Math.random() - 0.5) * 2, p.y + 0.3, p.z + (Math.random() - 0.5) * 2));
+    const mid = start.clone().lerp(end, 0.5);
+    mid.y += 1 + Math.random() * 1.5;
+    const D = this.drop[this.next = (this.next + 1) % this.N];
+    if (D.lens) return;
+    D.life = D.max = 10; D.size = size; D.floor = -Infinity;
+    D.lens = { t: 0, T: 0.22 + Math.random() * 0.2, start, mid, end, px, nx, ny, rect };
+    this.onLens++;
+    this.live = this.N;
+  }
+
+  splat(f) {
+    const gone0 = () => { this.onLens--; };
+    if (!this.canvas || typeof document === 'undefined' || !document.body) { gone0(); return; }
+    if (!this.box) {
+      this.box = document.createElement('div');
+      this.box.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0';
+      this.canvas.after(this.box);
+    }
+    const rect = f.rect, el = document.createElement('div');
+    const x = rect.left + (f.nx + 1) / 2 * rect.width;
+    const y = rect.top + (1 - f.ny) / 2 * rect.height;
+    const w = f.px * (1.5 + Math.random()), h = w * (1 + Math.random() * 0.35);
+    const rad = () => 38 + Math.random() * 24;
+    el.style.cssText = 'position:absolute;left:' + (x - w / 2) + 'px;top:' + (y - h / 2) + 'px;width:' + w
+      + 'px;height:' + h + 'px;border-radius:' + rad() + '% ' + rad() + '% ' + rad() + '% ' + rad() + '%;'
+      + 'background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.7),rgba(190,205,215,.34) 38%,rgba(110,125,135,.2) 72%,rgba(70,80,90,.3));'
+      + 'box-shadow:0 1px 2px rgba(30,40,50,.25)';
+    this.box.appendChild(el);
+    const gone = () => { if (el.parentNode) { el.remove(); this.onLens--; } };
+    if (!el.animate) { setTimeout(gone, 1500); return; }
+    const run = 40 + Math.random() * 140, dx = (Math.random() - 0.5) * 14;
+    el.animate([
+      { transform: 'scale(1.5)', opacity: 0.95 },
+      { transform: 'scale(1)', opacity: 0.9, offset: 0.08 },
+      { transform: 'translate(' + dx * 0.2 + 'px,' + run * 0.08 + 'px) scale(1)', opacity: 0.85, offset: 0.5 },
+      { transform: 'translate(' + dx + 'px,' + run + 'px) scale(.8,1.5)', opacity: 0 },
+    ], { duration: 1500 + Math.random() * 1400, easing: 'ease-in' }).onfinish = gone;
+  }
+
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.geo.dispose();
+    this.mesh.material.dispose();
+    if (this.box) this.box.remove();
+  }
+}
+
 // Water
 //
 // A sea that moves, turned on by a `water` block in a palette. Every other
@@ -4032,6 +4204,13 @@ export class Renderer {
     if (this.leaves) { this.leaves.dispose(); this.leaves = null; }
     if (pal.leaves) this.leaves = new Leaves(this.scene, pal.leaves, built.line,
                                              this.renderer.domElement);
+    if (this.puddles) { this.puddles.dispose(); this.puddles = null; }
+    if (pal.mud && built.puddles && built.puddles.length) {
+      const base = pal.mud.puddle != null ? pal.mud.puddle : pal.road;
+      this.puddles = new Puddles(this.scene, built.puddles,
+                                 new THREE.Color(base).lerp(new THREE.Color(0xd9cdb8), 0.45),
+                                 this.renderer.domElement);
+    }
     const spec = (pal.sky && pal.sky.stops) ? pal.sky : null;
     // Fog is the haze the world dissolves into, so it has to be the colour of
     // the sky at the horizon or the join shows.
@@ -4250,6 +4429,7 @@ export class Renderer {
 
   /** A rival driving through the leaves bursts the pile for everybody, and in a room they clear fast. */
   leafRival(car) {
+    if (this.puddles) this.puddles.hit(car);
     if (!this.leaves) return;
     this.leaves.mp = true;
     this.leaves.hit(car, this.camera, false);
@@ -4333,6 +4513,7 @@ export class Renderer {
     if (this.rain) this.rain.update(dt, this.camera);
     if (this.snowfall) this.snowfall.update(dt, this.camera);
     if (this.leaves) this.leaves.update(dt, this.camera, this.target);
+    if (this.puddles) this.puddles.update(dt, this.target, this.camera);
     if (this.lamps) this.lamps.update(this.camera, dt);
     if (this.storm) this.storm.update(dt, this.camera);
     if (this.water) this.water.update(dt, this.camera);

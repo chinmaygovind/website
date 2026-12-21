@@ -138,6 +138,10 @@ SUSP = 45.0
 # cutting a corner across the infield was simply faster than driving round it.
 OFFROAD_DRAG = 1.8         # linear speed scrubbed per second on grass
 OFFROAD_GRIP = 5.0
+# An ice road (`surface = "ice"` on a track): the tarmac's own grip, cut to a
+# little over the handbrake's. Sideways speed lingers, so every corner is a
+# slide you start early and catch late. Acceleration and braking are untouched.
+ICE_GRIP = 3.4
 WALL_BOUNCE = 0.22         # normal velocity kept when you clip a wall
 WALL_SCRUB = 0.86          # tangential speed kept per wall hit
 
@@ -392,7 +396,7 @@ _EXPORT = [
     "GRAVITY", "WATER_GRAVITY", "WATER_DRAG", "AIR_STEER", "KNOCK_STEER", "AIR_PITCH", "AIR_ROLL",
     "ALIGN_GROUND",
     "ALIGN_AIR", "COYOTE", "STICK_TILT", "STICK_SPEED", "STICK_FORCE",
-    "SNAP", "SUSP", "OFFROAD_DRAG", "OFFROAD_GRIP", "WALL_BOUNCE", "WALL_SCRUB",
+    "SNAP", "SUSP", "OFFROAD_DRAG", "OFFROAD_GRIP", "ICE_GRIP", "WALL_BOUNCE", "WALL_SCRUB",
     "PROBE", "CAR_RADIUS", "CAR_PUSH", "CAR_BUMP_SCRUB", "CAR_REST",
     "BUMP_FEEL", "BUMP_COST", "BUMP_SLIP_GRIP", "BUMP_SLIP_TIME", "FIXED_DT",
     "MAX_STEPS", "RESPAWN_DELAY",

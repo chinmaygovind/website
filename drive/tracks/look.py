@@ -33,6 +33,8 @@ KNOWN = REQUIRED + (
     "sky",            # graded dome, sun, cloud, fog distances: see makeSky
     "below",          # what floats underneath a void track (`kind`: desert,
                       # downtown, lava, pillars, void)
+    "peaks",          # a ring of snow-capped mountains on the horizon
+    "frost",          # an ice road: streaked glassy blue with frost at the edges
     "terrain",        # a height field instead of one flat ground quad (Spa)
     "furniture",      # grandstands, pits, gantry, hoardings (Spa)
     "building",       # an interior with walls and a roof (Costco)
@@ -90,6 +92,9 @@ KNOWN = REQUIRED + (
                       # BOO! wants the first indoors without the second. Visual
                       # only - the cap is never in the collider.
     "rainbow", "rainbowLanes",  # Rainbow Road's per-station hue sweep
+    "mud",            # a dirt road coloured per quad: wet patches, a worn line,
+                      # the odd puddle. A strength (1 is the default look).
+                      # Colour only - see `mudColor` in trackmesh.js.
 )
 
 # Neutral daylight, and deliberately unremarkable. A new track with no

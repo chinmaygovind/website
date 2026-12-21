@@ -28,7 +28,7 @@ import { placeAll } from './scenery_kit.js';
 // shape of thing - the ground query, the steering normal and the racing line
 // all treat it as road - so it needs no collision code of its own either. See
 // `Builder.bounce` in tracks/builder.py and BOUNCE_VEL in tuning.py.
-export const KIND = { ROAD: 0, WALL: 1, OFFROAD: 2, BOOST: 3, BOUNCE: 4 };
+export const KIND = { ROAD: 0, WALL: 1, OFFROAD: 2, BOOST: 3, BOUNCE: 4, ICE: 5 };
 
 // ---------------------------------------------------------------------------
 // Palette
@@ -868,7 +868,7 @@ export function buildTrack(track, T) {
     // single quad has one colour, so its flat sections are split into lanes
     // purely to have something to put a gradient on. Every other track gets the
     // two edges it always had - one quad, same vertex order, no change at all.
-    if (pal.rainbow) {
+    if (pal.rainbow || pal.mud || pal.frost) {
       const n = pal.rainbowLanes || 8;
       return Array.from({ length: n + 1 }, (_, k) => -1 + 2 * k / n);
     }
@@ -905,6 +905,7 @@ export function buildTrack(track, T) {
     if (line[i] && line[i].bn) {
       return pal.cap != null ? pal.cap : 0xc4342c;
     }
+    if (pal.mud || pal.frost) return pal.road;
     if (!pal.rainbow) return i % 8 < 4 ? pal.road : shade(pal.road, 0.045);
     const a = Math.abs(u);
     const h = (i * pal.rainbow) / 360 + 0.038 * u;
@@ -1127,6 +1128,66 @@ export function buildTrack(track, T) {
   // which is why a car can drive up the wall of a pipe with nothing in the
   // physics knowing pipes exist - the ground query finds the closest surface
   // and steering is applied about its normal, exactly as it is inside a loop.
+  // Where `pal.mud` left standing water: round pools laid on the road, and the
+  // list render.js splashes from. Visual only.
+  const puddles = [];
+  if (pal.mud) {
+    const every = pal.mud.every || 46;
+    const water = pal.mud.puddle != null ? pal.mud.puddle : shade(pal.road, -0.5);
+    const wetMud = shade(pal.road, -0.34), dry = shade(pal.road, -0.16);
+    const glint = shade(water, 0.22);
+    const N = 26;
+    // One pool: a lumpy outline, long in the direction of travel, the way water
+    // sits in a rut.
+    const lay = (e, f, c, r, stretch, seed) => {
+      const ph = [0, 1, 2].map(j => mudHash(seed, 20 + j) * 6.28);
+      const ring = (scale, lift) => Array.from({ length: N }, (_, j) => {
+        const t = j / N * Math.PI * 2;
+        const rr = r * scale * (0.8 + 0.2 * Math.sin(2 * t + ph[0])
+          + 0.15 * Math.sin(3 * t + ph[1]) + 0.09 * Math.sin(5 * t + ph[2]));
+        const x = Math.cos(t) * rr * stretch, z = Math.sin(t) * rr;
+        return [c[0] + f[0] * x + e.lat[0] * z + e.n[0] * lift,
+                c[1] + f[1] * x + e.lat[1] * z + e.n[1] * lift,
+                c[2] + f[2] * x + e.lat[2] * z + e.n[2] * lift];
+      });
+      const rim = ring(1.2, 0.1), pool = ring(1, 0.13);
+      const mid = [c[0] + e.n[0] * 0.13, c[1] + e.n[1] * 0.13, c[2] + e.n[2] * 0.13];
+      for (let j = 0; j < N; j++) {
+        const j2 = (j + 1) % N;
+        roadBuf.quadV(rim[j], rim[j2], pool[j2], pool[j], dry, dry, wetMud, wetMud);
+        roadBuf.quadV(pool[j2], pool[j], rim[j], rim[j2], wetMud, wetMud, dry, dry);
+        roadBuf.triV(mid, pool[j], pool[j2], glint, water, water);
+        roadBuf.triV(mid, pool[j2], pool[j], glint, water, water);
+      }
+      puddles.push([c[0], c[1], c[2], r * stretch]);
+    };
+    let d = 0, next = pal.mud.first != null ? pal.mud.first : 30, k = 0;
+    for (let i = 3; i + 3 < line.length; i++) {
+      const e = line[i], pr = line[i - 2], nx = line[i + 2];
+      d += Math.hypot(e.p[0] - line[i - 1].p[0], e.p[2] - line[i - 1].p[2]);
+      if (d < next) continue;
+      // Level-ish, on the ground, and not where the grade is changing: a flat
+      // pool across a crest would cut into the road.
+      if (e.air || e.bp || e.bn || e.skin || e.grid || pr.air || nx.air || e.n[1] < 0.9
+          || Math.abs(pr.p[1] - 2 * e.p[1] + nx.p[1]) > 0.1) continue;
+      k++;
+      next = d + every * (0.55 + mudHash(k, 11) * 0.9);
+      const r = Math.min(1.1 + mudHash(k, 12) * 1.2, e.hw * 0.3);
+      const stretch = 1.6 + mudHash(k, 16) * 0.9;
+      const u = (mudHash(k, 13) * 2 - 1) * Math.max(0, 1 - (r * 2.4 + 0.8) / e.hw);
+      let f = [nx.p[0] - pr.p[0], nx.p[1] - pr.p[1], nx.p[2] - pr.p[2]];
+      const fl = Math.hypot(f[0], f[1], f[2]) || 1;
+      f = [f[0] / fl, f[1] / fl, f[2] / fl];
+      const c = surf(e, u);
+      lay(e, f, c, r, stretch, k);
+      // Often a smaller one beside it.
+      if (mudHash(k, 17) > 0.4) {
+        const side = u > 0 ? -1 : 1, off = r * 1.5 + 0.5, along = (mudHash(k, 18) - 0.5) * 3;
+        lay(e, f, [c[0] + e.lat[0] * side * off + f[0] * along, c[1] + e.lat[1] * side * off,
+                   c[2] + e.lat[2] * side * off + f[2] * along], r * 0.55, stretch * 0.8, k + 500);
+      }
+    }
+  }
   for (let i = 0; i + 1 < line.length; i++) {
     const a = line[i], b = line[i + 1];
     if (a.air || b.air) continue;          // a gap: no road, by construction
@@ -1142,8 +1203,23 @@ export function buildTrack(track, T) {
       // ground query find the road while the car is upside down inside a
       // corkscrew - or high on the wall of a pipe.
       col.addQuad(p0, p1, q1, q0,
-                  a.bp ? KIND.BOOST : a.bn ? KIND.BOUNCE : KIND.ROAD);
-      if (!a.skin) roadBuf.quad(p0, p1, q1, q0, roadColor(i, (u0 + u1) / 2));
+                  a.bp ? KIND.BOOST : a.bn ? KIND.BOUNCE
+                  : track.surface === 'ice' ? KIND.ICE : KIND.ROAD);
+      if (a.skin) continue;
+      if ((pal.mud || pal.frost) && !a.bn) {
+        // Two steps along and a colour per vertex, so the patches blend
+        // instead of tiling. Drawn only: the collider quad above is unchanged.
+        const L3 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t,
+                                 p[2] + (q[2] - p[2]) * t];
+        for (let k = 0; k < 2; k++) {
+          const t0 = k / 2, t1 = (k + 1) / 2;
+          roadBuf.quadV(L3(p0, q0, t0), L3(p1, q1, t0), L3(p1, q1, t1), L3(p0, q0, t1),
+                        mudColor(pal, i + t0, u0), mudColor(pal, i + t0, u1),
+                        mudColor(pal, i + t1, u1), mudColor(pal, i + t1, u0));
+        }
+      } else {
+        roadBuf.quad(p0, p1, q1, q0, roadColor(i, (u0 + u1) / 2));
+      }
     }
     if (a.bp) padStrip(i);
     // **`skin`: the collider quad above and nothing else.** The stations are
@@ -1225,7 +1301,9 @@ export function buildTrack(track, T) {
   const groundY = track.ground != null ? track.ground : null;
   // Built here rather than down in the ground block because the supports, the
   // scenery and the trackside furniture all have to stand on it.
-  const GRASS_DROP = 1.2;          // how far the run-off sits under the tarmac
+  // How far the run-off sits under the tarmac. `terrain.drop` lowers it for a
+  // road that should lie flush in its ground.
+  const GRASS_DROP = pal.terrain && pal.terrain.drop != null ? pal.terrain.drop : 1.2;
   const terrain = (groundY != null && pal.terrain)
     ? buildTerrain(track, CELL, bbox,
                    pal.terrain.apron != null ? pal.terrain.apron : 34, GRASS_DROP)
@@ -1473,6 +1551,7 @@ export function buildTrack(track, T) {
     drawTerrain(solid, col, terrain, pal, APRON,
                 pal.terrain.gravel != null ? pal.terrain.gravel : 22);
     addApron(solid, col, track, pal, terrain, pal.terrain, GRASS_DROP);
+    if (pal.peaks) addPeaks(solid, bbox, pal, minY);
     // `armco: 0` is an opt-out for a track that builds its own barrier in
     // `scenery.js` (Harvest's post-and-rail fence).
     armcoRuns = pal.terrain.armco === 0 ? []
@@ -1745,7 +1824,7 @@ export function buildTrack(track, T) {
   const wy = pal.water && pal.water.y != null ? pal.water.y : null;
   const water = wy != null && line.some(e => !e.air && e.p[1] < wy - 1) ? wy : null;
   return { group, collider: col, movers, gates, line, s, total: s[s.length - 1],
-           killY, palette: pal, bbox, minY, maxY, sceneryProblems, water,
+           killY, palette: pal, bbox, minY, maxY, sceneryProblems, water, puddles,
            // Handed out for the track maker's sandbox, which has to sample it:
            // `ground()` is the helper every placement stands on, and a sandbox
            // that answered it from a flat plate would put a player's building
@@ -1755,6 +1834,98 @@ export function buildTrack(track, T) {
 
 // Hue/sat/lightness to packed RGB. Only Rainbow Road needs it, and it needs it
 // per station along the whole road, so it is worth not going through three.js.
+/**
+ * `pal.mud`: a dirt road. Smooth noise per vertex - lighter and darker
+ * stretches, a worn line down the middle, drier shoulders - and round puddles
+ * laid on top (see `buildTrack`). Colour only: the collider never hears about any
+ * of it, so no lap moves.
+ */
+function mudHash(a, b) {
+  let x = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263);
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Value noise, smooth in both directions. */
+function mudNoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  let fx = x - xi, fy = y - yi;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = mudHash(xi, yi), b = mudHash(xi + 1, yi);
+  const c = mudHash(xi, yi + 1), d = mudHash(xi + 1, yi + 1);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+/**
+ * `pal.peaks`: a ring of snow-capped mountains standing off beyond the terrain,
+ * for a horizon. Drawn only, and far enough out that the fog does the blending.
+ */
+function addPeaks(buf, bbox, pal, minY) {
+  const cfg = typeof pal.peaks === 'object' ? pal.peaks : {};
+  const rock = cfg.rock != null ? cfg.rock : 0x6f86a3;
+  const snow = cfg.snow != null ? cfg.snow : 0xf4f8fc;
+  const cx = (bbox.x0 + bbox.x1) / 2, cz = (bbox.z0 + bbox.z1) / 2;
+  const R = Math.hypot(bbox.x1 - bbox.x0, bbox.z1 - bbox.z0) / 2 + (cfg.off != null ? cfg.off : 300);
+  const count = cfg.count || 30, S = 8, base = minY - 60;
+  const face = (a, b, c, mid, color) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const out = (uy * vz - uz * vy) * (a[0] - mid[0]) + (uz * vx - ux * vz) * (a[1] - mid[1])
+      + (ux * vy - uy * vx) * (a[2] - mid[2]);
+    if (out >= 0) buf.tri(a, b, c, color); else buf.tri(a, c, b, color);
+  };
+  for (let i = 0; i < count; i++) {
+    const h1 = (j) => mudHash(i, 900 + j);
+    const ang = (i + h1(0) * 0.8) / count * Math.PI * 2;
+    const dist = R + (i % 2 ? 260 : 0) + h1(1) * 160;
+    const br = (170 + h1(2) * 150) * (i % 2 ? 1.35 : 1);
+    const px = cx + Math.cos(ang) * dist, pz = cz + Math.sin(ang) * dist;
+    const top = [px + (h1(3) - 0.5) * br * 0.4, base + br * (0.95 + h1(4) * 0.75),
+                 pz + (h1(5) - 0.5) * br * 0.4];
+    const mid = [px, base + (top[1] - base) * 0.3, pz];
+    const foot = [], line = [];
+    for (let j = 0; j < S; j++) {
+      const t = j / S * Math.PI * 2, rr = br * (0.75 + mudHash(i * 31 + j, 7) * 0.5);
+      const p = [px + Math.cos(t) * rr, base, pz + Math.sin(t) * rr];
+      const sl = 0.5 + mudHash(i * 31 + j, 8) * 0.22;
+      foot.push(p);
+      line.push([p[0] + (top[0] - p[0]) * sl, p[1] + (top[1] - p[1]) * sl, p[2] + (top[2] - p[2]) * sl]);
+    }
+    for (let j = 0; j < S; j++) {
+      const k = (j + 1) % S;
+      const tone = shade(rock, (mudHash(i * 31 + j, 9) - 0.5) * 0.16);
+      face(foot[j], foot[k], line[k], mid, tone);
+      face(foot[j], line[k], line[j], mid, tone);
+      face(line[j], line[k], top, mid, shade(snow, (mudHash(i * 31 + j, 10) - 0.7) * 0.08));
+    }
+  }
+}
+
+function mixHex(a, b, t) {
+  const m = (sh) => Math.round(((a >> sh) & 255) + (((b >> sh) & 255) - ((a >> sh) & 255)) * t);
+  return (m(16) << 16) | (m(8) << 8) | m(0);
+}
+
+/** The road's colour at station-distance `s` (stations, fractional), lateral `u`. */
+function mudColor(pal, s, u) {
+  if (pal.frost) {
+    // Glassy ice: long streaks down the road, deep patches, frost at the edges.
+    const streak = mudNoise(s / 26, u * 2.6 + 11);
+    const deep = Math.max(0, mudNoise(s / 12 + 500, u * 0.8 + 3) - 0.5) * 2;
+    const edge = Math.max(0, (Math.abs(u) - 0.7) / 0.3);
+    const snow = Math.min(1, edge * edge * 1.1 + Math.min(0.3, Math.max(0, mudNoise(s / 5 + 70, u * 1.7) - 0.78) * 2.2));
+    const ice = mixHex(mixHex(0x5fa9d8, 0xbfe6f8, streak * streak), 0x2f6fa8, deep * 0.8);
+    return mixHex(ice, 0xf4f9fd, snow);
+  }
+  const amt = typeof pal.mud === 'number' ? pal.mud
+    : pal.mud.strength != null ? pal.mud.strength : 1;
+  const broad = mudNoise(s / 9, u * 0.9 + 40) - 0.5;
+  const fine = mudNoise(s / 2.3 + 90, u * 3.1) - 0.5;
+  const wet = Math.max(0, mudNoise(s / 14 + 300, u * 0.7 + 7) - 0.56) * 0.9;
+  const worn = 0.09 * (1 - Math.min(1, Math.abs(u) / 0.6));
+  return shade(pal.road, amt * (broad * 0.30 + fine * 0.10 - wet - worn + 0.04));
+}
+
 function hsl(h, s, l) {
   const f = (n) => {
     const k = (n + h * 12) % 12;
@@ -2536,6 +2707,23 @@ function buildTerrain(track, CELL, bbox, apron, drop) {
       const t = Math.max(0, Math.min(1, (d - apron) / BLEND));
       H[idx] = near + (far - near) * (t * t * (3 - 2 * t));
       D[idx] = d;
+    }
+  }
+
+  // A flush road (`terrain.drop` under the usual 1.2) has no slack for this
+  // grid's bilinear cells, which stand proud of the tarmac wherever the road
+  // curves upward - the foot of a jump ramp. So under and beside the road each
+  // cell takes the lowest of itself and its neighbours; the swept apron, which
+  // is exact, is what shows there.
+  if (drop < 1.2) {
+    const H0 = H.slice(), lim = apron * 0.6;
+    for (let ix = 1; ix < nx - 1; ix++) {
+      for (let iz = 1; iz < nz - 1; iz++) {
+        const idx = ix * nz + iz;
+        if (D[idx] > lim) continue;
+        H[idx] = Math.min(H0[idx], H0[idx - 1], H0[idx + 1], H0[idx - nz], H0[idx + nz],
+                          H0[idx - nz - 1], H0[idx - nz + 1], H0[idx + nz - 1], H0[idx + nz + 1]);
+      }
     }
   }
 

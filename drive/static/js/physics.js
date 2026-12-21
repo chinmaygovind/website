@@ -372,6 +372,11 @@ export class Car {
       // among them: it is the *worst* surface you are on, not one opinion of
       // several, so a hit on the grass cannot hand back grip the grass took.
       if (this.offroad) grip = Math.min(grip, T.OFFROAD_GRIP);
+      // An ice road. `ICE_GRIP` is absent from a cached tuning older than the
+      // surface, and then this is the road it always was.
+      if (this.grounded && this.surface === KIND.ICE && T.ICE_GRIP) {
+        grip = Math.min(grip, T.ICE_GRIP);
+      }
       const vLat = this.vel.dot(this.right);
       this.vel.addScaledVector(this.right, -vLat * (1 - Math.exp(-grip * dt)));
       this.slip = Math.min(1, Math.abs(vLat) / 12);

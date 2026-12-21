@@ -81,6 +81,8 @@ def _call(m):
             args.append("rise=%s" % val("rise"))
         if got.get("ease") is False:
             args.append("ease=False")
+        elif isinstance(got.get("ease"), (list, tuple)):
+            args.append("ease=(%s)" % ", ".join(_num(v) for v in got["ease"]))
         return "b.straight(%s)" % ", ".join(args)
     if t == "arc":
         args = [val("deg"), val("rad")]
@@ -89,6 +91,8 @@ def _call(m):
                 args.append("%s=%s" % (k, val(k)))
         if got.get("ease") is False:
             args.append("ease=False")
+        elif isinstance(got.get("ease"), (list, tuple)):
+            args.append("ease=(%s)" % ", ".join(_num(v) for v in got["ease"]))
         return "b.arc(%s)" % ", ".join(args)
     if t in ("crest", "hump"):
         return "b.%s(%s, %s)" % (t, val("rise"), val("len"))
@@ -198,6 +202,10 @@ def write_folder(slug, row_like, order, out_root=None):
         src.append("closed = True")
     if doc.get("exposed"):
         src.append("exposed = True")
+    if doc.get("surface"):
+        src.append("surface = %r" % doc["surface"])
+    if doc.get("taper"):
+        src.append("taper = True")
     src.append("order = %d" % order)
     src.append("width = %s" % _num(doc.get("width", 9.0)))
     if doc.get("scenery"):
@@ -279,7 +287,11 @@ def _row_like(slug):
             "author": row.author.username if row.author else None,
             "medals": (med.get("gold"), med.get("silver"), med.get("bronze"))
                       if med else None,
-            "want_hash": moves_mod.fingerprint(t, row.doc.get("scenery")),
+            # Hashed without `taper` and `surface`: both are applied after the
+            # build, and `verify` below replays only the build.
+            "want_hash": moves_mod.fingerprint(
+                tracks_mod.from_document(slug, dict(row.doc, taper=False, surface=None), timed=False),
+                row.doc.get("scenery")),
         }
 
 
@@ -303,12 +315,14 @@ def verify(slug, want_hash, out_root=None):
     # Builder argument at all - it is a plate height on the track dict - so it
     # cannot affect the ribbon and does not belong here.
     def fresh():
-        return Builder(width=getattr(mod, "width", 9.0),
-                       rails=bool(getattr(mod, "rails", False)))
+        fb = Builder(width=getattr(mod, "width", 9.0),
+                     rails=bool(getattr(mod, "rails", False)))
+        fb.closed = bool(getattr(mod, "closed", False))
+        return fb
     b = fresh()
     mod.build(b)
     if getattr(mod, "closed", False):
-        built, _closure = solver_mod.close(b, fresh())
+        built = solver_mod.close(mod.build, fresh)[0].build()
     else:
         built = b.build()
     got = moves_mod.fingerprint(built, getattr(mod, "placed", None))
@@ -316,7 +330,8 @@ def verify(slug, want_hash, out_root=None):
 
 
 def main(argv):
-    args = [a for a in argv[1:] if not a.startswith("-")]
+    args = [a for i, a in enumerate(argv[1:], 1)
+            if not a.startswith("-") and argv[i - 1] != "--order"]
     if len(args) != 1:
         print(__doc__.strip().split("\n\n")[0])
         print("\nusage: adopt_track.py <slug> [--order N] [--dry-run]")
