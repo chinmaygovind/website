@@ -602,7 +602,8 @@ def inject_globals():
             "portal": portal_mode(),
             # The banner's one-day message (`_nav.html`): the day the Christmas
             # daily is today's, by the same Eastern clock the dailies turn on.
-            "is_christmas": daily_date() == garage_mod.XMAS_DAY,
+            "christmas": ("today" if daily_date() == garage_mod.XMAS_DAY else
+                          "over" if daily_date() > garage_mod.XMAS_DAY else None),
             "track_names": {t["slug"]: t["name"] for t in tracks_mod.TRACKS},
             # Where the flag art lives. It is one copy on the main site
             # rather than four, so a game refers to it by absolute URL - see

@@ -99,12 +99,14 @@ def test_lights_are_for_finishing_and_colors_for_winning(env, monkeypatch):
         assert garage.resolve(worn, "bob", lit(3))["lights"] == "off"
 
 
-@pytest.mark.parametrize("day,up", [(24, False), (25, True), (26, False)])
-def test_the_banner_is_up_for_christmas_day_only(env, monkeypatch, day, up):
+@pytest.mark.parametrize("day,old,xmas", [(24, True, False), (25, False, True),
+                                          (26, False, False)])
+def test_the_banner_is_up_for_christmas_day_only(env, monkeypatch, day, old, xmas):
     monkeypatch.setattr(env, "daily_date", lambda at=None: date(2026, 12, day))
     page = env.app.test_client().get("/privacy").get_data(as_text=True)
-    assert ("PLAY THE CHRISTMAS DAILY" in page) is up
-    assert ("NEW TRACKS:" in page) is not up
+    assert ("PLAY THE CHRISTMAS DAILY" in page) is xmas
+    assert ("NEW TRACKS:" in page) is old
+    assert ('class="newsbar"' in page) is (old or xmas)
 
 
 @pytest.mark.slow
