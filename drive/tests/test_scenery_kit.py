@@ -150,7 +150,7 @@ def test_no_model_emits_a_collider_kind_it_may_not(kit, o):
 # is the claim: anything gaining a collider is a change to how every track using
 # it drives, and it has to be a decision rather than a side effect of somebody
 # adding a nice-looking barrier.
-COLLIDES = {"wall", "tecpro"}
+COLLIDES = {"wall", "tecpro", "lightstring"}
 
 
 def test_only_the_declared_models_change_lap_times(kit):

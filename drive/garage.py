@@ -30,6 +30,8 @@ import hashlib
 import json
 import random
 import re
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import tracks as tracks_mod
 
@@ -228,6 +230,10 @@ MODELS = ("classic", "kart", "van", "pickup", "beetle", "gt", "sixties", "bubble
           "muscle", "monster", "proto", "bigrig", "f1")
 BADGES = ("none", "laurel", "checkers", "chevrons", "crown", "podium",
           "sunburst", "ribbon", "shield")
+# Decorations: strings of Christmas lights over the car (`lightString` in
+# render.js). Both are earned on one day and kept for good, and `off` is how
+# they are taken down. See `XMAS_DAY`.
+LIGHTS = ("off", "white", "color")
 
 DEFAULTS = {
     "body": None,          # None -> color_for(username)
@@ -253,6 +259,7 @@ DEFAULTS = {
     "rim_style": "stock",
     "badge": "none",
     "model": "classic",
+    "lights": "off",
 }
 
 FREE_HEX = ("trim", "roof", "rim", "glass", "stripe", "badge_color")
@@ -299,6 +306,8 @@ def validate(raw):
         out["badge"] = raw["badge"]
     if raw.get("model") in MODELS:
         out["model"] = raw["model"]
+    if raw.get("lights") in LIGHTS:
+        out["lights"] = raw["lights"]
     return out
 
 
@@ -415,6 +424,14 @@ GATES = {
                   "text": "Drive 15,000 km", "done": "driving 15,000 km"},
     "f1":        {"slot": "model", "value": "f1",
                   "text": "Drive 25,000 km", "done": "driving 25,000 km"},
+    # The Christmas 2026 daily. White is for finishing it on the day, colored
+    # for having the fastest lap when the day ended - so the winner has both.
+    "lights_white": {"slot": "lights", "value": "white",
+                     "text": "Finish the Christmas 2026 daily on Christmas Day",
+                     "done": "finishing the Christmas 2026 daily"},
+    "lights_color": {"slot": "lights", "value": "color",
+                     "text": "Win the Christmas 2026 daily",
+                     "done": "winning the Christmas 2026 daily"},
 }
 
 # The gates whose condition can stop being true, and which are therefore written
@@ -610,6 +627,38 @@ def time_trial_leaders():
     return {r["user"].id for r in time_trial_board() if r["pos"] == 1}
 
 
+# The day the Christmas lights were raced for. Read off `drive_daily_times`,
+# which nothing can write to once its day is over, so these two gates need no
+# `KEPT`: the answer is frozen by the table it comes from.
+XMAS_DAY = date(2026, 12, 25)
+_DAILY_TZ = ZoneInfo("America/New_York")      # `app.DAILY_TZ`
+
+
+def _today():
+    return datetime.now(_DAILY_TZ).date()
+
+
+def xmas_lights(user):
+    """`(finished, won)` for this account on the Christmas 2026 daily.
+
+    Won is false until the day is over: whoever leads at noon has not won it.
+    A tie shares the win, as it shares the points.
+    """
+    from models import db, DriveDailyTime, User
+    if _today() < XMAS_DAY:
+        return False, False
+    mine = db.session.get(DriveDailyTime, (XMAS_DAY, user.id))
+    if mine is None or getattr(user, "is_bot", False):
+        return False, False
+    if _today() == XMAS_DAY:
+        return True, False
+    best = (db.session.query(db.func.min(DriveDailyTime.time_ms))
+            .join(User, User.id == DriveDailyTime.user_id)
+            .filter(DriveDailyTime.day == XMAS_DAY,
+                    User.is_bot.isnot(True)).scalar())
+    return True, mine.time_ms == best
+
+
 def _counts(user, holders, leaders):
     """Every gate's (have, need), which is the one place either is worked out.
 
@@ -632,6 +681,7 @@ def _counts(user, holders, leaders):
     except Exception:
         ever = 0
     records = max(ever, held)
+    lit, won = xmas_lights(user)
     return {
         "shield":    (min(golds, 3), 3),
         "pinstripe": (min(golds, n), n),
@@ -674,6 +724,8 @@ def _counts(user, holders, leaders):
         "chrome":     (min(records, CHROME_RECORDS), CHROME_RECORDS),
         "glow":       (min(records, GLOW_RECORDS), GLOW_RECORDS),
         "radiant":    (min(records, RADIANT_RECORDS), RADIANT_RECORDS),
+        "lights_white": (int(lit), 1),
+        "lights_color": (int(won), 1),
     }
 
 
@@ -759,6 +811,7 @@ def payload(user, livery, got, prog=None):
         "rim_styles": list(RIM_STYLES),
         "badges": list(BADGES),
         "models": list(MODELS),
+        "lights": list(LIGHTS),
         "defaults": dict(DEFAULTS),
         "record_green": RECORD_GREEN,
         # Every gate, whether it is open, the words for it, and how far along it
@@ -944,7 +997,8 @@ def bot_livery(seed, body):
 # The unlock pop-up's words: what kind of thing it is and what it is called.
 # The names are the garage's (`TITLE` in garage.js); a test keeps the two equal.
 UNLOCK_KIND = {"model": "New car", "badge": "New badge", "livery": "New livery",
-               "rim_style": "New rims", "finish": "New finish"}
+               "rim_style": "New rims", "finish": "New finish",
+               "lights": "New decoration"}
 UNLOCK_NAME = {
     "pinstripe": "Pinstripe", "forged": "Split 5", "laurel": "Laurel",
     "checkers": "Checkers", "podium": "Podium", "chevrons": "Chevrons",
@@ -953,6 +1007,7 @@ UNLOCK_NAME = {
     "sixties": "60s Racer", "bubble": "Bubble", "rally": "Rally", "muscle": "Muscle",
     "monster": "Monster Truck", "proto": "Prototype", "bigrig": "Big Rig", "f1": "Formula",
     "rusted": "Rusted", "chrome": "Chrome", "glow": "Glow", "radiant": "Radiant",
+    "lights_white": "White lights", "lights_color": "Colored lights",
 }
 
 

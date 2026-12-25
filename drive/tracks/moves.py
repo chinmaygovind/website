@@ -548,7 +548,7 @@ def fingerprint(built, scenery=None):
 # one declares `collides: true`, and held in step by
 # `tests/test_scenery_kit.py` - a model that gained a collider here and not
 # there would be a wall that never wiped a board.
-COLLIDING_MODELS = ("wall", "tecpro")
+COLLIDING_MODELS = ("wall", "tecpro", "lightstring")
 
 
 def _solid_scenery(scenery):

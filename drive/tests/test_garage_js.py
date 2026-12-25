@@ -976,3 +976,30 @@ def test_a_livery_stays_on_its_body(rt, model, name):
         x, y, z = pos[i:i + 3]
         assert abs(x) <= 1.25 and abs(z) <= 2.0, (model, name, x, z)
         assert 0 <= y <= top + 0.04, (model, name, y)
+
+
+# --- the Christmas lights ----------------------------------------------------
+
+@pytest.mark.parametrize("model", __import__("garage").MODELS)
+@pytest.mark.parametrize("lights", ["white", "color"])
+def test_lights_hang_on_every_body_and_stay_near_it(rt, model, lights):
+    """Bulbs on both sides of whatever body it is, none of them adrift, and
+    every material one `setGhostly` can reach."""
+    rt.ctx.eval("""var _l = lightString((function () {
+        const v = new CarView(new THREE.Scene(), {model: %r, lights: 'off'});
+        if (v._shell) return v._shell;
+        const b = new MeshBuf(); b.box(0, 0.5, 0, 0.95, 0.5, 1.7, 0); return [b];
+      })(), %r);
+      var _b = _l.bulbs.map((q) => q.buf.pos);""" % (model, lights))
+    assert rt.ctx.eval("_b.every((p) => p.length > 20 * 36 * 3)")
+    assert rt.ctx.eval("_b.every((p) => p.every(Number.isFinite))")
+    assert rt.ctx.eval("_b.some((p) => p.some((x, i) => i % 3 === 0 && x > 0.3))"
+                       " && _b.some((p) => p.some((x, i) => i % 3 === 0 && x < -0.3))")
+    assert rt.ctx.eval("_b.every((p) => p.every((x, i) => Math.abs(x) < 3))")
+    got = rt.call("census({body: '#e8453c', model: '%s', lights: '%s'})" % (model, lights))
+    assert got["untracked"] == 0
+
+
+def test_a_car_with_its_lights_off_is_the_car_it_was(rt):
+    a = rt.call("census({body: '#e8453c'})")
+    assert rt.call("census({body: '#e8453c', lights: 'off'})") == a

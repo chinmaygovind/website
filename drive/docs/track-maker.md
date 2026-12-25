@@ -132,7 +132,7 @@ judged: a night palette can be beautiful in a still and unreadable at speed.
 
 Two paths, one interpreter.
 
-**The library** (`scenery_kit.js`) is 38 models you drop in by name and adjust by
+**The library** (`scenery_kit.js`) is 45 models you drop in by name and adjust by
 number: `{o: 'stand', at: 0.1, side: -1, tiers: 9}`. `placeAll` runs inside
 `buildTrack`, so the placement list rides the track dict exactly as the palette
 does and reaches the editor's preview, the play page, the switcher **and the
@@ -460,6 +460,16 @@ and `shoot_og_cards.py` never sees it. A `?watch=` link on *any* track unfurls
 into `/og/lap/<id>-<ms>.jpg`, the driver's flag, name and time over the track's
 cover; the flags are PNG copies of the site's made by `tools/raster_flags.py`.
 Tests: `test_generate.py`, `test_daily_board.py`.
+
+### A daily made by hand
+
+`tracks/special_dailies.py` holds documents written for one date, and
+`maker.schedule_specials` puts them there at boot: it moves every daily from
+that day on back by one, and the special takes the number of the one it pushed
+out, so numbers and dates still run in step. Once per special (the row's doc
+carries `special: <key>`), never on a day somebody has already raced, and never
+after the day is over. Until its day starts, a deploy with a changed document
+updates the stored one. Tests: `test_special_daily.py`.
 
 ## Traps
 

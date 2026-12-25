@@ -1405,3 +1405,86 @@ def track_scenery(slug):
         abort(404)
     return send_from_directory(os.path.join(tracks_mod.HERE, slug), "scenery.js",
                                mimetype="text/javascript", max_age=3600)
+
+
+# ---- special dailies ------------------------------------------------------
+
+def schedule_specials(today=None):
+    """Put the hand-made dailies on their days, moving the rest back by one.
+
+    Runs once per boot and does its work once per special: the row carries its
+    `key`, so a restart finds it already there. The new track takes the number
+    of the daily it pushes out of its day, and every later one moves up by one
+    as well as back by one - so the calendar and the numbers still run in step.
+
+    Nothing is moved once anybody has driven that day's daily, since that would
+    take a track with a board on it away from the day the board was for. A
+    special whose day is already over is left alone for good.
+
+    Until its day starts, a changed document in the repository replaces the
+    stored one. After that the road is fixed.
+
+    Returns the keys scheduled by this call.
+    """
+    from tracks import moves as moves_mod, plan as plan_mod
+    from tracks.special_dailies import SPECIALS
+    from models import DriveDailyTime, DriveDailyLap, User
+    today = today or daily_date()
+    done = []
+    for sp in SPECIALS:
+        if sp["day"] < today:
+            continue
+        have = next((r for r in DriveUserTrack.query.filter(
+            DriveUserTrack.doc_json.like('%"special":"' + sp["key"] + '"%')).all()
+            if r.doc.get("special") == sp["key"]), None)
+        if have is not None and (sp["day"] == today or have.status != "live"):
+            continue
+        author = User.query.filter(db.func.lower(User.username) == "chinmay").first()
+        if author is None:
+            continue
+        slug = have.slug if have else "special-" + sp["key"]
+        doc = dict(sp["doc"], special=sp["key"], slug=slug,
+                   name=have.name if have else sp["doc"]["name"])
+        track = tracks_mod.from_document(slug, doc, timed=False)
+        blob = dict(doc_json=json_mod.dumps(doc, separators=(",", ":")),
+                    difficulty=doc["difficulty"],
+                    geom_hash=moves_mod.fingerprint(track, doc.get("scenery")),
+                    look_hash=moves_mod.look_fingerprint(doc),
+                    plan_path=plan_mod.path_for(track.get("line") or ()))
+        if have is not None:
+            for k, v in blob.items():
+                setattr(have, k, v)
+            db.session.commit()
+            _forget_track(slug)
+            continue
+        if (DriveDailyTime.query.filter_by(day=sp["day"]).first()
+                or DriveDailyLap.query.filter_by(day=sp["day"]).first()):
+            app.logger.warning("special daily %s not scheduled: %s has laps on it",
+                               sp["key"], sp["day"])
+            continue
+        # Latest first, so no two rows ever hold one day.
+        for r in (DriveUserTrack.query.filter(DriveUserTrack.daily_on >= sp["day"])
+                  .order_by(DriveUserTrack.daily_on.desc()).all()):
+            r.daily_on += timedelta(days=1)
+            db.session.flush()
+        row = DriveUserTrack(slug=slug, author_id=author.id, status="live",
+                             name=doc["name"], daily_on=sp["day"],
+                             queued_at=datetime.utcnow(),
+                             published_at=datetime.utcnow(), **blob)
+        db.session.add(row)
+        db.session.flush()
+        _number_daily(row)
+        db.session.commit()
+        done.append(sp["key"])
+        app.logger.info("scheduled %s as %s on %s", sp["key"], row.slug, sp["day"])
+    return done
+
+
+if DATABASE_URL:
+    with app.app_context():
+        try:
+            schedule_specials()
+        except Exception:
+            # A bad special must not take the whole game down with it.
+            db.session.rollback()
+            app.logger.exception("could not schedule the special dailies")

@@ -284,6 +284,18 @@ over a rule that actually wants three is worse than no text at all.
   argument, because building a remote to check it needs a renderer, a socket and a
   track.
 
+## Decorations
+
+The last tab, one slot: `lights`, which is `off`, `white` or `color`. Christmas
+lights strung over the car (`lightString` in render.js), blinking in two
+circuits. **Nothing is placed per body**: the shell's own triangles are cut
+across from nose to tail and the string sits on the outermost point of each
+section, so a new body is lit the day it is added. White is for finishing the
+Christmas 2026 daily on its day, colored for winning it (`garage.xmas_lights`,
+read off `drive_daily_times`, which is frozen once the day is over). An unlit
+colour is lifted on the way to the screen, so the bulb colours are typed deeper
+than they look.
+
 ## The badge case
 
 Eight badges, each a shape on the bonnet, each free (they go into the same

@@ -118,6 +118,22 @@ function kitSlab(ctx, f, x, y, z, along, across, colour) {
            P(-along, across), colour);
 }
 
+// The colours of a string of Christmas lights, in the order they are strung.
+// Deeper than they look: an unlit colour is lifted on its way to the screen.
+const KIT_BULBS = [0xff0a0a, 0x05b81e, 0x0a3cff, 0xffa200, 0xff1484];
+
+/** A wrapped box with a ribbon both ways round and a bow, `r` half its width. */
+function kitPresent(ctx, x, y, z, r, n) {
+  const wrap = [0xd8202c, 0x1f9a4a, 0x2f6fe0, 0xf2f2f2, 0x9b4fd0][n % 5];
+  const tie = [0xffffff, 0xffd23d, 0xffffff, 0xd8202c, 0xffd23d][n % 5];
+  const h = r * (0.7 + (n * 37 % 10) / 16);
+  ctx.solid.box(x, y + h, z, r, h, r, wrap);
+  ctx.solid.box(x, y + h, z, r * 1.03, h * 1.03, r * 0.16, tie);
+  ctx.solid.box(x, y + h, z, r * 0.16, h * 1.03, r * 1.03, tie);
+  ctx.solid.box(x - r * 0.24, y + h * 2 + r * 0.14, z, r * 0.22, r * 0.15, r * 0.13, tie);
+  ctx.solid.box(x + r * 0.24, y + h * 2 + r * 0.14, z, r * 0.22, r * 0.15, r * 0.13, tie);
+}
+
 // ---------------------------------------------------------------------------
 // The models
 // ---------------------------------------------------------------------------
@@ -992,6 +1008,359 @@ const MODELS = {
         ctx.face(a, b, cc, d, c);
         ctx.col.addQuad(a, b, cc, d, ctx.KIND.WALL);
       }
+    },
+  },
+
+  /* ---- christmas -------------------------------------------------------- */
+
+  xmastree: {
+    name: 'Christmas tree', group: 'Christmas',
+    blurb: 'A tree with snow on its branches, strings of lights wound up it, '
+         + 'a star on top and presents round the foot.',
+    params: { at: [0, 1, 0.002, 0.2], off: [12, 260, 1, 44],
+              h: [6, 90, 1, 22], r: [2, 34, 0.5, 8], tiers: [3, 9, 1, 5],
+              turns: [2, 12, 1, 6] },
+    build(ctx, p) {
+      const a = kitAnchor(ctx, p);
+      const leaf = ctx.shade(ctx.pal.prop || 0x37624a, -0.05);
+      const snow = ctx.pal.snow || 0xf4f9ff;
+      const N = 12, T = Math.round(p.tiers), foot = p.h * 0.1;
+      const ring = (r, y, turn) => {
+        const out = [];
+        for (let k = 0; k < N; k++) {
+          const t = (k + turn) / N * Math.PI * 2, s = k % 2 ? 0.86 : 1;
+          out.push([a.x + Math.cos(t) * r * s, y, a.z + Math.sin(t) * r * s]);
+        }
+        return out;
+      };
+      ctx.solid.box(a.x, a.y + foot * 0.6, a.z, p.r * 0.12, foot * 0.6, p.r * 0.12,
+                    0x6b4f2a);
+      // The outline the tiers follow, and the one the lights are wound on.
+      const rAt = (u) => p.r * (1 - u) + p.r * 0.05;
+      const y0 = a.y + foot, H = p.h - foot;
+      for (let k = 0; k < T; k++) {
+        const u0 = k / T, u1 = Math.min(1, (k + 1.45) / T);
+        const lo = ring(rAt(u0), y0 + H * u0, k * 0.5);
+        const hi = ring(k === T - 1 ? 0.01 : rAt(u1) * 0.8, y0 + H * u1, k * 0.5);
+        const under = [a.x, y0 + H * u0 + H * 0.02, a.z];
+        // The core is dark, so the gaps between the boughs read as depth.
+        for (let n = 0; n < N; n++) {
+          const m = (n + 1) % N;
+          ctx.face(lo[n], lo[m], hi[m], hi[n], ctx.shade(leaf, -0.32 + (n % 2) * 0.06));
+          ctx.solid.tri(under, lo[n], lo[m], ctx.shade(leaf, -0.4));
+          ctx.solid.tri(under, lo[m], lo[n], ctx.shade(leaf, -0.4));
+        }
+      }
+      // The boughs: rows of drooping sprays laid over the core like shingles,
+      // each a ridge with two sloping sides, no two the same length or green,
+      // and snow settled on the outer end of most of them.
+      const wood = ctx.mulberry(Math.round(p.h * 41 + p.r * 7));
+      const rows = T * 3;
+      for (let k = 0; k < rows; k++) {
+        const u = (k + 0.25) / rows, r = rAt(u), y = y0 + H * u;
+        const cnt = Math.max(6, Math.round(9 + 15 * (1 - u)));
+        for (let n = 0; n < cnt; n++) {
+          const t = (n + (k % 2) * 0.5 + (wood() - 0.5) * 0.35) / cnt * Math.PI * 2;
+          const c = Math.cos(t), s = Math.sin(t);
+          const out = r * (1.0 + wood() * 0.16), back = r * 0.5;
+          const w = Math.PI * r / cnt * 1.25, lift = H / rows * 1.5;
+          const B = (d, dy, o) => [a.x + c * d - s * o, y + dy, a.z + s * d + c * o];
+          const tip = B(out, -lift * 0.35, 0), top = B(back, lift, 0);
+          const l = B(out * 0.86, -lift * 0.3, -w), g = B(out * 0.86, -lift * 0.3, w);
+          const ridge = B(out * 0.84, lift * 0.16, 0);
+          const tone = (wood() - 0.5) * 0.26 + 0.05;
+          ctx.face(top, l, ridge, ridge, ctx.shade(leaf, tone - 0.1));
+          ctx.face(top, ridge, g, g, ctx.shade(leaf, tone + 0.06));
+          const cap = wood() < 0.62;
+          ctx.face(l, tip, ridge, ridge, cap ? ctx.shade(snow, -0.1) : ctx.shade(leaf, tone - 0.03));
+          ctx.face(ridge, tip, g, g, cap ? snow : ctx.shade(leaf, tone + 0.14));
+        }
+      }
+      // Baubles hung between the strings: a cut gem with a bright upper half.
+      const balls = Math.round(26 + p.r * 2.2), br = kitClamp(p.r * 0.042, 0.2, 1.1);
+      // Unlit, or a red one is a black one at night.
+      const gem = (q, w, v, c) => { ctx.bright.tri(q, w, v, c); ctx.bright.tri(q, v, w, c); };
+      for (let k = 0; k < balls; k++) {
+        const u = 0.03 + 0.82 * Math.pow((k + 0.5) / balls, 1.35), t = k * 2.39996;
+        const r = rAt(u) * 1.12 + br * 0.4, y = y0 + H * u - br * 0.6;
+        const x = a.x + Math.cos(t) * r, z = a.z + Math.sin(t) * r;
+        const col = [0xa00810, 0xb87408, 0x8f9aac, 0x0c34a8][k % 4];
+        for (let e = 0; e < 6; e++) {
+          const q0 = e / 6 * Math.PI * 2, q1 = (e + 1) / 6 * Math.PI * 2;
+          const R0 = [x + Math.cos(q0) * br, y, z + Math.sin(q0) * br];
+          const R1 = [x + Math.cos(q1) * br, y, z + Math.sin(q1) * br];
+          gem(R0, R1, [x, y + br * 1.1, z], ctx.shade(col, 0.16 - (e % 2) * 0.12));
+          gem(R0, R1, [x, y - br * 1.1, z], ctx.shade(col, -0.35 - (e % 2) * 0.12));
+        }
+      }
+      // The lights: one long spiral, evenly spaced along itself.
+      const size = kitClamp(p.r * 0.022, 0.13, 0.5);
+      let ang = 0, n = 0;
+      for (let u = 0.02; u < 0.94; n++) {
+        const r = rAt(u) * 1.13 + size;
+        ctx.bright.box(a.x + Math.cos(ang) * r, y0 + H * u + size, a.z + Math.sin(ang) * r,
+                       size, size, size, KIT_BULBS[n % KIT_BULBS.length]);
+        const da = Math.min(0.6, Math.max(0.09, size * 5.2 / r));
+        ang += da;
+        u += da / (Math.PI * 2 * p.turns);
+      }
+      // The star: two crossed five-pointed plates, so it reads from any side.
+      const R = p.r * 0.2, sy = a.y + p.h + R * 0.75;
+      for (const [cx, cz] of [[1, 0], [0, 1]]) {
+        const pt = [];
+        for (let k = 0; k < 10; k++) {
+          const t = k / 10 * Math.PI * 2 + Math.PI / 2, rr = k % 2 ? R * 0.42 : R;
+          pt.push([a.x + Math.cos(t) * rr * cx, sy + Math.sin(t) * rr,
+                   a.z + Math.cos(t) * rr * cz]);
+        }
+        for (let k = 0; k < 10; k++) {
+          const c = [a.x, sy, a.z], q = pt[(k + 1) % 10];
+          ctx.bright.tri(c, pt[k], q, k % 2 ? 0xffe27a : 0xffc531);
+          ctx.bright.tri(c, q, pt[k], k % 2 ? 0xffe27a : 0xffc531);
+        }
+      }
+      const rnd = ctx.mulberry(Math.round(p.r * 97 + p.h * 13));
+      for (let k = 0; k < 14; k++) {
+        const t = (k + rnd() * 0.6) / 14 * Math.PI * 2, r = p.r * (0.62 + rnd() * 0.42);
+        kitPresent(ctx, a.x + Math.cos(t) * r, a.y, a.z + Math.sin(t) * r,
+                   p.r * (0.05 + rnd() * 0.05), k);
+      }
+    },
+  },
+
+  lightstring: {
+    name: 'Light strings', group: 'Christmas', collides: true,
+    blurb: 'Colored bulbs hung in a swag over the road between two posts, '
+         + 'repeated down a stretch. The posts are solid.',
+    params: { at: [0, 1, 0.002, 0.1], to: [0, 1, 0.002, 0.2],
+              every: [2, 40, 1, 8], h: [7, 16, 0.5, 9.5] },
+    build(ctx, p) {
+      const from = ctx.at(kitClamp(Math.min(p.at, p.to), 0, 1));
+      const to = ctx.at(kitClamp(Math.max(p.at, p.to), 0, 1));
+      const line = ctx.track.line;
+      for (let i = from; i <= to; i += Math.max(2, Math.round(p.every))) {
+        const e = line[i];
+        if (e.air) continue;
+        const f = kitFrame(ctx, i), top = e.p[1] + p.h;
+        // On the ground beside a low road, on the road's own edge beside a
+        // high one, where a post from the ground would be a mast.
+        const high = e.p[1] - ctx.ground(i, 0) > 5;
+        const off = e.hw + (high ? 0.9 : 3);
+        const base = high ? e.p[1] - 1.4 : ctx.ground(i, off);
+        const P = (o, y) => [e.p[0] + f.rx * o, y, e.p[2] + f.rz * o];
+        for (const s of [-1, 1]) {
+          const q = P(s * off, base);
+          const v = kitObox(ctx, f, q[0], q[1], q[2], 0.24, top - base + 0.3, 0.24, 0x4a3a30);
+          for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]]) {
+            ctx.col.addQuad(v[a], v[b], v[b + 4], v[a + 4], ctx.KIND.WALL);
+          }
+        }
+        const n = 11, sag = 1.7;
+        let last = null;
+        for (let k = 0; k <= n; k++) {
+          const u = k / n * 2 - 1, q = P(u * off, top - sag * (1 - u * u));
+          if (last) {
+            ctx.face(last, q, [q[0], q[1] + 0.09, q[2]],
+                     [last[0], last[1] + 0.09, last[2]], 0x20262e);
+          }
+          if (k && k < n) {
+            ctx.bright.box(q[0], q[1] - 0.26, q[2], 0.19, 0.25, 0.19,
+                           KIT_BULBS[(k + i) % KIT_BULBS.length]);
+          }
+          last = q;
+        }
+      }
+    },
+  },
+
+  candycane: {
+    name: 'Candy canes', group: 'Christmas',
+    blurb: 'A run of red and white striped canes, hooked toward the road.',
+    params: { at: [0, 1, 0.002, 0.2], to: [0, 1, 0.002, 0.24],
+              off: [8, 80, 0.5, 12], h: [2, 16, 0.5, 6], every: [2, 30, 1, 5] },
+    build(ctx, p) {
+      const from = ctx.at(kitClamp(Math.min(p.at, p.to), 0, 1));
+      const to = ctx.at(kitClamp(Math.max(p.at, p.to), 0, 1));
+      const side = (Number(p.side) < 0) ? -1 : 1;
+      const w = p.h * 0.05, R = p.h * 0.17;
+      for (let i = from; i <= to; i += Math.max(2, Math.round(p.every))) {
+        const f = kitFrame(ctx, i), off = side * p.off;
+        const [x, z] = ctx.spot(i, off), y = ctx.ground(i, off);
+        const n = 9, seg = p.h * 0.8 / n;
+        for (let k = 0; k < n; k++) {
+          ctx.bright.box(x, y + (k + 0.5) * seg, z, w, seg / 2, w, k % 2 ? 0xb4bccb : 0xb00510);
+        }
+        for (let k = 0; k < 7; k++) {
+          const t = k / 6 * Math.PI, o = -side * R * (1 - Math.cos(t));
+          ctx.bright.box(x + f.rx * o, y + p.h * 0.8 + Math.sin(t) * R, z + f.rz * o,
+                         w * 1.15, w * 1.3, w * 1.15, k % 2 ? 0xb00510 : 0xb4bccb);
+        }
+      }
+    },
+  },
+
+  presents: {
+    name: 'Presents', group: 'Christmas',
+    blurb: 'A heap of wrapped boxes with ribbons and bows.',
+    params: { at: [0, 1, 0.002, 0.2], off: [10, 200, 1, 18],
+              count: [1, 16, 1, 6], size: [0.4, 5, 0.1, 1.2] },
+    build(ctx, p) {
+      const a = kitAnchor(ctx, p);
+      const rnd = ctx.mulberry(Math.round(a.i * 31 + p.off * 7 + p.count));
+      const n = Math.round(p.count), R = p.size * Math.sqrt(n) * 1.25;
+      for (let k = 0; k < n; k++) {
+        const t = k * 2.4, r = R * Math.sqrt(k / n);
+        kitPresent(ctx, a.x + Math.cos(t) * r, a.y, a.z + Math.sin(t) * r,
+                   p.size * (0.6 + rnd() * 0.5), k + a.i);
+      }
+    },
+  },
+
+  cottage: {
+    name: 'Snowy cottage', group: 'Christmas',
+    blurb: 'A cabin with a steep snow-covered roof, lit windows and lights '
+         + 'along the eaves. A row of them makes a village.',
+    params: { at: [0, 1, 0.002, 0.3], off: [16, 260, 1, 30],
+              w: [6, 24, 0.5, 11], h: [3, 12, 0.5, 5.5] },
+    build(ctx, p) {
+      const a = kitAnchor(ctx, p), f = kitFrame(ctx, a.i);
+      const rnd = ctx.mulberry(Math.round(a.i * 17 + a.off * 3));
+      const wall = [0x8a4b32, 0x6d4a3a, 0xa8623c, 0x7a3434][Math.floor(rnd() * 4)];
+      const snow = ctx.pal.snow || 0xf4f9ff;
+      const L = p.w * 0.62, W = p.w * 0.5, rise = p.w * 0.62;
+      const P = (da, y, dc) => [a.x + f.fx * da + f.rx * dc, a.y + y,
+                                a.z + f.fz * da + f.rz * dc];
+      kitObox(ctx, f, a.x, a.y, a.z, L, p.h, W, wall);
+      const o = 0.9, e = -o * rise / W, top = p.h + rise;
+      for (const s of [-1, 1]) {
+        const lo0 = P(-L - o, p.h + e, s * (W + o)), lo1 = P(L + o, p.h + e, s * (W + o));
+        const hi0 = P(-L - o, top, 0), hi1 = P(L + o, top, 0), up = 0.55;
+        const lift = (q) => [q[0], q[1] + up, q[2]];
+        ctx.face(lo0, lo1, hi1, hi0, 0x3a2a24);
+        ctx.face(lift(lo0), lift(lo1), lift(hi1), lift(hi0),
+                 ctx.shade(snow, s > 0 ? 0 : -0.06));
+        ctx.face(lo0, lo1, lift(lo1), lift(lo0), snow);
+        ctx.face(lo0, hi0, lift(hi0), lift(lo0), snow);
+        ctx.face(lo1, hi1, lift(hi1), lift(lo1), snow);
+        // Gable ends, then the bulbs along each eave.
+        ctx.face(P(s * L, p.h, -W), P(s * L, p.h, W), P(s * L, top, 0),
+                 P(s * L, top, 0), ctx.shade(wall, 0.05));
+        const n = Math.max(4, Math.round(L * 1.1));
+        for (let k = 0; k <= n; k++) {
+          const q = P(-L - o + (L + o) * 2 * k / n, p.h + e - 0.1, s * (W + o));
+          ctx.bright.box(q[0], q[1], q[2], 0.16, 0.16, 0.16,
+                         KIT_BULBS[(k + a.i) % KIT_BULBS.length]);
+        }
+      }
+      // Lit windows on the long sides, a door and a round window on the ends.
+      const pane = (da, y, dc, ha, hy, along) => {
+        const q = along ? [P(da - ha, y - hy, dc), P(da + ha, y - hy, dc),
+                           P(da + ha, y + hy, dc), P(da - ha, y + hy, dc)]
+                        : [P(da, y - hy, dc - ha), P(da, y - hy, dc + ha),
+                           P(da, y + hy, dc + ha), P(da, y + hy, dc - ha)];
+        const c = rnd() < 0.5 ? 0xffd27a : 0xffbd55;
+        ctx.bright.quad(q[0], q[1], q[2], q[3], c);
+        ctx.bright.quad(q[0], q[3], q[2], q[1], c);
+      };
+      for (const s of [-1, 1]) {
+        for (const d of [-0.5, 0.5]) {
+          pane(L * d, p.h * 0.52, s * (W + 0.05), p.w * 0.1, p.h * 0.17, true);
+          pane(s * (L + 0.05), p.h * 0.52, W * d, p.w * 0.08, p.h * 0.17, false);
+        }
+        pane(s * (L + 0.05), p.h + rise * 0.32, 0, p.w * 0.07, p.w * 0.07, false);
+      }
+      const c = P(L * 0.45, 0, W * 0.4);
+      kitObox(ctx, f, c[0], a.y + p.h, c[2], 0.75, rise * 1.05, 0.75, 0x7d5145);
+      kitObox(ctx, f, c[0], a.y + p.h + rise * 1.05, c[2], 0.9, 0.4, 0.9, snow);
+    },
+  },
+
+  snowman: {
+    name: 'Snowman', group: 'Christmas',
+    blurb: 'Three snowballs, a hat, a scarf and a carrot, facing the road.',
+    params: { at: [0, 1, 0.002, 0.2], off: [8, 120, 0.5, 14],
+              h: [2, 14, 0.5, 4.5] },
+    build(ctx, p) {
+      const a = kitAnchor(ctx, p), f = kitFrame(ctx, a.i), s = p.h / 4.5;
+      const snow = ctx.pal.snow || 0xf4f9ff, d = -a.side;
+      const ball = (y, r) => {
+        const N = 8, row = [[-0.9, 0.44], [-0.4, 0.92], [0.4, 0.92], [0.9, 0.44]];
+        const V = (k, n) => {
+          const t = n / N * Math.PI * 2;
+          return [a.x + Math.cos(t) * row[k][1] * r, a.y + y + row[k][0] * r,
+                  a.z + Math.sin(t) * row[k][1] * r];
+        };
+        for (let n = 0; n < N; n++) {
+          for (let k = 0; k < 3; k++) {
+            ctx.face(V(k, n), V(k, n + 1), V(k + 1, n + 1), V(k + 1, n),
+                     ctx.shade(snow, (n % 2 ? -0.05 : 0) - (k ? 0 : 0.08)));
+          }
+          const c = [a.x, a.y + y + 0.9 * r, a.z];
+          ctx.face(V(3, n), V(3, n + 1), c, c, snow);
+        }
+      };
+      ball(1.15 * s, 1.3 * s); ball(2.75 * s, 0.95 * s); ball(3.95 * s, 0.68 * s);
+      const at = (dc, da, y, al, up, ac, colr) =>
+        kitObox(ctx, f, a.x + f.rx * dc * d * s + f.fx * da * s, a.y + y * s,
+                a.z + f.rz * dc * d * s + f.fz * da * s, al * s, up * s, ac * s, colr);
+      at(0, 0, 3.3, 0.72, 0.24, 0.72, 0xd8202c);
+      at(0.7, 0.42, 2.45, 0.16, 0.9, 0.08, 0xd8202c);
+      at(0, 0, 4.42, 0.85, 0.12, 0.85, 0x14161c);
+      at(0, 0, 4.5, 0.52, 0.8, 0.52, 0x14161c);
+      at(0.95, 0, 3.9, 0.1, 0.16, 0.4, 0xf08a24);
+      for (const e of [-0.24, 0.24]) at(0.63, e, 4.12, 0.08, 0.15, 0.06, 0x14161c);
+      for (const y of [2.55, 2.95]) at(0.93, 0, y, 0.09, 0.17, 0.06, 0x14161c);
+    },
+  },
+
+  sleigh: {
+    name: 'Sleigh and reindeer', group: 'Christmas',
+    blurb: 'A red sleigh behind four reindeer, up in the air over the ground.',
+    params: { at: [0, 1, 0.002, 0.2], off: [0, 260, 1, 40],
+              up: [0, 90, 1, 20], size: [0.5, 4, 0.1, 1.6] },
+    build(ctx, p) {
+      const a = kitAnchor(ctx, p), f = kitFrame(ctx, a.i), s = p.size;
+      const y0 = a.y + p.up;
+      const box = (da, dy, dc, al, up, ac, colr, buf) => {
+        const q = [a.x + (f.fx * da + f.rx * dc) * s, y0 + (dy + da * 0.12) * s,
+                   a.z + (f.fz * da + f.rz * dc) * s];
+        if (buf) buf.box(q[0], q[1], q[2], al * s, up * s, al * s, colr);
+        else kitObox(ctx, f, q[0], q[1], q[2], al * s, up * s, ac * s, colr);
+      };
+      for (const c of [-0.95, 0.95]) {
+        box(-4, 0, c, 2.3, 0.16, 0.1, 0xffc94a);
+        box(-1.6, 0.1, c, 0.12, 0.8, 0.1, 0xffc94a);
+        for (const d of [-5.2, -3]) box(d, 0.1, c, 0.1, 0.7, 0.08, 0xffc94a);
+      }
+      box(-4.1, 0.75, 0, 2.0, 0.9, 1.1, 0xc81e2a);
+      box(-5.8, 1.5, 0, 0.35, 1.5, 1.1, 0xc81e2a);
+      box(-2.3, 1.5, 0, 0.25, 0.8, 1.1, 0xc81e2a);
+      box(-5.0, 1.6, 0, 0.7, 1.4, 0.85, 0x3f7a3a);
+      for (const [d, c, k] of [[-4.6, 0.5, 0], [-5.2, -0.5, 1], [-4.9, 0, 2]]) {
+        box(d, 2.7, c, 0.4, 0.7, 0.4, [0xf2c94c, 0x3d8bfd, 0xffffff][k]);
+      }
+      // The driver: a red coat, a white beard, a hat.
+      box(-3.4, 1.6, 0, 0.5, 1.3, 0.6, 0xd8202c);
+      box(-3.3, 2.9, 0, 0.36, 0.55, 0.36, 0xf0c3a0);
+      box(-3.05, 2.65, 0, 0.2, 0.5, 0.38, 0xffffff);
+      box(-3.35, 3.4, 0, 0.42, 0.16, 0.42, 0xffffff);
+      box(-3.45, 3.55, 0, 0.3, 0.5, 0.3, 0xd8202c);
+      for (let k = 0; k < 2; k++) {
+        for (const c of [-0.8, 0.8]) {
+          const d = 1 + k * 3.2;
+          box(d, 1.0, c, 0.95, 0.75, 0.34, 0x7a5236);
+          box(d + 1.05, 1.6, c, 0.25, 0.85, 0.2, 0x7a5236);
+          box(d + 1.4, 2.25, c, 0.42, 0.36, 0.22, 0x8a6040);
+          for (const l of [-0.7, 0.75]) box(d + l, 0.1, c, 0.1, 0.95, 0.1, 0x5c3c28);
+          for (const e of [-0.2, 0.2]) {
+            box(d + 1.15, 2.6, c + e, 0.07, 0.75, 0.05, 0xd9c09a);
+            box(d + 1.35, 2.95, c + e, 0.25, 0.09, 0.05, 0xd9c09a);
+          }
+          box(d + 1.88, 2.45, c, 0.12, 0.12, 0.12, k ? 0xff3030 : 0x20160f,
+              k ? ctx.bright : null);
+        }
+      }
+      for (const c of [-0.45, 0.45]) box(0.9, 1.5, c, 3.4, 0.07, 0.04, 0x3a2418);
     },
   },
 };

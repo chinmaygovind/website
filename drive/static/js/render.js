@@ -89,6 +89,8 @@ function liveryOf(spec) {
     badge: spec.badge || 'none',
     // Which body, out of `CAR_BODIES`. Anything unknown is the classic car.
     model: spec.model || 'classic',
+    // Christmas lights: 'off', 'white' or 'color'. See `lightString`.
+    lights: spec.lights || 'off',
   };
 }
 
@@ -1779,6 +1781,108 @@ function prism(buf, pts, hw, cx) {
   }
 }
 
+// A string's colours in order, and warm white for the plain one.
+// Deeper than they look: an unlit colour is lifted on its way to the screen.
+const LIGHT_COLORS = { white: [0xffdc9c], color: [0xff0a0a, 0x05b81e, 0x0a3cff, 0xffa200, 0xff1484] };
+
+/**
+ * Where the bulbs go on a car, whatever body it has.
+ *
+ * Nothing is typed per body. The shell's own triangles are cut across at a run
+ * of stations from nose to tail, and at each one the string sits on the point
+ * furthest out in a fixed direction: nearly sideways for the string along the
+ * flank, up and out for the one along the roof edge. So a new body is lit the
+ * day it is added, and a string follows a wheel arch or a windscreen because
+ * the metal does.
+ */
+function lightString(shell, kind) {
+  const colors = LIGHT_COLORS[kind] || LIGHT_COLORS.white;
+  const seg = [];
+  let z0 = Infinity, z1 = -Infinity;
+  for (const b of shell) {
+    for (let i = 0; i + 8 < b.pos.length; i += 9) {
+      const t = b.pos.slice(i, i + 9);
+      seg.push(t);
+      for (const k of [2, 5, 8]) { z0 = Math.min(z0, t[k]); z1 = Math.max(z1, t[k]); }
+    }
+  }
+  /** The point of the car's cross-section at `z` furthest along (dx, dy). */
+  const reach = (z, dx, dy) => {
+    let best = null, bd = -Infinity;
+    for (const t of seg) {
+      for (let k = 0; k < 3; k++) {
+        const a = k * 3, b = ((k + 1) % 3) * 3;
+        const za = t[a + 2], zb = t[b + 2];
+        if ((za - z) * (zb - z) > 0 || za === zb) continue;
+        const u = (z - za) / (zb - za);
+        const x = Math.abs(t[a] + (t[b] - t[a]) * u), y = t[a + 1] + (t[b + 1] - t[a + 1]) * u;
+        const d = x * dx + y * dy;
+        if (d > bd) { bd = d; best = [x, y]; }
+      }
+    }
+    return best;
+  };
+  const run = (dx, dy, out) => {
+    const pts = [], n = 44;
+    for (let k = 0; k <= n; k++) {
+      const z = z0 + 0.03 + (z1 - z0 - 0.06) * k / n, q = reach(z, dx, dy);
+      if (q) pts.push([q[0] + dx * out, q[1] + dy * out, z]);
+    }
+    return pts;
+  };
+  const wire = new MeshBuf();
+  const bulbs = [0, 1].map(() => ({ buf: new MeshBuf(), halo: new MeshBuf() }));
+  let n = 0;
+  const hang = (pts, gap = 0.27) => {
+    let owed = gap * 0.5;
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      if (len < 1e-6) continue;
+      wire.quad(a, b, [b[0], b[1] + 0.028, b[2]], [a[0], a[1] + 0.028, a[2]], 0xffffff);
+      while (owed <= len) {
+        const u = owed / len, c = colors[n % colors.length], B = bulbs[n % 2];
+        const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u - 0.03,
+              z = a[2] + (b[2] - a[2]) * u;
+        B.buf.box(x, y, z, 0.048, 0.062, 0.048, c);
+        // The glow: a dim diamond in each of the three planes, added to
+        // whatever is behind it, so it reads from any side with no texture.
+        const r = 0.15, dim = mixTo(c, 0.42);
+        const P = [[r, 0, 0], [0, r, 0], [0, 0, r]];
+        for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
+          const q = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([s, t]) =>
+            [x + P[i][0] * s + P[j][0] * t, y + P[i][1] * s + P[j][1] * t,
+             z + P[i][2] * s + P[j][2] * t]);
+          for (let e = 0; e < 4; e++) B.halo.triV([x, y, z], q[e], q[(e + 1) % 4], dim, 0, 0);
+        }
+        n++;
+        owed += gap;
+      }
+      owed -= len;
+    }
+  };
+  const flank = run(0.97, 0.24, 0.035), roof = run(0.45, 0.89, 0.035);
+  const mirror = (pts, s) => pts.map((q) => [q[0] * s, q[1], q[2]]);
+  for (const s of [-1, 1]) { hang(mirror(flank, s)); hang(mirror(roof, s)); }
+  // Across the two ends, hanging a little in the middle.
+  for (const [q, d] of [[flank[0], -0.05], [flank[flank.length - 1], 0.05]]) {
+    if (!q) continue;
+    const pts = [];
+    for (let k = 0; k <= 8; k++) {
+      const u = k / 4 - 1;
+      pts.push([q[0] * u, q[1] - 0.09 * (1 - u * u), q[2] + d]);
+    }
+    hang(pts);
+  }
+  return { bulbs, wire };
+}
+
+/** `c` scaled toward black by `k`, for something drawn additively. */
+function mixTo(c, k) {
+  return (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8)
+    | Math.round((c & 255) * k);
+}
+
 /**
  * Everything but the decals, for a car out of `CAR_BODIES`: one merged mesh per
  * material, then the wheels. The cabin shares the body's mesh when the roof is
@@ -1822,6 +1926,8 @@ function buildBody(view, M, L, m) {
   const mats = { body: m.body, cabin: m.cabin, dark: m.dark, glass: m.glass,
                  lamp: bufs.lamp ? basic(0xffeccc) : null, brake };
   for (const k of Object.keys(bufs)) view.body.add(bufs[k].toMesh(mats[k]));
+  // What the Christmas lights are strung over: the shell, not the wing or lamps.
+  view._shell = [bufs.body, bufs.cabin, bufs.glass].filter(Boolean);
   view.brakeMats = brake ? [brake] : [];
 
   const hasRim = !!L.rimStyle && (L.rimStyle !== 'stock' || L.rimSet);
@@ -2048,6 +2154,7 @@ export class CarView {
       const m = deco.toMesh(decoMat);
       this.body.add(m);
     }
+    if (L.lights !== 'off') this._hangLights(L, M);
     this._plateY = M ? M.plate : 2.5;
     this._bubbleR = M ? M.bubble : 1.85;
     this._bubbleY = M ? M.bubbleY : 0.55;
@@ -2186,6 +2293,14 @@ export class CarView {
       this._braking = braking;
       for (const m of this.brakeMats) m.color.setHex(braking ? BRAKE_ON : BRAKE_OFF);
     }
+    if (this._bulbs) {
+      // Two circuits taking turns, the way a cheap string does. Never fully off.
+      const t = performance.now() * 0.0032;
+      this._bulbs.forEach((m, k) => {
+        const v = 0.62 + 0.38 * Math.sin(t + k * Math.PI);
+        for (const x of m) x.color.setScalar(v);
+      });
+    }
     this.setShield(!!opts.shield, !!opts.star);
     if (this.bubble && this.bubble.visible) {
       // Turning slowly, so one on a car sitting still still reads as on - and
@@ -2201,6 +2316,41 @@ export class CarView {
       const k = 1 + Math.sin(t * 0.8 + 1) * 0.06;
       this.bubble.scale.setScalar(k);
     }
+  }
+
+  /**
+   * A string of Christmas lights over the car: one along each side, one along
+   * each edge of the roof, and a swag across the nose and the tail.
+   *
+   * Drawn and nothing else, like every other cosmetic. Two materials' worth of
+   * bulbs, because they blink in turn, one wire, and one glow per circuit.
+   */
+  _hangLights(L, M) {
+    let shell = this._shell;
+    if (!M) {
+      const b = new MeshBuf();
+      b.box(0, 0.28, 0, 0.95, 0.275, 1.7, 0);
+      b.box(0, 0.78, 0.375, 0.775, 0.25, 0.525, 0);
+      b.quad([-0.75, 0.55, -0.75], [0.75, 0.55, -0.75], [0.75, 1.03, -0.15],
+             [-0.75, 1.03, -0.15], 0);
+      shell = [b];
+    }
+    const { bulbs, wire } = lightString(shell, L.lights);
+    const own = (opt) => {
+      const m = new THREE.MeshBasicMaterial(Object.assign(
+        { transparent: this._solid < 1, opacity: this._solid }, opt));
+      this._mats.push(m);
+      return m;
+    };
+    this.body.add(wire.toMesh(own({ color: 0x1c3a26, side: THREE.DoubleSide })));
+    this._bulbs = bulbs.map(({ buf, halo }) => {
+      const lit = own({ color: 0xffffff, vertexColors: true });
+      this.body.add(buf.toMesh(lit));
+      const glow = own({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
+                         blending: THREE.AdditiveBlending, depthWrite: false });
+      this.body.add(halo.toMesh(glow));
+      return [lit, glow];
+    });
   }
 
   /**
