@@ -981,7 +981,7 @@ def test_a_livery_stays_on_its_body(rt, model, name):
 # --- the Christmas lights ----------------------------------------------------
 
 @pytest.mark.parametrize("model", __import__("garage").MODELS)
-@pytest.mark.parametrize("lights", ["white", "color"])
+@pytest.mark.parametrize("lights", ["white", "color", "golden"])
 def test_lights_hang_on_every_body_and_stay_near_it(rt, model, lights):
     """Bulbs on both sides of whatever body it is, none of them adrift, and
     every material one `setGhostly` can reach."""

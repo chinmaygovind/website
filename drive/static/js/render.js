@@ -89,7 +89,7 @@ function liveryOf(spec) {
     badge: spec.badge || 'none',
     // Which body, out of `CAR_BODIES`. Anything unknown is the classic car.
     model: spec.model || 'classic',
-    // Christmas lights: 'off', 'white' or 'color'. See `lightString`.
+    // Christmas lights: 'off', 'white', 'color' or 'golden'. See `lightString`.
     lights: spec.lights || 'off',
   };
 }
@@ -1783,7 +1783,12 @@ function prism(buf, pts, hw, cx) {
 
 // A string's colours in order, and warm white for the plain one.
 // Deeper than they look: an unlit colour is lifted on its way to the screen.
-const LIGHT_COLORS = { white: [0xffdc9c], color: [0xff0a0a, 0x05b81e, 0x0a3cff, 0xffa200, 0xff1484] };
+// White is a cool one so that nobody takes it for gold across a grid.
+const LIGHT_COLORS = {
+  white: [0xd4e2ff],
+  color: [0xff0a0a, 0x05b81e, 0x0a3cff, 0xffa200, 0xff1484],
+  golden: [0xff8408],
+};
 
 /**
  * Where the bulbs go on a car, whatever body it has.
@@ -1844,16 +1849,22 @@ function lightString(shell, kind) {
         const u = owed / len, c = colors[n % colors.length], B = bulbs[n % 2];
         const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u - 0.03,
               z = a[2] + (b[2] - a[2]) * u;
-        B.buf.box(x, y, z, 0.048, 0.062, 0.048, c);
+        const gold = kind === 'golden', w = gold ? 0.054 : 0.048;
+        B.buf.box(x, y, z, w, gold ? 0.066 : 0.062, w, c);
         // The glow: a dim diamond in each of the three planes, added to
         // whatever is behind it, so it reads from any side with no texture.
-        const r = 0.15, dim = mixTo(c, 0.42);
+        // Gold's is round, smaller and much fainter, a warmth and not a sparkle.
+        const r = gold ? 0.12 : 0.15, dim = mixTo(c, gold ? 0.1 : 0.42);
+        const N = gold ? 10 : 4;
         const P = [[r, 0, 0], [0, r, 0], [0, 0, r]];
         for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
-          const q = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([s, t]) =>
-            [x + P[i][0] * s + P[j][0] * t, y + P[i][1] * s + P[j][1] * t,
-             z + P[i][2] * s + P[j][2] * t]);
-          for (let e = 0; e < 4; e++) B.halo.triV([x, y, z], q[e], q[(e + 1) % 4], dim, 0, 0);
+          const q = [];
+          for (let e = 0; e < N; e++) {
+            const s = Math.cos(e / N * Math.PI * 2), t = Math.sin(e / N * Math.PI * 2);
+            q.push([x + P[i][0] * s + P[j][0] * t, y + P[i][1] * s + P[j][1] * t,
+                    z + P[i][2] * s + P[j][2] * t]);
+          }
+          for (let e = 0; e < N; e++) B.halo.triV([x, y, z], q[e], q[(e + 1) % N], dim, 0, 0);
         }
         n++;
         owed += gap;
@@ -2293,7 +2304,7 @@ export class CarView {
       this._braking = braking;
       for (const m of this.brakeMats) m.color.setHex(braking ? BRAKE_ON : BRAKE_OFF);
     }
-    if (this._bulbs) {
+    if (this._bulbs && !this._steady) {
       // Two circuits taking turns, the way a cheap string does. Never fully off.
       const t = performance.now() * 0.0032;
       this._bulbs.forEach((m, k) => {
@@ -2343,6 +2354,8 @@ export class CarView {
       return m;
     };
     this.body.add(wire.toMesh(own({ color: 0x1c3a26, side: THREE.DoubleSide })));
+    // Gold is the prize and burns steadily: blinking, it read as glitter.
+    this._steady = L.lights === 'golden';
     this._bulbs = bulbs.map(({ buf, halo }) => {
       const lit = own({ color: 0xffffff, vertexColors: true });
       this.body.add(buf.toMesh(lit));

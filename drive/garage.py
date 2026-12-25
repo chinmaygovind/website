@@ -231,9 +231,9 @@ MODELS = ("classic", "kart", "van", "pickup", "beetle", "gt", "sixties", "bubble
 BADGES = ("none", "laurel", "checkers", "chevrons", "crown", "podium",
           "sunburst", "ribbon", "shield")
 # Decorations: strings of Christmas lights over the car (`lightString` in
-# render.js). Both are earned on one day and kept for good, and `off` is how
+# render.js). All three are earned on one day and kept for good, and `off` is how
 # they are taken down. See `XMAS_DAY`.
-LIGHTS = ("off", "white", "color")
+LIGHTS = ("off", "white", "color", "golden")
 
 DEFAULTS = {
     "body": None,          # None -> color_for(username)
@@ -425,13 +425,17 @@ GATES = {
     "f1":        {"slot": "model", "value": "f1",
                   "text": "Drive 25,000 km", "done": "driving 25,000 km"},
     # The Christmas 2026 daily. White is for finishing it on the day, colored
-    # for having the fastest lap when the day ended - so the winner has both.
+    # for the top five when the day ended and gold for the fastest - so the
+    # winner has all three.
     "lights_white": {"slot": "lights", "value": "white",
                      "text": "Finish the Christmas 2026 daily on Christmas Day",
                      "done": "finishing the Christmas 2026 daily"},
     "lights_color": {"slot": "lights", "value": "color",
-                     "text": "Win the Christmas 2026 daily",
-                     "done": "winning the Christmas 2026 daily"},
+                     "text": "Finish top 5 on the Christmas 2026 daily",
+                     "done": "a top 5 finish on the Christmas 2026 daily"},
+    "lights_golden": {"slot": "lights", "value": "golden",
+                      "text": "Win the Christmas 2026 daily",
+                      "done": "winning the Christmas 2026 daily"},
 }
 
 # The gates whose condition can stop being true, and which are therefore written
@@ -628,7 +632,7 @@ def time_trial_leaders():
 
 
 # The day the Christmas lights were raced for. Read off `drive_daily_times`,
-# which nothing can write to once its day is over, so these two gates need no
+# which nothing can write to once its day is over, so these three gates need no
 # `KEPT`: the answer is frozen by the table it comes from.
 XMAS_DAY = date(2026, 12, 25)
 _DAILY_TZ = ZoneInfo("America/New_York")      # `app.DAILY_TZ`
@@ -638,25 +642,31 @@ def _today():
     return datetime.now(_DAILY_TZ).date()
 
 
-def xmas_lights(user):
-    """`(finished, won)` for this account on the Christmas 2026 daily.
+# How far down the Christmas board the colored lights go.
+XMAS_COLOR_TOP = 5
 
-    Won is false until the day is over: whoever leads at noon has not won it.
-    A tie shares the win, as it shares the points.
+
+def xmas_lights(user):
+    """`(finished, top five, won)` for this account on the Christmas 2026 daily.
+
+    The last two are false until the day is over: whoever leads at noon has not
+    won it. A place is one more than the number of faster people, so a tie
+    shares it - and two people tied for fifth both have colored lights.
     """
     from models import db, DriveDailyTime, User
     if _today() < XMAS_DAY:
-        return False, False
+        return False, False, False
     mine = db.session.get(DriveDailyTime, (XMAS_DAY, user.id))
     if mine is None or getattr(user, "is_bot", False):
-        return False, False
+        return False, False, False
     if _today() == XMAS_DAY:
-        return True, False
-    best = (db.session.query(db.func.min(DriveDailyTime.time_ms))
-            .join(User, User.id == DriveDailyTime.user_id)
-            .filter(DriveDailyTime.day == XMAS_DAY,
-                    User.is_bot.isnot(True)).scalar())
-    return True, mine.time_ms == best
+        return True, False, False
+    faster = (DriveDailyTime.query
+              .join(User, User.id == DriveDailyTime.user_id)
+              .filter(DriveDailyTime.day == XMAS_DAY,
+                      DriveDailyTime.time_ms < mine.time_ms,
+                      User.is_bot.isnot(True)).count())
+    return True, faster < XMAS_COLOR_TOP, faster == 0
 
 
 def _counts(user, holders, leaders):
@@ -681,7 +691,7 @@ def _counts(user, holders, leaders):
     except Exception:
         ever = 0
     records = max(ever, held)
-    lit, won = xmas_lights(user)
+    lit, top, won = xmas_lights(user)
     return {
         "shield":    (min(golds, 3), 3),
         "pinstripe": (min(golds, n), n),
@@ -725,7 +735,8 @@ def _counts(user, holders, leaders):
         "glow":       (min(records, GLOW_RECORDS), GLOW_RECORDS),
         "radiant":    (min(records, RADIANT_RECORDS), RADIANT_RECORDS),
         "lights_white": (int(lit), 1),
-        "lights_color": (int(won), 1),
+        "lights_color": (int(top), 1),
+        "lights_golden": (int(won), 1),
     }
 
 
@@ -1008,6 +1019,7 @@ UNLOCK_NAME = {
     "monster": "Monster Truck", "proto": "Prototype", "bigrig": "Big Rig", "f1": "Formula",
     "rusted": "Rusted", "chrome": "Chrome", "glow": "Glow", "radiant": "Radiant",
     "lights_white": "White lights", "lights_color": "Colored lights",
+    "lights_golden": "Gold lights",
 }
 
 

@@ -80,23 +80,31 @@ def test_a_special_whose_day_has_gone_is_left_alone(env):
         assert _calendar(A) == before
 
 
-def test_lights_are_for_finishing_and_colors_for_winning(env, monkeypatch):
+def test_lights_go_by_place_on_the_christmas_board(env, monkeypatch):
+    """White for finishing, colored for the top five, gold for the winner."""
     A = env
-    lit = lambda uid: {g for g in garage.earned(A.db.session.get(A.User, uid))   # noqa: E731
-                       if g.startswith("lights")}
+    lit = lambda uid: {g[7:] for g in garage.earned(A.db.session.get(A.User, uid))   # noqa: E731
+                       if g.startswith("lights_")}
     with A.app.app_context():
-        for uid, ms in ((2, 29000), (3, 31000)):
+        for n in "cdefg":
+            A.db.session.add(A.User(username=n * 3, email=n + "@example.com"))
+        A.db.session.add(A.User(username="robot", email="r@example.com", is_bot=True))
+        A.db.session.commit()
+        # Users 2 to 8 in order, with fifth place shared; the bot is fastest.
+        for uid, ms in ((2, 29000), (3, 30000), (4, 31000), (5, 32000),
+                        (6, 33000), (7, 33000), (8, 34000), (9, 20000)):
             A.db.session.add(A.DriveDailyTime(day=XMAS, user_id=uid,
                                               track="daily-90", time_ms=ms))
         A.db.session.commit()
         monkeypatch.setattr(garage, "_today", lambda: XMAS)
-        assert [lit(u) for u in (1, 2, 3)] == [set(), {"lights_white"}, {"lights_white"}]
+        assert [lit(u) for u in (1, 2, 8)] == [set(), {"white"}, {"white"}]
         monkeypatch.setattr(garage, "_today", lambda: date(2027, 6, 1))
-        assert [lit(u) for u in (1, 2, 3)] == [
-            set(), {"lights_white", "lights_color"}, {"lights_white"}]
-        worn = {"lights": "color"}
-        assert garage.resolve(worn, "ada", lit(2))["lights"] == "color"
-        assert garage.resolve(worn, "bob", lit(3))["lights"] == "off"
+        five = {"white", "color"}
+        assert [lit(u) for u in range(1, 10)] == [
+            set(), five | {"golden"}, five, five, five, five, five, {"white"}, set()]
+        have = garage.earned(A.db.session.get(A.User, 3))
+        assert garage.resolve({"lights": "color"}, "bob", have)["lights"] == "color"
+        assert garage.resolve({"lights": "golden"}, "bob", have)["lights"] == "off"
 
 
 @pytest.mark.parametrize("day,old,xmas", [(24, True, False), (25, False, True),

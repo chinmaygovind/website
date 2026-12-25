@@ -514,6 +514,7 @@ const TITLE = {
   rally: 'Rally', muscle: 'Muscle', monster: 'Monster Truck', proto: 'Prototype',
   bigrig: 'Big Rig', f1: 'Formula',
   off: 'Off', white: 'White lights', color: 'Colored lights',
+  golden: 'Gold lights',
 };
 const label = (v) => TITLE[v] || v;
 
