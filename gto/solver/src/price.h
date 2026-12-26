@@ -27,7 +27,7 @@ struct Game {
     else for (int k = 0; k < most; k++) { for (int i = 0; i < need; i++) std::swap(dk[i], dk[i + rng() % (u - i)]); for (int i = 0; i < need; i++) bd[n + i] = dk[i]; one(); }
     for (int i = 0; i < 1326; i++) w[i] = t[i] ? w[i] / t[i] : .5f; return w;
   }
-  const Vec& eq(const int* b, int n, int most) { auto& v = eqs[key(b, n)]; if (v.empty()) v = equity(b, n, most); return v; }
+  const Vec& eq(const int* b, int n, int most) { auto& v = eqs[key(b, n) | (n && n < 5 && most > 99 ? 1ull << 63 : 0)]; if (v.empty()) v = equity(b, n, most); return v; }
 
   // Every holding's chance of each move for bot i, on the clock at t. `v` may differ from t: a bet being considered.
   // `bot` is who is really there; `typ` is the one ordinary player the hero takes all of them for.
@@ -74,7 +74,7 @@ struct Game {
     vector<double> V(k), E(u); auto cut = [&](int c) { for (size_t j = 0; j < r.size(); j++) x[j] = PT.a[o.id[j]] == c || PT.b[o.id[j]] == c ? 0 : r[j]; }; bool fix = k < u && k >= 5;
     for (int i = 0; i < k; i++) { bd[n] = dk[i]; cut(dk[i]); Val y = node(o, t, bd, x, 0); V[i] = y.v; s += y.v; in += y.var; }
     if (fix) for (int i = 0; i < u; i++) { bd[n] = dk[i]; cut(dk[i]); const Vec& e = eq(bd, n + 1, 1100); for (size_t j = 0; j < r.size(); j++) E[i] += (double)x[j] * e[o.id[j]]; }
-    double f = (double)u / (u - 2), m = s / k, beta = 0; if (fix) { double all = 0, some = 0, xx = 0, xy = 0; for (int i = 0; i < u; i++) { all += E[i] / u; if (i < k) some += E[i] / k; } for (int i = 0; i < k; i++) xx += (E[i] - some) * (E[i] - some), xy += (E[i] - some) * (V[i] - m); if (xx > 0) beta = xy / xx; for (int i = 0; i < k; i++) q += pow(V[i] - m - beta * (E[i] - some), 2); m += beta * (all - some); }
+    double f = (double)u / (u - 2), m = s / k, beta = 0; if (fix) { double all = 0, some = 0, xx = 0, xy = 0, pop = 0; for (int i = 0; i < u; i++) { all += E[i] / u; if (i < k) some += E[i] / k; } for (int i = 0; i < k; i++) xx += (E[i] - some) * (E[i] - some), xy += (E[i] - some) * (V[i] - m); for (int i = 0; i < u; i++) pop += (E[i] - all) * (E[i] - all); xx = std::max(xx, pop * k / u); if (xx > 0) beta = xy / xx; for (int i = 0; i < k; i++) q += pow(V[i] - m - beta * (E[i] - some), 2); m += beta * (all - some); }
     else for (int i = 0; i < k; i++) q += pow(V[i] - m, 2);
     Val z{m * f, in / k / k * f * f}; if (k < u && k > 1) z.var += q / k / std::max(1, k - 1 - fix) * (1 - (double)k / u) * f * f; return z;
   }
@@ -103,13 +103,13 @@ struct Game {
     // One size, the average of the two it reaches for. Told apart they would be a tell - the big one is the strong hand - and
     // a best line that reads a program's rounding is not a line anybody could play.
     int to[3] = {0, 0, size(t, i, b, r.data(), &p[2 * m], &p[3 * m], m)}; for (int j = 0; j < m; j++) p[2 * m + j] += p[3 * m + j];
-    for (int a = 0; a < 3; a++) {
+    double sd = 0; for (int a = 0; a < 3; a++) {
       Vec x(m); double q = 0; for (int j = 0; j < m; j++) q += x[j] = r[j] * p[a * m + j]; if (q < 1e-7 * s) continue; Val y{0, 0};
       if (q < o.floor && k[a] != FOLD_) { Table c = t; c.apply(k[a], to[a]); double v = -1e18; if (!c.done && c.act == hero && c.owed(hero) > 0) v = -q * (spent(c) + o.base + lose[o.foe]), c.apply(CALL_, 0); y = down(o, c, b, t.street + 2, x); y.v = std::max(y.v, v); }
       else y = go(o, t, b, x, k[a], to[a], raised);
-      z.v += y.v; z.var += y.var;
+      z.v += y.v; sd += sqrt(std::max(0., y.var));  // the same cards were drawn under each, so the errors move together
     }
-    return z;
+    z.var = sd * sd; return z;
   }
   Val go(One& o, const Table& t, const int* b, const Vec& r, int kind, int to, int raised) {
     Table x = t; int st = t.street; bool h = t.act == hero; x.apply(kind, to); int bd[6] = {-1, -1, -1, -1, -1, -1}; for (int i = 0; i < st + 2; i++) bd[i] = b[i];

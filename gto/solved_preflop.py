@@ -81,6 +81,7 @@ class SolvedStrategy(ranges.Strategy):
     gain_bb = None
     reach = None
     sizes = None
+    path = None
     method = METHOD
 
     def ev(self, cls):
@@ -216,7 +217,9 @@ def key_for(node, hero, callers=(), limpers=()):
     raise ValueError(f"unknown preflop node {node!r}")
 
 
-@lru_cache(maxsize=4096)
+#: A decoded chart takes a quarter of a millisecond to make again and there are 1,600
+#: of them, which each of three workers would hold. So few are kept.
+@lru_cache(maxsize=128)
 def _chart(state, key):
     d = _data()
     raw = d and d["states"].get(state, {}).get(key)
@@ -246,6 +249,7 @@ def _chart(state, key):
         s.gaps = [struct.unpack("<169H", base64.b64decode(raw[k])) for k in ("gap", "gapse")]
     s.gain_bb = raw.get("gain")
     s.reach = raw["reach"]
+    s.path = raw["path"]
     s.sizes = dict(zip(acts, raw["to"]))
     return s
 
@@ -264,6 +268,159 @@ def lookup(node, hero_pos, seats=6, depth_bb=200.0, equal_blinds=True,
         return None
     key = key_for(node, hero_pos, callers, limpers)
     return key and _chart(_state(streaker, streak, bounty), key)
+
+
+# ------------------------------------------------------- finding a dealt hand
+
+#: Streaks of this many wins and up have charts, and nothing is marked from them:
+#: the side bet is large, the solves were short, and what they give up is several
+#: times what the others do (``meta()["state_gain_bb"]``).
+ROUGH_STREAK = 2
+
+#: How far a raise in front may be from the size the chart was solved with. The
+#: file knows one size per raise. A tenth either way moves the price of a call by
+#: under two points; an open to 3bb rather than 2.5bb already moves the big
+#: blind's by three and a half and his calling range with it.
+SIZE_LIMIT = 0.15
+
+#: The stakes the bounty's dollars were turned into big blinds at.
+BOUNTY_BB_CHIPS = 25
+
+
+class Spot:
+    """What the computed charts have for one decision in a dealt hand.
+
+    ``chart`` is ``None`` when there is nothing to mark from, and then ``why`` says
+    so for the player. ``rough`` is then the chart for this very spot, where there is
+    one not good enough to mark from. It may be asked whether a hand is hardly ever
+    folded, and nothing else.
+    """
+
+    def __init__(self, chart=None, why=None, state=None, off=(), depth_bb=None,
+                 rough=None):
+        self.chart, self.why, self.state, self.rough = chart, why, state, rough
+        #: ``[(assumed, faced)]`` in bb, where a raise in front was another size.
+        self.off = list(off)
+        self.depth_bb = depth_bb
+
+
+def _history(actions, positions, bb):
+    """``(tokens, sizes)``: the preflop action as the charts write it."""
+    out, sizes = [], []
+    for a in actions:
+        if a["street"] != "preflop" or a["action"] not in _TOKEN:
+            continue
+        token = _TOKEN[a["action"]]
+        out.append(f"{positions[a['seat']]}:{token}")
+        if token == "r":
+            sizes.append(a["to"] / bb)
+    return out, sizes
+
+
+_TOKEN = {"fold": "f", "check": "x", "call": "c", "raise": "r", "bet": "r"}
+
+
+def _name(tokens, hero):
+    """``lookup``'s ``(node, callers, limpers)`` for a history, or ``None``."""
+    raises, callers, limpers = [], [], []
+    for t in tokens:
+        seat, act = t.split(":")
+        if act == "r":
+            if callers:
+                return None
+            raises.append(seat)
+        elif act == "c":
+            (callers if raises else limpers).append(seat)
+    if not raises:
+        node = ("limped",) if limpers else ("rfi",)
+    elif len(raises) == 1:
+        node = ("vs_rfi", raises[0])
+    elif limpers:
+        return None
+    elif len(raises) == 2:
+        node = (("vs_3bet", raises[1]) if hero == raises[0] else
+                ("cold_3bet", raises[0], raises[1]))
+    elif len(raises) == 3 and hero == raises[1] and raises[2] == raises[0]:
+        node = ("vs_4bet", raises[0])
+    elif len(raises) == 4 and raises[0] == raises[2] == hero and raises[1] == raises[3]:
+        node = ("vs_5bet", raises[1])
+    else:
+        return None
+    return node, tuple(callers), tuple(limpers)
+
+
+def find(table, d):
+    """The ``Spot`` for preflop decision ``d`` of the hand on ``table``, or ``None``.
+
+    ``None`` means these charts are not about this hand: another number of seats,
+    unequal blinds, another depth, or a line the solve did not keep. It is never
+    answered with the nearest chart. A ``Spot`` without a chart means they are
+    about it and still cannot mark it.
+    """
+    opened = getattr(table, "opened", None)
+    if d.street != "preflop" or not opened or not available():
+        return None
+    if d.seats != 6 or len(table.seat_names) != 6 or table.sb != table.bb:
+        return None
+    if table.bounty_on and table.bb != BOUNTY_BB_CHIPS:
+        return None
+    seat = {p: i for i, p in table.positions.items()}
+    names, bb = table.seat_names, table.bb
+    had = [opened["stacks"][n] / bb for n in names]
+    me = seat[d.position]
+    acts = [a for a in d.actions_before if a["street"] == "preflop"]
+    folded = {a["seat"] for a in acts if a["action"] == "fold"}
+    # What can go in: the smaller of his stack and the deepest one against him. And
+    # nobody already in the pot may be short, because he is who it goes in against.
+    depth = min(had[me], max(had[i] for i in range(6) if i != me and i not in folded))
+    entered = {a["seat"] for a in acts
+               if a["action"] in ("call", "raise", "bet")} - folded - {me}
+    if not all(DEPTH_RANGE[0] <= x <= DEPTH_RANGE[1]
+               for x in [depth] + [min(had[me], had[i]) for i in entered]):
+        return None
+
+    on = [(n, k) for n, k in opened["streaks"].items() if k > 0]
+    if len(on) > 1:
+        return None
+    streaker, streak = (table.positions[names.index(on[0][0])], on[0][1]) if on else (None, 0)
+    state = _state(streaker, streak, table.bounty_on)
+    chart, off, far = _exact_chart(table, d, acts, bb, depth, streaker, streak)
+    if table.bounty_on and streak >= ROUGH_STREAK:
+        who = "You are" if streaker == d.position else f"The {streaker} is"
+        return Spot(state=state, depth_bb=depth, rough=None if far else chart, why=(
+            f"{who} on {streak} wins in a row. The charts computed for that are too "
+            f"rough to mark a hand from."))
+    if chart is None:
+        return None
+    if far:
+        return Spot(state=state, off=off, depth_bb=depth, why=(
+            f"The computed chart for this spot was made with a raise to {far[0]:g}bb, "
+            f"and this one was to {far[1]:g}bb. That is too different to mark from."))
+    return Spot(chart, state=state, off=off, depth_bb=depth)
+
+
+def _exact_chart(table, d, acts, bb, depth, streaker, streak):
+    """``(chart, sizes that differ, the first that differs too much)`` for a line."""
+    tokens, sizes = _history(acts, table.positions, bb)
+    named = _name(tokens, d.position)
+    chart = named and lookup(named[0], d.position, callers=named[1], limpers=named[2],
+                             depth_bb=depth, streaker=streaker, streak=streak,
+                             bounty=table.bounty_on)
+    path = [t.split(":") for t in chart.path.split()] if chart else []
+    if not chart or [f"{s}:{a[0]}" for s, a in path] != tokens:
+        return None, [], None           # none, or the same key reached some other way
+    off = [(float(a[1:]), x) for (_s, a), x in
+           zip([p for p in path if p[1][0] == "r"], sizes) if abs(float(a[1:]) - x) >= 0.05]
+    return chart, off, next(((was, x) for was, x in off
+                             if abs(x - was) > SIZE_LIMIT * was), None)
+
+
+def gain(state, position):
+    """bb a hand a player trained against the chart still won in this seat, or None."""
+    m = meta()
+    per = (m.get("best_response_gain_bb") if state == "base" else
+           m.get("state_gain_bb", {}).get(state)) or {}
+    return per.get(position)
 
 
 def nodes(state="base"):

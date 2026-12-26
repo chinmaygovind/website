@@ -196,7 +196,7 @@ def test_every_decision_gets_a_number_and_a_label():
         for m in marks:
             assert m.ev_bb is not None and m.best_bb is not None, m
             assert m.verdict != "unpriced"
-            assert m.priced_by == "model"
+            assert m.priced_by in ("model", "chart")
             assert m.best_bb >= m.ev_bb - 1e-9
             assert {x.confidence for x in m.lines} <= set(review.CONFIDENCE_TEXT)
             assert "\u00b7" not in json.dumps(m.to_dict(), ensure_ascii=False)
@@ -251,6 +251,28 @@ def test_the_best_line_beats_the_stated_policy():
             top = lambda r: max(m[3] for m in r["moves"])
             err = max(m[4] for m in b["moves"])
             assert top(a) >= top(b) - 4 * err - 0.02 * a["pot"]
+            checked += 1
+    assert checked
+
+
+@pytest.mark.parametrize("seed", [46, 192, 318, 338, 442, 556])
+def test_a_sampled_flop_comes_out_near_the_whole_one(seed):
+    """A flop is walked over some of its runouts and corrected for the ones drawn.
+    The correction once ran away on a small sample, and an equity counted on ten
+    runouts was handed out as the exact one: these hands were 17 to 88bb wrong."""
+    t = priced_share.new_table(random.Random(seed), seats=6)
+    t.new_hand()
+    while not t.hand.complete:
+        owed = t.hand.call_amount(0)
+        t.hero_act({"action": "check" if owed <= 0 else "call"
+                    if t.hand.street == "preflop" and owed <= 200 else "fold"})
+    req, checked = spots.table_request(t), 0
+    for a, b in zip(native.run("table", req, 60)["decisions"],
+                    native.run("table", req + "set walk 60\nset rivers 46\n", 120)["decisions"]):
+        if a["street"] == 1 and a["method"] == "best":
+            assert b["trials"] == 47 * 46
+            for x, y in zip(a["moves"], b["moves"]):
+                assert abs(x[3] - y[3]) < 3 * t.bb + 0.1 * a["pot"], (x, y)
             checked += 1
     assert checked
 

@@ -542,10 +542,11 @@ def test_a_limp_is_a_read_only_when_it_clears_zero_by_twice_its_error():
     r = _mark("AsJh", [("fold", 0, 0), ("call", 25, 1.0)], "call")
     assert r.verdict == "exploit" and r.loss_bb is None
     assert "assumes good play" in r.headline and "estimate" in r.headline
-    for ev in (0.15, 0.0, -0.1, -3.0):
+    for ev in (0.15, 0.0, -0.1, -2.0):
         r = _mark("AsJh", [("fold", 0, 0), ("call", 25, ev)], "call")
         assert r.verdict in ("thin", "error"), (ev, r.headline)
         assert "read" not in r.headline and "Good" not in r.headline
+    r = _mark("AsJh", [("fold", 0, 0), ("call", 25, -3.0)], "call")
     assert r.verdict == "error" and r.loss_bb == pytest.approx(3.0)
 
 
@@ -572,11 +573,110 @@ def test_folding_trash_never_shows_a_loss():
             assert "passed up" not in r.headline
 
 
-def test_folding_a_hand_worth_playing_still_costs():
+def test_a_preflop_fold_no_chart_marks_never_costs():
+    """However big the figure, and whatever was thrown away. The figure is what an
+    expert collects by the end of the hand."""
     better = [("fold", 0, 0), ("call", 25, 30.0), ("raise", 125, 40.0)]
-    for node in (("rfi",), ("limped",), ("multi",)):
-        r = _mark("AsAh", better, "fold", node=node, pos="BTN", equity=0.6)
-        assert r.verdict == "error" and r.loss_bb == pytest.approx(40.0), node
+    for node in (("limped",), ("multi",)):
+        for equity, verdict in ((0.6, "exploit"), (0.05, "correct")):
+            r = _mark("AsAh", better, "fold", node=node, pos="BTN", equity=equity)
+            assert r.verdict == verdict and r.loss_bb is None, (node, r.headline)
+    # Being ahead of folding by less than it can tell is not a read either.
+    r = _mark("AsAh", [("fold", 0, 0), ("call", 25, 0.3)], "fold", node=("multi",),
+              se=0.2, equity=0.6)
+    assert r.verdict == "correct"
+
+
+def test_the_simple_figure_has_to_beat_its_own_error():
+    """0.2bb ahead by equity, counted on 20 boards, is nothing."""
+    d = decision("AsAh", node=("multi",), action="fold", street="preflop",
+                 to_call=25, pot=50)
+    d.bb_chips = 25
+    better = [("fold", 0, 0), ("call", 25, 5.0)]
+    for trials, verdict in ((160, "correct"), (80000, "exploit")):
+        m = _Priced(better, "fold", se=0.1, equity=0.4)
+        m.trials = trials
+        assert review._model_verdict(d, m, 0.2)[0] == verdict
+
+
+def test_a_fold_with_no_pricer_is_not_an_error_before_the_flop():
+    d = decision("AsAh", node=("multi",), action="fold", street="preflop",
+                 to_call=25, pot=50)
+    d.bb_chips = 25
+    got = review._verdict(d, None, 6.0)
+    assert got[0] == "exploit" and got[2] is None and "simply shown down" in got[1]
+    assert review._verdict(d, None, -1.0)[::2] == ("correct", None)
+
+
+LEGAL = [{"action": "raise", "min": 50, "max": 5000}]
+
+
+def _play(yours, call=-9.0, up=-9.0, to=200, node=("multi",), **kw):
+    return _mark("7s2h", [("fold", 0, 0), ("call", 25, call), ("raise", to, up)],
+                 yours, node=node, legal=LEGAL, **kw)
+
+
+@pytest.mark.parametrize("yours", ["call", "raise"])
+def test_a_preflop_play_far_behind_folding_costs_the_distance(yours):
+    r = _play(yours)
+    assert r.verdict == "error" and r.loss_bb == pytest.approx(9.0)
+    assert "9.00bb behind folding" in r.headline and "at least" in r.headline
+    # Its own error comes first, and it may be the whole of it.
+    assert _play(yours, se=5.0).loss_bb is None
+
+
+def test_near_folding_there_is_no_cost_because_good_play_can_win_it_back():
+    r = _play("raise", up=-2.5)
+    assert r.verdict == "thin" and r.loss_bb is None and "win it back" in r.headline
+    assert _play("raise", up=-3.5).loss_bb is None           # under half of 8bb
+    assert _play("raise", up=-4.5).loss_bb == pytest.approx(4.5)
+    assert _play("raise", up=-7.0, to=1000).loss_bb is None  # of 40bb
+    assert _play("raise", up=-8.5, to=1000).loss_bb == pytest.approx(8.5)
+    # All in there is no later play, so only the error is in the way.
+    assert _play("raise", up=-2.5, to=5000).loss_bb == pytest.approx(2.5)
+    # A streak is priced for somebody who wins one hand in six.
+    assert _play("raise", up=-4.5, streak=2).loss_bb is None
+    assert _play("raise", up=-8.5, streak=2).loss_bb == pytest.approx(8.5)
+
+
+def test_being_behind_another_line_is_never_a_cost_before_the_flop():
+    r = _play("raise", up=2.0, call=20.0)
+    assert r.verdict == "thin" and r.loss_bb is None and "18" not in r.headline
+    assert _play("call", up=20.0, call=2.0).loss_bb is None
+
+
+def test_a_raise_is_not_marked_down_for_its_size():
+    def m(small, big, call):
+        return _mark("AsAh", [("fold", 0, 0), ("call", 25, call), ("raise", 75, small),
+                              ("bet", 150, big)], "raise", node=("multi",), legal=LEGAL)
+    r = m(5.0, 25.0, 1.0)
+    assert r.verdict == "correct" and r.loss_bb is None and "Sizes are not" in r.headline
+    assert "25" not in r.headline
+    r = m(5.0, 25.0, 15.0)              # behind calling, and that is what is said
+    assert r.verdict == "thin" and "calling +15.00bb" in r.headline
+    assert "25" not in r.headline
+
+
+def test_a_published_chart_marks_and_the_price_only_costs_what_it_can():
+    """Folding aces is an error. What an expert makes of them is not its cost."""
+    better = [("fold", 0, 0), ("call", 25, 30.0), ("raise", 63, 40.0)]
+    r = _mark("AsAh", better, "fold", pos="BTN")
+    assert r.verdict == "error" and r.loss_bb is None and "40" not in r.headline
+    junk = [("fold", 0, 0), ("call", 25, 3.0), ("raise", 63, 1.0)]
+    r = _mark("7s2h", junk, "raise", pos="UTG", legal=LEGAL)
+    assert r.verdict == "error" and r.loss_bb is None
+    junk[2] = ("raise", 63, -6.0)
+    r = _mark("7s2h", junk, "raise", pos="UTG", legal=LEGAL)
+    assert r.verdict == "error" and r.loss_bb == pytest.approx(6.0)
+    assert "6.00bb behind folding" in r.headline
+
+
+def test_a_dealt_out_figure_names_its_assumption_in_the_same_sentence():
+    for yours in ("fold", "raise", "call"):
+        r = _play(yours, call=3.0, up=12.0)
+        line = next(x.text for x in r.lines if x.label == "Against this table")
+        said = [x for x in line.split(". ") if "bb" in x and "+" in x]
+        assert said and all("played well" in x for x in said), line
 
 
 def test_exact_is_said_of_nothing_that_was_dealt_out():

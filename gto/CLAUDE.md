@@ -24,7 +24,8 @@ what it deliberately refuses to do.
 | the C++ behind that | `solver/SPEC.md`; `solver/src/query.cc`, `price.h`, `model.h` |
 | solving in the player's tab | `static/js/solve.js`, over `solver/web/client.js` |
 | checking any of it against the outside world | `validate.py`, `/proof` |
-| preflop charts | `ranges.py` |
+| preflop charts: what the bots play, and the marks for hands the next row does not cover | `ranges.py` |
+| preflop charts computed for this game, for marking only | `solved_preflop.py`, then `solver/preflop/README.md` |
 | how a friend plays | `profiles.py`, then `bots.py` |
 | what a board means | `texture.py` |
 | the streak side game | `bounty.py` |
@@ -108,14 +109,54 @@ Things that are not obvious about it:
 - **What junk is worth is mostly how it is played afterwards**, so the chart still
   decides preflop. A limp is `exploit` only when the chart would play the hand and
   the estimate clears zero by twice its error, and the headline says it assumes
-  good play. Limping a hand the chart folds is at best `thin`. A fold shows a loss only
-  if the hand could have gone on by its plain equity and, preflop, by the nearest
-  chart (`_fold_verdict`).
-- **The bots do not read preflop raise sizes**, so no preflop size is ever marked.
+  good play. Limping a hand the chart folds is at best `thin`.
+- **No preflop fold is an `error` or carries a cost on the price alone**
+  (`_preflop_fold_verdict`). The price is what an expert collects by the river, and
+  it was putting 25bb on folds and adding that to the player's totals. A chart for the very
+  spot, however rough, that folds the hand under 5% of the time makes it `thin`;
+  otherwise a call that pays even when simply shown down makes it `exploit`;
+  otherwise it is `correct`. A fold that a published chart marks keeps its
+  verdict and has no cost; a `clear` computed hand has values of its own and keeps both.
+- **A preflop cost is the distance behind folding, and only when it is wide**
+  (`_firm_loss`). What an expert would have made instead is never a cost, on price-only
+  marks or on the published charts' (`_chart_verdict_priced` keeps the verdict and
+  leaves the cost empty). Folding is zero, but the estimate is not an upper bound: with
+  the exact best line from every heads-up flop, 122 plays it had behind folding came out
+  about 2bb better and 23 of them ahead. So the distance has to beat twice its error and
+  `FIRM_BB`, or half of what went in if that is less, never under `FIRM_LEAST_BB`. All in
+  needs the error alone. With a streak it is always `FIRM_BB`, because
+  `bounty.streak_value` assumes one win in six.
+- **The bots do not read preflop raise sizes**, so no preflop raise is marked down for
+  being beaten by another size (`_preflop_play_verdict`).
+- **An error can have no cost.** `stats.Running` counts those apart (`costed`), and
+  `/stats` says how many of the errors its total comes from.
+- **A sampled flop is corrected for the runouts it drew** (`price.h`, `chance`), with the
+  slope held to what the whole deck supports. Unbounded, it priced a bet at +877bb with
+  54bb behind. Cached equities remember if they were counted roughly.
 - `solver/src/model.h` is a **second copy of the rules and of `bots.py`**.
   `tests/test_price.py` probes one against the other and replays hands it dealt
   through `engine.Hand`. Change `engine.py`, `table._settle`, `texture.py` or
   `bots.py` and that file has to follow.
+
+**Preflop marks come from the computed charts when the hand is theirs**
+(`solved_preflop.find`): six seats, equal blinds, 140 to 300bb that can go in, the
+exact seats and actions, and the streak as it was dealt. Otherwise `ranges.py`
+marks as it always did. Never the nearest chart. The bots, and the price of
+playing them, still read `ranges.py`.
+
+- The label is `heuristic` with a sentence of its own, and the word equilibrium
+  is not used for them. Nobody has proven anything about six players.
+- `standing()` decides. `clear` is judged by what the action gives up, from
+  `CHART_FLOOR` or twice the error or what the whole chart is known to leak in that
+  seat, whichever is most. `close` is never a mistake. `unknown` goes to the price.
+- **A streak of two or more is not marked from**, and neither is a raise in front
+  more than `SIZE_LIMIT` from the one size the chart knows, or your own past twice
+  it. Those go to the price and say why. They do not fall back on `ranges.py`,
+  whose charts know nothing of the bounty either.
+- What the chart itself does a fifth of the time or more is never a mistake, whatever
+  the price says and however unsure the chart is. The price plays the rest of the
+  hand very well, so it would mark down checking 72s in the small blind.
+- Costs 13MB a worker and 20ms on the first lookup.
 
 **The mark comes from one place and says which.** Preflop, the chart. Then the
 solution, if there is one: inside its own accuracy is `correct` or `mixed`. If
@@ -706,8 +747,11 @@ switch back: the win here is 70% of the runtime.
 
 ## Still to do
 
-- **Preflop is still charts.** Solved ones for equal blinds and the bounty go in
-  behind `ranges.lookup`, with a label argued for there.
+- **The computed preflop charts know one size per raise**, and the bots open to
+  2.2bb where they assume 2.5bb and three-bet to about 6.6bb where they assume 8 to
+  11bb. So most three-bet pots go to the price. Solving with the sizes this table
+  uses would fix it.
+- **The workbench's chart menu** (`solver/web/presets.py`) still lists `ranges.py`.
 - **`solved` covers only streets that began heads-up.** A pot that was three-way
   on the flop and heads-up on the turn is solved from the turn, with your range
   not narrowed by what you did before, and the line says so.

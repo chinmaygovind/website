@@ -9,8 +9,10 @@ they do not all come from the same place and they are not all equally good:
     A solved range moved by a stated argument - the equal blinds, or the stack
     depth. The argument is printed with it.
 ``heuristic``
-    No solve exists for the spot. Today that is the equal-blind small blind, and
-    it is marked every time it is used.
+    No solve exists for the spot. Two things wear it: the equal-blind small
+    blind in ``ranges.py``, and every chart from ``solved_preflop.py``, which was
+    computed for this exact game but is not proven to be the answer to it. The
+    second kind is never called equilibrium on the page.
 ``model``
     **Exact against this table, not against equilibrium.** Every bot's strategy
     is a known function, so the range each one is on can be computed by Bayes
@@ -53,6 +55,7 @@ import equity as eq
 import price
 import ranges
 import rollout
+import solved_preflop
 import texture
 from cards import cards_str, hole_class
 
@@ -69,6 +72,11 @@ CONFIDENCE_TEXT = {
 #: one opponent, turn or river, every card and every answer of his enumerated.
 #: Everything else wearing the label is an estimate and says so.
 EXACT_TEXT = "exact against this table, not against equilibrium"
+
+#: What a line read off a computed preflop chart says. Same label as the other
+#: starting points, its own sentence.
+COMPUTED_TEXT = ("computed for this game by self-play with the play after the flop "
+                 "simplified, and not proven")
 
 #: How often equilibrium has to take an action before doing it is not a mistake.
 #: A strategy that plays a hand three ways is not three quarters wrong.
@@ -99,6 +107,17 @@ LIVE_FLOOR = 0.12
 SIZING_FLOOR = 0.25
 SIZING_ERROR = 1.00
 
+#: Big blinds a preflop action has to give up in a computed chart to be a mistake
+#: at all, and to be an ``error`` rather than ``thin``. The first is raised to
+#: twice the measuring error where that is more, and to what the whole chart is
+#: known to give up a hand in that seat (``_Computed.floor``). The second is lower than after the flop because the whole of what an
+#: ordinary opening hand is worth is about this much.
+CHART_FLOOR = 0.25
+CHART_ERROR = 0.50
+
+#: A raise more than this many times the chart's own is not the raise it valued.
+OWN_SIZE_LIMIT = 2.0
+
 #: Chart action names, by node, for each thing the hero can do.
 _CHART_ACTION = {
     "rfi": {"raise": "raise", "bet": "raise", "check": "check", "fold": "fold"},
@@ -121,7 +140,7 @@ class Line:
     """
 
     def __init__(self, label, text, confidence, value=None, note=None,
-                 chart=None, exact=False):
+                 chart=None, exact=False, source=None):
         self.label = label
         self.text = _no_minus_zero(text)
         self.confidence = confidence
@@ -129,13 +148,16 @@ class Line:
         self.note = note
         self.chart = chart
         self.exact = exact
+        #: Said instead of the label's usual sentence, where that is not quite it.
+        self.source = source
 
     def to_dict(self):
         return {
             "label": self.label, "text": self.text, "value": self.value,
             "confidence": self.confidence,
-            "confidence_text": EXACT_TEXT if self.exact and self.confidence == "model"
-            else CONFIDENCE_TEXT.get(self.confidence, ""),
+            "confidence_text": self.source or (
+                EXACT_TEXT if self.exact and self.confidence == "model"
+                else CONFIDENCE_TEXT.get(self.confidence, "")),
             "note": self.note, "chart": self.chart,
         }
 
@@ -147,14 +169,17 @@ class DecisionReview:
     """One decision, marked."""
 
     def __init__(self, decision, verdict, headline, lines, loss_bb=None,
-                 price=None, solved=None):
+                 price=None, solved=None, valued=None):
         self.decision = decision
         #: What the chosen action and the best one were worth against folding.
         #: ``priced_by`` is the label those two numbers wear: the same one the
         #: verdict was reached from, so a mark never quotes one and judges by
         #: the other.
         self.ev_bb = self.best_bb = self.priced_by = None
-        if solved is not None:
+        if valued is not None:
+            self.ev_bb, self.best_bb = valued
+            self.priced_by = "chart"
+        elif solved is not None:
             self.ev_bb, self.best_bb = solved.mine["ev"], solved.best["ev"]
             self.priced_by = "solved"
         elif price is not None:
@@ -195,6 +220,242 @@ def _what_you_had(d):
                     "arithmetic")
     return Line("Your hand", f"{cards_str(d.hole)} ({hole_class(d.hole)})",
                 "arithmetic")
+
+
+# ------------------------------------------------------- a computed chart
+
+_DOING = {"fold": "folding", "call": "calling", "check": "checking",
+          "raise": "raising", "3bet": "3-betting", "4bet": "4-betting",
+          "5bet": "5-betting", "jam": "going all in"}
+_DOES = {"fold": "folds", "call": "calls", "check": "checks", "raise": "raises",
+         "3bet": "3-bets", "4bet": "4-bets", "5bet": "5-bets", "jam": "goes all in"}
+
+
+class _Computed:
+    """One decision against its computed chart. ``chart`` is ``None`` when these
+    charts are about the hand and cannot mark it; ``why`` says so."""
+
+    def __init__(self, d, spot, bb):
+        self.d, self.spot, self.bb = d, spot, bb
+        self.chart, self.why = spot.chart, spot.why
+        self.standing = self.mine = self.own_size = None
+        self.far_size = False
+        if self.chart is None:
+            return
+        self.cls = cls = hole_class(d.hole)
+        self.freqs, evs = self.chart.freqs(cls), self.chart.ev(cls)
+        #: Measured from doing nothing: from folding, or from the free check.
+        self.rest = self.chart.residual
+        self.evs = {a: v - evs[self.rest] for a, v in evs.items()}
+        self.ranked = sorted(self.evs, key=lambda a: -self.evs[a])
+        self.standing = self.chart.standing(cls)
+        up = [a for a in self.freqs if a not in ("fold", "call", "check")]
+        self.mine = ((up or [None])[0] if d.action in ("raise", "bet") else
+                     d.action if d.action in self.freqs else None)
+        if self.mine in up:
+            size, did = self.chart.sizes[self.mine], d.amount / bb
+            if did > OWN_SIZE_LIMIT * size:
+                self.why = (f"The computed chart only knows a raise to {size:g}bb here. "
+                            f"Yours was to {did:.1f}bb, more than twice that, so the "
+                            f"chart has no answer for it.")
+            elif abs(did - size) >= 0.1:
+                self.far_size = abs(did - size) > solved_preflop.SIZE_LIMIT * size
+                self.own_size = (f"The chart raises to {size:g}bb and you made it "
+                                 f"{did:.1f}bb. It says nothing about that size.")
+        if self.why is None and self.standing == "unknown":
+            self.why = ("The computed chart has no firm answer for this hand, so it is "
+                        "judged on what it was worth against this table.")
+
+    @property
+    def marks(self):
+        """Whether the chart gives a verdict on what was done."""
+        return self.why is None and self.mine is not None
+
+    @property
+    def top(self):
+        """The action the chart plays most."""
+        return max(self.freqs, key=self.freqs.get)
+
+    @property
+    def folds_too(self):
+        """Whether folding is something the chart itself does with this hand."""
+        return self.chart is not None and self.freqs.get("fold", 0) >= MIXED_FLOOR
+
+    @property
+    def folds(self):
+        """How often a chart for this very spot folds the hand, however rough the
+        chart, or ``None``. Not for marking with."""
+        chart = self.chart or self.spot.rough
+        return chart.freqs(hole_class(self.d.hole)).get("fold") if chart else None
+
+    def loss(self, action):
+        return self.evs[self.ranked[0]] - self.evs[action]
+
+    def error(self, action):
+        """One standard error of ``loss``, never less than the one that was measured."""
+        measured = self.chart.gap(self.cls)[1]
+        if action in self.ranked[:2]:
+            return measured
+        return max(measured, 1.5 * (self.chart.ev_error or 0.0))
+
+    @property
+    def floor(self):
+        """The least an action has to give up here to be called a mistake."""
+        return max(CHART_FLOOR, 2 * self.error(self.mine),
+                   solved_preflop.gain(self.spot.state, self.d.position) or 0.0)
+
+    def line(self):
+        """What the chart says, and what it is. The name is kept off equilibrium."""
+        if self.chart is None:
+            return Line("Preflop chart", self.why, "heuristic", source=COMPUTED_TEXT)
+        plays = ", ".join(f"{_DOES[a]} {100 * f:.0f}%" for a, f in
+                          sorted(self.freqs.items(), key=lambda x: -x[1]) if f >= 0.01)
+        text = f"With {self.cls} here it {plays}."
+        if self.standing == "unknown":
+            text += " It has no firm answer for this hand, so that is not a mark."
+        elif len(self.evs) > 1:
+            worth = " and ".join(f"{_DOING[a]} {self.evs[a]:+.2f}bb"
+                                 for a in self.ranked if a != self.rest)
+            text += f" Measured from {_DOING[self.rest]}, it has {worth}."
+        for was, x in self.spot.off:
+            text += f" It assumed a raise to {was:g}bb where you faced {x:.1f}bb."
+        if self.own_size:
+            text += f" {self.own_size}"
+        note = ("Computed for this game, six seats and equal blinds at 200bb, by a "
+                "program playing against itself with the play after the flop "
+                "simplified. It is a starting point and not proven to be right.")
+        if self.spot.depth_bb and abs(self.spot.depth_bb - solved_preflop.SOLVED_BB) >= 20:
+            note += f" The most you could play for here was {self.spot.depth_bb:.0f}bb."
+        if self.spot.state not in ("base", "even"):
+            seat, wins = self.spot.state.split(":")
+            who = "you had" if seat == self.d.position else f"the {seat} had"
+            note += f" It counts the bounty, and that {who} won the last hand."
+        elif self.spot.state == "even":
+            note += " It counts the bounty, with nobody on a streak."
+        left = solved_preflop.gain(self.spot.state, self.d.position)
+        if left:
+            note += (f" Somebody trained to beat it from this seat still won at least "
+                     f"{left:.2f}bb a hand from it.")
+        if self.marks:
+            note += (" The values assume the rest of the hand is played well. A hand is "
+                     "only called a mistake where two separate runs agreed on it and it "
+                     f"gives up more than {self.floor:.2f}bb.")
+        return Line("Preflop chart", text, "heuristic", note=note, source=COMPUTED_TEXT,
+                    value=self.freqs.get(self.mine))
+
+
+def _computed_verdict(c, crude, m):
+    """The chart's verdict where it has one. Only for ``c.marks``.
+
+    ``crude`` is the call shown down, ``m`` the dealt-out price or ``None``. The
+    chart is the baseline, beating this table with a line it does not take is an
+    exploit, and a fold it makes too is never a mistake.
+    """
+    d, mine, loss, often = c.d, c.mine, c.loss(c.mine), c.freqs[c.mine]
+    doing, best = _DOING[mine], c.ranked[0]
+    pays = _pays(crude, m)
+    if c.standing == "close" and mine not in c.ranked[:2]:
+        return ("mixed", f"No verdict. The computed chart cannot separate "
+                            f"{_DOING[c.ranked[0]]} from {_DOING[c.ranked[1]]} with this "
+                            f"hand and has {doing} {loss:.2f}bb behind them.", None)
+    if c.standing == "close":
+        return ("correct", f"Either is fine. The computed chart has "
+                           f"{_DOING[c.ranked[0]]} and {_DOING[c.ranked[1]]} within "
+                           f"{solved_preflop.CLOSE_BB:.2f}bb of each other with this "
+                           f"hand.", None)
+    if mine == "fold" and c.folds_too:
+        if pays is not None:
+            return ("exploit", f"The computed chart folds this {100 * often:.0f}% of the "
+                               f"time too, so folding is no mistake. {pays} That is a "
+                               f"read you could have taken. It holds only while they "
+                               f"play like this.", None)
+        return ("correct", f"Standard. The computed chart folds this "
+                           f"{100 * often:.0f}% of the time.", None)
+    if loss <= c.floor:
+        if often >= CORRECT_FLOOR:
+            return ("correct", f"Standard. The computed chart {_DOES[mine]} this "
+                               f"{100 * often:.0f}% of the time.", None)
+        if often >= MIXED_FLOOR:
+            other = max((a for a in c.freqs if a != mine), key=c.freqs.get)
+            return ("mixed", f"Fine. The computed chart plays this hand more than one "
+                             f"way: it {_DOES[mine]} {100 * often:.0f}% and "
+                             f"{_DOES[other]} {100 * c.freqs[other]:.0f}%.", None)
+        return ("mixed", f"Close. The computed chart mostly {_DOES[c.top]} this hand, "
+                         f"but it has {doing} only {loss:.2f}bb behind, which is too "
+                         f"little to call a mistake.", None)
+    if often >= MIXED_FLOOR:
+        return ("mixed", f"No verdict. The computed chart {_DOES[mine]} this "
+                         f"{100 * often:.0f}% of the time and also has it {loss:.2f}bb "
+                         f"behind, so it has not settled here.", None)
+    if pays is not None and mine in ("call", "check"):
+        return ("exploit", f"The computed chart {_DOES[best]} this hand and has {doing} "
+                           f"{loss:.2f}bb behind. {pays} So it is a read rather than a "
+                           f"mistake, and it holds only while they play like this.", None)
+    return ("thin" if loss < CHART_ERROR else "error",
+            f"{doing.capitalize()} gives up about {loss:.2f}bb in the computed chart, "
+            f"which {_DOES[best]} this hand {100 * c.freqs[best]:.0f}% of the time.",
+            loss)
+
+
+def _pays(crude, m):
+    """What calling made against this table, in words, if it made anything.
+
+    A profit twice over: shown down as it stands, and dealt out by more than the
+    error. Dealt out alone, nearly any hand played well enough is one.
+    """
+    if crude is None or crude <= EXPLOIT_FLOOR:
+        return None
+    if m is None:
+        return (f"Against these ranges calling comes out at {crude:+.2f}bb if it is "
+                f"simply shown down.")
+    call = next((x for x in m.moves if x.kind == "call"), None)
+    if call is None or call.ev < max(EXPLOIT_FLOOR, 2 * call.se):
+        return None
+    return (f"Against this table calling was worth about {call.ev:+.2f}bb with the rest "
+            f"of the hand played well.")
+
+
+def _uncharted_verdict(c, crude, m):
+    """The computed charts are about this hand and do not mark it: the price does."""
+    d = c.d
+    # A limp that was not on the chart's menu has a lead of its own.
+    if c.chart is not None and c.mine is None and d.action == "call":
+        lead = (f"The computed chart was not given a limp to choose here. It "
+                f"{_DOES[c.top]} this hand {100 * c.freqs[c.top]:.0f}% of the time"
+                + (", though it has no firm answer for it." if c.standing == "unknown"
+                   else "."))
+        if m is None:
+            return "unpriced", f"{lead} See what it was worth against this table.", None
+        return _limp_verdict(d, c.top, lead, m)
+    why = c.why or "The computed chart does not have what you did as a choice here."
+    if m is None:
+        verdict, headline, loss = _verdict(d, None, crude, computed=c)
+    else:
+        verdict, headline, loss = _model_verdict(d, m, crude, computed=c)
+    if verdict in ("thin", "error"):
+        # The price knows these five and plays the rest of the hand very well, so it
+        # likes a raise with nearly anything. That is not enough to call the chart's
+        # own play a mistake, firm or not.
+        if c.standing == "unknown" and c.freqs.get(c.mine, 0) >= MIXED_FLOOR:
+            headline = (f"No mark against it. The computed chart {_DOES[c.mine]} this "
+                        f"{100 * c.freqs[c.mine]:.0f}% of the time, though it has no firm "
+                        f"answer for this hand.")
+            if m is not None:
+                headline += (f" Against this table {_say(m.best.kind, m.best.to, d)} came "
+                             f"out about {m.loss:.2f}bb better, for somebody who plays "
+                             f"the rest of the hand well.")
+            return "mixed", headline, None
+    return verdict, f"{why} {headline}", loss
+
+
+def _computed_mark(c, crude, m):
+    """``(verdict, headline, loss, (ev, best) or None)``."""
+    if not c.marks:
+        return _uncharted_verdict(c, crude, m) + (None,)
+    verdict, headline, loss = _computed_verdict(c, crude, m)
+    if c.far_size and verdict in ("correct", "mixed"):
+        headline += f" {c.own_size}"
+    return verdict, headline, loss, (c.evs[c.mine], c.evs[c.ranked[0]])
 
 
 def _chart_line(d):
@@ -654,7 +915,7 @@ def _sizing_verdict(d, sizing, bb):
             f"chose.", gap)
 
 
-def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25):
+def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25, computed=None):
     """A word, a headline, and a number of big blinds where one is honest."""
     # An exploit is a line the chart does not take that this table pays for.
     # It comes in two directions and they are not the same event: you can take
@@ -749,6 +1010,8 @@ def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25):
         return ("unpriced",
                 "Nothing to price - nobody had bet, so there was no call to "
                 "compare against folding.", None)
+    if d.action == "fold" and d.street == "preflop":
+        return _preflop_fold_verdict(d, None, ev_bb, computed)
     if d.action == "fold" and ev_bb > 0.15:
         return ("error", f"Folding cost you about {ev_bb:.2f}bb - calling was "
                          f"profitable against these ranges.", ev_bb)
@@ -770,10 +1033,15 @@ def _loss(ev_bb, d):
 
 # ------------------------------------------------ with a price on everything
 
-#: Big blinds a preflop line outside the charts has to be behind before the
-#: rollout alone calls it an error. Wide, because what a hand is worth before the
+#: Big blinds a preflop line outside the charts has to be behind **folding** before
+#: the rollout alone calls it an error. Wide, because what a hand is worth before the
 #: flop is mostly how the rest of it is played, and the rollout plays it well.
 PREFLOP_FLOOR = 1.0
+
+#: How far behind folding a preflop play has to be before the distance is a cost:
+#: this, or half of what it put in if that is less, but never under the second.
+#: Measured, see ``_firm_loss``.
+FIRM_BB, FIRM_LEAST_BB = 8.0, 3.0
 
 
 def _say(kind, to, d, pot=None):
@@ -838,17 +1106,18 @@ def _table_line(d, m):
         text = "Folding is zero, and the rest is measured from it"
     elif not exact:
         text = "Estimated: " + text[0].lower() + text[1:]
+    well = " with the rest of the hand played well" if m.method == "play" else ""
+    if mine.kind != "fold":
+        text += well
     if best is mine:
         text += (". Nothing else came out above it." if mine.kind == "fold" else
                  ", the most of anything you could have done.")
     elif m.loss < 2 * m.error:
         text += (f". {_say(best.kind, best.to, d).capitalize()} came out at "
-                 f"{best.ev:+.2f}bb, which is closer than this can tell apart.")
+                 f"{best.ev:+.2f}bb{well}, which is closer than this can tell apart.")
     else:
         text += (f". The most was {_say(best.kind, best.to, d)}, at "
-                 f"{'' if exact else 'about '}{best.ev:+.2f}bb.")
-    if m.method == "play":
-        text += " That is with the rest of the hand played well."
+                 f"{'' if exact else 'about '}{best.ev:+.2f}bb{well}.")
     rows = [{"name": _say(x.kind, x.to, d), "ev": round(x.ev, 2),
              "se": round(x.se, 2), "yours": x.yours, "best": x is best}
             for x in m.moves]
@@ -927,48 +1196,114 @@ def _priced_range_lines(d, m, names):
     return lines
 
 
-def _worth_playing(d):
-    """Before the flop with no chart for the spot: is this a hand to be here with?
+def _shown_down(d, m, crude):
+    """``(bb, error)`` for calling if nobody ever bet again, or ``None``.
 
-    The dealt-out price cannot be asked, because against these five it finds a
-    profit in nearly anything played carefully enough. So the question goes to
-    the nearest chart: what this seat opens, or once it has been raised three
-    times, what it carries on with against a three-bet.
+    The one estimate here that does not lean on how well the rest is played. It
+    exists for a call and for nothing else. The deals come eight to a board, so
+    boards are what the error is counted in.
     """
-    if d.node is None or d.position is None:
-        return False
-    late = d.node[0] == "multi"
-    nodes = ([("vs_3bet", p) for p in ("BTN", "SB", "BB", "CO", "HJ")] if late
-             else [("rfi",)])
-    for node in nodes:
-        try:
-            chart = ranges.lookup(node, d.position, seats=d.seats, depth_bb=d.depth_bb)
-        except ValueError:
-            chart = None
-        if chart is not None:
-            return 1.0 - chart.freqs(hole_class(d.hole)).get("fold", 0.0) >= CORRECT_FLOOR
-    # The big blind opens nothing, so nothing says his hand was one to play.
-    return False
+    if crude is None:
+        return None
+    share, deals = (m.equity, m.trials / 8) if m is not None else (0.5, 375)
+    call = d.to_call / d.bb_chips
+    if not 0 < share < 1:
+        return crude, 0.0
+    return crude, (crude + call) * ((1 - share) / share / max(1.0, deals)) ** 0.5
+
+
+def _preflop_fold_verdict(d, m, crude, computed=None):
+    """A preflop fold that no chart marks. **Never an error, and never a cost.**
+
+    What the dealt-out price says a fold passed up is what somebody who reads hands
+    on every street collects. Put on a fold it reads as money thrown away, and goes
+    into the player's totals as that. So it is an aside here. A chart for this very
+    spot, too rough to mark from, may still say that the hand is hardly ever folded.
+    """
+    simple = _shown_down(d, m, crude)
+    if m is not None:
+        won = _say(m.best.kind, m.best.to, d)
+        if m.best is m.mine:
+            return ("correct", "Good fold. Nothing you could have done instead came out "
+                               "above zero.", None)
+        if m.loss < max(SIZING_FLOOR, 2 * m.error):
+            return ("correct", "Fine. Nothing you could have done instead beats folding "
+                               "by enough to matter.", None)
+    often = computed.folds if computed is not None else None
+    if often is not None and often < RARELY and (m is not None or crude and crude > 0):
+        liked = (f"{won} came to about {m.best.ev:+.2f}bb for somebody who plays the rest "
+                 f"of the hand very well" if m is not None else
+                 f"calling came to {crude:+.2f}bb if the hand were simply shown down")
+        share = f"{100 * often:.0f}%" if often >= 0.005 else "none"
+        return ("thin", f"That chart almost never folds it, {share} of the time, but it is "
+                        f"not firm enough to put a cost on this. The estimate against "
+                        f"this table liked playing on too: {liked}.", None)
+    pays = simple is not None and simple[0] > max(EXPLOIT_FLOOR, 2 * simple[1])
+    call = m and next((x for x in m.moves if x.kind == "call"), None)
+    if pays and (m is None or call is not None and call.ev > 2 * call.se):
+        well = (f", and about {call.ev:+.2f}bb with the rest of it played well"
+                if m is not None else "")
+        return ("exploit", f"Folding is no mistake, but there was a read to take. Against "
+                           f"this table calling came to {crude:+.2f}bb if the hand were "
+                           f"simply shown down{well}. It holds only while they play like "
+                           f"this.", None)
+    if m is None:
+        return "correct", "Folding is fine. Nothing here says otherwise.", None
+    return ("correct", f"Folding is fine. An estimate has {won} at about "
+                       f"{m.best.ev:+.2f}bb for somebody who plays the rest of the hand "
+                       f"very well, which is no reason to call a fold wrong.", None)
+
+
+def _firm_loss(d, m):
+    """What a preflop call or raise lost against folding, or ``None`` where that is
+    not known.
+
+    The estimate plays the rest of the hand well and folding is zero, so nobody who
+    plays it no better loses less than this. A perfect player would. With the
+    exact best line from every heads-up flop in place of the estimate's, 122 plays it
+    had behind folding came out about 2bb better on average, and 23 of them ahead. The
+    room asked for below leaves out all 23 and keeps 58, none of them ahead. The
+    bounty needs the room too: a streak is priced for somebody who wins one hand in
+    six. All in there is nothing left to play, and the error is all there is to clear.
+
+    How far a line is behind some **other** line is never a cost before the flop: both
+    figures lean on good play and nothing says by how much.
+    """
+    mine, streak = m.mine, getattr(d, "streak", 0) or 0
+    behind = -mine.ev
+    if behind <= 2 * mine.se:
+        return None
+    if mine.kind in ("bet", "raise") and mine.to >= _all_in(d) and not streak:
+        return behind
+    put = mine.to / d.bb_chips if mine.kind in ("bet", "raise") else d.to_call / d.bb_chips
+    near = FIRM_BB if streak else min(FIRM_BB, max(FIRM_LEAST_BB, put / 2))
+    return behind if behind >= near else None
+
+
+def _behind_kind(m, cost):
+    return "thin" if cost < PREFLOP_FLOOR + 2 * m.mine.se else "error"
+
+
+def _behind_folding(d, m, cost):
+    return (f"{_say(m.mine.kind, m.mine.to, d).capitalize()} came out about {cost:.2f}bb "
+            f"behind folding against this table, and that is at least what it costs "
+            f"anybody who plays the rest of the hand no better than the estimate, which "
+            f"plays it well.")
 
 
 def _fold_verdict(d, m, call_bb):
-    """A fold that some line beat.
+    """A fold after the flop that some line beat.
 
     Folding is only a mistake if the hand was good enough to go on with as it
-    stood: on its plain equity at the price offered, and before the flop by the
-    nearest chart as well. Otherwise what beat it was playing on cleverly
-    against people whose habits the price knows, and that is an opportunity
-    rather than something the fold gave away.
+    stood, on its plain equity at the price offered. Otherwise what beat it was
+    playing on cleverly against people whose habits the price knows, and that is an
+    opportunity rather than something the fold gave away.
     """
     best, gap = m.best, m.loss
     won = _say(best.kind, best.to, d)
-    sound = call_bb is None or call_bb <= EXPLOIT_FLOOR
-    if d.street == "preflop":
-        sound = sound or not _worth_playing(d)
-    if sound:
-        why = ("this is not a hand to be in this pot with" if d.street == "preflop"
-               else "the price was not there for what you held")
-        return ("correct", f"Folding is fine: {why}. Against this table {won} came "
+    if call_bb is None or call_bb <= EXPLOIT_FLOOR:
+        return ("correct", f"Folding is fine: the price was not there for what you held. "
+                           f"Against this table {won} came "
                            f"out at {'' if _exact(d, m) else 'about '}{best.ev:+.2f}bb, "
                            f"but only for somebody who then plays the rest of the "
                            f"hand well.", None)
@@ -981,7 +1316,7 @@ def _fold_verdict(d, m, call_bb):
                   f"well.", gap)
 
 
-def _limp_verdict(d, chart_bits, m):
+def _limp_verdict(d, best, lead, m):
     """Calling the blind where the charts only raise or fold.
 
     Never standard. It is a read only when the charts would play the hand at all
@@ -992,22 +1327,21 @@ def _limp_verdict(d, chart_bits, m):
     estimate is not wrong: ``tools/check_prices.py`` plays it out and collects
     about that much. But it is collected by reading hands carefully on every
     street, and the same tool's plainer player does not collect it.
+
+    ``best`` is what the chart does with the hand instead.
     """
-    _mine, _took, best, freq, _chart, _other = chart_bits
-    lead = (f"Limping is in no chart; equilibrium {best}s this hand "
-            f"{freq * 100:.0f}% of the time.")
-    mine, gap = m.mine, m.loss
-    cost = gap if gap > 2 * m.error else None
+    mine, gap, cost = m.mine, m.loss, _firm_loss(d, m)
+    if cost is not None:
+        return _behind_kind(m, cost), f"{lead} {_behind_folding(d, m, cost)}", cost
     if mine.ev <= 2 * mine.se:
-        return ("error" if mine.ev < -2 * mine.se else "thin",
-                f"{lead} It came out at an estimated {mine.ev:+.2f}bb "
+        return ("thin", f"{lead} It came out at an estimated {mine.ev:+.2f}bb "
                 f"(\u00b1{mine.se:.2f}) against this table even with the rest of the "
-                f"hand played well, so there is nothing here to limp for.", cost)
+                f"hand played well, so there is nothing here to limp for.", None)
     if gap > max(SIZING_FLOOR, 2 * m.error):
         return ("thin",
                 f"{lead} Limping came to an estimated {mine.ev:+.2f}bb against this "
                 f"table and {_say(m.best.kind, m.best.to, d)} to {m.best.ev:+.2f}bb, "
-                f"both assuming you play the rest of the hand well.", cost)
+                f"both assuming you play the rest of the hand well.", None)
     if best == "fold":
         return ("thin",
                 f"{lead} The estimate against this table is {mine.ev:+.2f}bb, but "
@@ -1020,9 +1354,49 @@ def _limp_verdict(d, chart_bits, m):
             f"that. It is a read, good for as long as they play like this.", None)
 
 
-def _model_verdict(d, m, call_bb=None):
+def _preflop_play_verdict(d, m, computed=None):
+    """A preflop check, call or raise that no chart marks."""
+    mine, raised = m.mine, m.mine.kind in ("bet", "raise")
+    none = "" if computed is not None else "No chart covers this spot. "
+    cost = _firm_loss(d, m)
+    if cost is not None:
+        return _behind_kind(m, cost), none + _behind_folding(d, m, cost), cost
+    did, if_so = _say(mine.kind, mine.to, d), "if you play the rest of the hand well"
+    # The bots do not look at how big a raise is, so one size beating another says
+    # nothing. A raise is only ever behind doing something else.
+    best = max((x for x in m.moves if x is mine
+                or not (raised and x.kind in ("bet", "raise"))), key=lambda x: x.ev)
+    gap = best.ev - mine.ev
+    error = m.error if best is m.best else (mine.se ** 2 + best.se ** 2) ** 0.5
+    if best is mine:
+        aside = ("nothing was worth more" if m.best is mine else
+                 "nothing but another size of raise was worth more. Sizes are not marked "
+                 "before the flop")
+        return ("correct", f"Good. {did.capitalize()} was worth about {mine.ev:+.2f}bb "
+                           f"against this table, {if_so}, and {aside}.", None)
+    if gap < max(SIZING_FLOOR, 2 * error):
+        return ("correct", f"Fine. {did.capitalize()} was worth about {mine.ev:+.2f}bb, "
+                           f"{if_so}, and nothing beats it by "
+                           + ("enough to matter." if gap < SIZING_FLOOR else
+                              "more than the estimate can tell."), None)
+    if best.kind == "fold":
+        return ("thin", f"{none}{did.capitalize()} came out about {gap:.2f}bb behind "
+                        f"folding against this table, {if_so}. That is near enough for "
+                        f"very good play later to win it back, so no cost is put on "
+                        f"it.", None)
+    return ("thin", f"{none}{did.capitalize()} was worth about {mine.ev:+.2f}bb against "
+                    f"this table and {_say(best.kind, best.to, d)} {best.ev:+.2f}bb, "
+                    f"{if_so}. Both depend on how the rest is played, so no cost is put "
+                    f"on it.", None)
+
+
+def _model_verdict(d, m, call_bb=None, computed=None):
     """The mark when the table model is the only thing with an opinion."""
     best, mine, gap = m.best, m.mine, m.loss
+    if d.street == "preflop" and mine.kind == "fold":
+        return _preflop_fold_verdict(d, m, call_bb, computed)
+    if d.street == "preflop":
+        return _preflop_play_verdict(d, m, computed)
     did, won = _say(mine.kind, mine.to, d), _say(best.kind, best.to, d)
     floor = max(SIZING_FLOOR, 2 * m.error)
     about = "" if _exact(d, m) else "about "
@@ -1044,11 +1418,6 @@ def _model_verdict(d, m, call_bb=None):
                               "more than the estimate can tell."), None)
     if mine.kind == "fold":
         return _fold_verdict(d, m, call_bb)
-    if d.street == "preflop":
-        if gap < PREFLOP_FLOOR + 2 * m.error or mine.ev > 0:
-            return ("thin", f"No chart covers this spot. {did.capitalize()} was worth "
-                            f"{about}{mine.ev:+.2f}bb against this table and {won} "
-                            f"{best.ev:+.2f}bb{if_so}.", gap)
     kind = "thin" if gap < SIZING_ERROR else "error"
     same = {mine.kind, best.kind} <= {"bet", "raise"}
     lead = ("Right idea, wrong size - "
@@ -1110,9 +1479,11 @@ def _solved_verdict(d, s, m):
 
 
 def _chart_verdict_priced(d, chart_bits, ev_bb, m):
-    """The chart's verdict, with what it cost taken from the rollout.
+    """The chart's verdict, with a cost where the rollout can stand behind one.
 
-    The chart still decides. An exploit has to be a profit twice over: in the
+    The chart still decides, and it has no values. What the rollout has a fold or a
+    call passing up is what an expert would have made of it, so that is never the
+    cost (``_firm_loss`` says what may be). An exploit has to be a profit twice over: in the
     crude sum, where the hand is simply shown down, and in the rollout, by more
     than its error - because the rollout plays the rest of the hand very well,
     and a hand that is only worth playing if you play it perfectly is not a
@@ -1125,19 +1496,22 @@ def _chart_verdict_priced(d, chart_bits, ev_bb, m):
             crude = None
     verdict, headline, loss = _verdict(d, chart_bits, crude, m.equity)
     if verdict in ("error", "thin"):
-        loss = m.loss if m.loss > 2 * m.error else None
+        loss = _firm_loss(d, m) if d.action != "fold" else None
+        if loss is not None:
+            headline += " " + _behind_folding(d, m, loss)
     elif verdict == "exploit" and crude is not None and d.action != "fold":
         headline += (f" Dealt out to the end it came to about {m.mine.ev:+.2f}bb, "
                      f"and that assumes you play the rest of the hand well.")
     return verdict, headline, loss
 
 
-def _review_priced(d, bb, bounty_on, opponents, m, solved, why_not, names):
+def _review_priced(d, bb, bounty_on, opponents, m, solved, why_not, names, spot=None):
     """One decision with a price on every option. The only path once there is a
     binary; everything above it is what is left when there is not."""
     d.bb_chips = bb
     lines = [_what_you_had(d)]
-    chart_bits, chart_line = _chart_line(d)
+    computed = _Computed(d, spot, bb) if spot is not None else None
+    chart_bits, chart_line = (None, computed.line()) if computed else _chart_line(d)
     if chart_line:
         lines.append(chart_line)
     lines.extend(_solved_lines(d, solved, why_not))
@@ -1149,24 +1523,33 @@ def _review_priced(d, bb, bounty_on, opponents, m, solved, why_not, names):
     lines.extend(x for x in _aggression_lines(d, None, bb))
     lines.append(_defence_line(d, bb))
 
-    if chart_bits and chart_bits[0] is not None:
+    valued = None
+    if computed:
+        verdict, headline, loss, valued = _computed_mark(computed, ev_bb, m)
+    elif chart_bits and chart_bits[0] is not None:
         verdict, headline, loss = _chart_verdict_priced(d, chart_bits, ev_bb, m)
     elif chart_bits:
-        verdict, headline, loss = _limp_verdict(d, chart_bits, m)
+        best, freq = chart_bits[2:4]
+        verdict, headline, loss = _limp_verdict(
+            d, best, f"Limping is in no chart; equilibrium {best}s this hand "
+                     f"{freq * 100:.0f}% of the time.", m)
     elif solved is not None:
         verdict, headline, loss = _solved_verdict(d, solved, m)
     else:
         verdict, headline, loss = _model_verdict(d, m, ev_bb)
     return DecisionReview(d, verdict, headline, [x for x in lines if x], loss,
-                          price=m, solved=solved)
+                          price=m, solved=solved, valued=valued)
 
 
 # -------------------------------------------------------------- the whole
 
 
 def review_decision(d, bb=25, bounty_on=True, opponents=5, rng=None, iters=3000,
-                    bots=None):
+                    bots=None, spot=None):
     """Mark one decision.
+
+    ``spot`` is what ``solved_preflop.find`` had for it. Without one the preflop
+    charts are the ones in ``ranges.py``.
 
     ``bots`` is ``name -> Bot``. Without it the sizing curve and the bucket
     split are simply absent, because both are computed from the opponent's own
@@ -1174,9 +1557,11 @@ def review_decision(d, bb=25, bounty_on=True, opponents=5, rng=None, iters=3000,
     decision loaded back out of the database is the same review minus those two,
     rather than a worse version of them.
     """
+    d.bb_chips = bb
     lines = [_what_you_had(d)]
 
-    chart_bits, chart_line = _chart_line(d)
+    computed = _Computed(d, spot, bb) if spot is not None else None
+    chart_bits, chart_line = (None, computed.line()) if computed else _chart_line(d)
     if chart_line:
         lines.append(chart_line)
 
@@ -1204,6 +1589,10 @@ def review_decision(d, bb=25, bounty_on=True, opponents=5, rng=None, iters=3000,
     if defence:
         lines.append(defence)
 
+    if computed:
+        verdict, headline, loss, valued = _computed_mark(computed, ev_bb, None)
+        return DecisionReview(d, verdict, headline, [x for x in lines if x], loss,
+                              valued=valued)
     verdict, headline, loss = _verdict(d, chart_bits, ev_bb, m.equity, sizing, bb)
     return DecisionReview(d, verdict, headline, [x for x in lines if x], loss)
 
@@ -1221,13 +1610,15 @@ def review_hand(table, rng=None, iters=3000, hand=None):
         hand = price.price_hand(table)
     if hand is not None:
         names = {i: (n, table.positions.get(i)) for i, n in enumerate(table.seat_names)}
-        return [_review_priced(d, table.bb, table.bounty_on, opponents, m, s, why, names)
+        return [_review_priced(d, table.bb, table.bounty_on, opponents, m, s, why, names,
+                               solved_preflop.find(table, d))
                 for d, m, s, why in zip(decisions, hand.models, hand.solved,
                                         hand.refused)]
     return [
         review_decision(d, bb=table.bb, bounty_on=table.bounty_on,
                         opponents=opponents, rng=rng, iters=iters,
-                        bots=getattr(table, "bots", None))
+                        bots=getattr(table, "bots", None),
+                        spot=solved_preflop.find(table, d))
         for d in decisions
     ]
 

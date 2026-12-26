@@ -12,6 +12,9 @@ another implementation, because "the same as the code" is not a test.
 
 import math
 import os
+import re
+import shutil
+import subprocess
 import sys
 
 import pytest
@@ -335,9 +338,65 @@ def test_an_unpriced_decision_counts_as_neither():
 
 def test_an_error_with_no_priced_cost_still_counts_as_an_error():
     s = Running()
-    s.add_review(FakeReview("error", None))
-    assert s.errors == 1
+    s.add_review(FakeReview("error", None), opponent="Bell")
+    s.add_review(FakeReview("thin", None), opponent="Bell")
+    assert s.errors == 1 and s.costed == 0
     assert s.error_bb == 0.0
+    s.add_review(FakeReview("error", 2.0), opponent="Bell")
+    out = s.summary()
+    assert out["errors"] == 2 and out["costed"] == 1 and out["error_bb"] == 2.0
+    assert out["by_opponent"]["Bell"] == {"decisions": 3, "errors": 2, "costed": 1,
+                                          "lost_bb": 2.0}
+
+
+def _stats_page(s):
+    import jinja2
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "templates", "stats.html")
+    with open(here) as f:
+        text = f.read()
+    text = text[text.index("{% block body %}") + len("{% block body %}"):]
+    text = text[:text.rindex("{% endblock %}")]
+    text = text[text.index('<div class="grid">'):].replace("</main>", "")
+    text = text[:text.rindex("{% endif %}")]                # the signed-in half
+    html = jinja2.Environment().from_string(text).render(summary=s.summary())
+    return " ".join(re.sub("<[^>]*>", " ", html).split())
+
+
+def test_the_stats_page_does_not_call_an_error_without_a_cost_free():
+    s = played(5, 25)
+    s.add_review(FakeReview("error", None), opponent="Bell")
+    s.add_review(FakeReview("thin", None), opponent="Bell")
+    page = _stats_page(s)
+    assert "None" not in page and not re.search(r" 0\.0 bb(?!/)", page)
+    assert "Given away \u2014 from the 0 of 1 errors that have a cost" in page
+    assert "Bell \u2014 1 errors in 2 decisions against them, 0 with a cost" in page
+    s.add_review(FakeReview("error", 2.0), opponent="Bell")
+    page = _stats_page(s)
+    assert "2.0 bb from the 1 of 2 errors that have a cost" in page
+    assert " 0.0 bb added up" in _stats_page(played(5, 25))        # no errors is still nought
+
+
+def test_a_mark_without_a_cost_shows_no_number_in_the_drawer():
+    """``markEl`` out of gto.js, run on marks as they are sent."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no node")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "static", "js", "gto.js")) as f:
+        js = f.read()
+    start = js.index("function markEl(m)")
+    js = js[start:js.index("\n}\n", start) + 3]
+    js = ("const window = {}, escapeHtml = String, money = String, lineEl = x => x;"
+          "const document = {createElement: () => ({appendChild() {}})};" + js +
+          "for (const loss_bb of [null, 0, 2.5]) for (const verdict of ['thin', 'error'])"
+          "console.log(JSON.stringify(markEl({street: 'preflop', position: 'BB', "
+          "action: 'fold', amount: 0, verdict, loss_bb, headline: 'x'}).innerHTML));")
+    out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True)
+    rows = out.stdout.splitlines()
+    assert len(rows) == 6
+    assert all("cost" not in x and "null" not in x and "0bb" not in x for x in rows[:4])
+    assert all("2.5bb" in x for x in rows[4:])
 
 
 def test_mistakes_are_attributed_to_who_caused_them():
@@ -346,7 +405,7 @@ def test_mistakes_are_attributed_to_who_caused_them():
     s.add_review(FakeReview("correct"), opponent="Sanjay")
     s.add_review(FakeReview("error", 1.0), opponent="Ronit")
     by = s.summary()["by_opponent"]
-    assert by["Sanjay"] == {"decisions": 2, "errors": 1, "lost_bb": 2.0}
+    assert by["Sanjay"] == {"decisions": 2, "errors": 1, "costed": 1, "lost_bb": 2.0}
     assert by["Ronit"]["lost_bb"] == pytest.approx(1.0)
 
 

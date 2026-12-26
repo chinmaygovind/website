@@ -63,13 +63,13 @@
       </div>
       <div class="stat">
         <div class="k">Given away</div>
-        <div class="v">{{ summary.error_bb }}<span style="font-size:14px"> bb</span></div>
-        <div class="ci">added up across every priced mistake</div>
+        <div class="v">{% if summary.costed or not summary.errors %}{{ summary.error_bb }}<span style="font-size:14px"> bb</span>{% else %}—{% endif %}</div>
+        <div class="ci">{% if summary.costed == summary.errors %}added up across every error{% else %}from the {{ summary.costed }} of {{ summary.errors }} errors that have a cost{% endif %}</div>
       </div>
       <div class="stat">
         <div class="k">Error rate</div>
         <div class="v">{{ "%.0f"|format(summary.error_rate) if summary.error_rate is not none else "—" }}%</div>
-        <div class="ci">of the decisions that could be priced</div>
+        <div class="ci">of every decision reviewed</div>
       </div>
 
       {% if summary.hands_for_10bb100 %}
@@ -97,8 +97,8 @@
       {% for name, row in summary.by_opponent.items() %}
       <div class="stat">
         <div class="k">{{ name }}</div>
-        <div class="v">{{ "%.1f"|format(row.lost_bb) }}<span style="font-size:14px"> bb</span></div>
-        <div class="ci">{{ row.errors }} errors in {{ row.decisions }} decisions against them</div>
+        <div class="v">{% if row.costed or not row.errors %}{{ "%.1f"|format(row.lost_bb) }}<span style="font-size:14px"> bb</span>{% else %}—{% endif %}</div>
+        <div class="ci">{{ row.errors }} errors in {{ row.decisions }} decisions against them{% if row.costed != row.errors %}, {{ row.costed }} with a cost{% endif %}</div>
       </div>
       {% endfor %}
     </div>

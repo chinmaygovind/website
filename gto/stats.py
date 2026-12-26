@@ -100,6 +100,7 @@ class Running:
         self.decisions = 0
         self.errors = 0
         self.error_bb = 0.0
+        self.costed = 0             # errors with a cost; the rest are only errors
         self.exploits = 0
         self.by_opponent = {}
 
@@ -129,15 +130,17 @@ class Running:
         self.decisions += 1
         if decision_review.verdict == "error":
             self.errors += 1
+            self.costed += decision_review.loss_bb is not None
             self.error_bb += decision_review.loss_bb or 0.0
         elif decision_review.verdict == "exploit":
             self.exploits += 1
         if opponent:
             slot = self.by_opponent.setdefault(
-                opponent, {"decisions": 0, "errors": 0, "lost_bb": 0.0})
+                opponent, {"decisions": 0, "errors": 0, "costed": 0, "lost_bb": 0.0})
             slot["decisions"] += 1
             if decision_review.verdict == "error":
                 slot["errors"] += 1
+                slot["costed"] += decision_review.loss_bb is not None
                 slot["lost_bb"] += decision_review.loss_bb or 0.0
 
     # -------------------------------------------------------------- rates
@@ -217,6 +220,7 @@ class Running:
             "errors": self.errors,
             "error_rate": self._pct(self.errors, self.decisions),
             "error_bb": round(self.error_bb, 1),
+            "costed": self.costed,
             "exploits": self.exploits,
             "hands_for_10bb100": self.hands_needed(10.0),
             "by_opponent": self.by_opponent,

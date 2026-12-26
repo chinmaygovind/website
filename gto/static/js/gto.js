@@ -524,7 +524,7 @@ const SOURCES = [
   ["solver", "from a published solved equilibrium"],
   ["solved", "solved here: a simplified game, to the accuracy it states"],
   ["derived", "a solved range, moved for a stated reason"],
-  ["heuristic", "nobody has solved this spot"],
+  ["heuristic", "a starting point with no proof behind it: set by hand, or computed for this game by self-play"],
   ["model", "against these five, not against equilibrium: counted exactly on a heads-up turn or river, an estimate anywhere else"],
   ["arithmetic", "true by definition"],
 ];
