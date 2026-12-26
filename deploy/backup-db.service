@@ -1,0 +1,14 @@
+[Unit]
+Description=Stream the shared database to S3
+Wants=network-online.target
+After=network-online.target
+OnFailure=backup-db-alert.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=300M
+ExecStart=/usr/bin/python3 /home/ubuntu/website/deploy/backup_db.py --bucket cgovind-backups-079826559448

@@ -1,0 +1,9 @@
+[Unit]
+Description=Email and DM that the database backup failed
+
+[Service]
+Type=oneshot
+User=ubuntu
+EnvironmentFile=/home/ubuntu/website/.env
+EnvironmentFile=/etc/default/backup-db
+ExecStart=/home/ubuntu/website/venv/bin/python /home/ubuntu/website/deploy/backup_alert.py
