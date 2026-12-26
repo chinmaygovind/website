@@ -1,0 +1,656 @@
+{
+ "updated": "2026-12-26T04:18Z",
+ "machine": "4 vCPU Intel Xeon 2.1 GHz (Sapphire Rapids, AVX-512), 15 GB RAM, shared; run is flagged noisy when other processes averaged over 0.3 core",
+ "protocol": "4 threads, target 0.3% of starting pot, solve time includes the solver's own convergence checks and excludes setup; the 0.5% time is the first check at or below 0.5% in the same run",
+ "builds": {
+  "postflop-solver": "commit 9d1509f, rustc nightly 1.103 (2026-12-25), release, fat LTO, 1 codegen unit, target-cpu=native, features rayon+custom-alloc; exploitability checked every 10 iterations as its own solve() does",
+  "TexasSolver": "commit 00f4f16, engine only, clang 18 -O3 -march=native ThinLTO, OpenMP, tcmalloc; isomorphism on; exploitability checked every 10 iterations",
+  "ours": "frozen copy; see binary_sha256 on each run"
+ },
+ "spots": {
+  "flop_3bet_lowspr": {
+   "action_nodes": [
+    14,
+    82,
+    262
+   ],
+   "actions": [
+    38,
+    210,
+    622
+   ],
+   "combos": [
+    181,
+    216
+   ],
+   "spr": 3.79
+  },
+  "flop_monotone": {
+   "action_nodes": [
+    10,
+    90,
+    698
+   ],
+   "actions": [
+    26,
+    234,
+    1786
+   ],
+   "combos": [
+    428,
+    513
+   ],
+   "spr": 17.73
+  },
+  "flop_paired": {
+   "action_nodes": [
+    10,
+    90,
+    698
+   ],
+   "actions": [
+    26,
+    234,
+    1786
+   ],
+   "combos": [
+    414,
+    503
+   ],
+   "spr": 17.73
+  },
+  "flop_rainbow": {
+   "action_nodes": [
+    10,
+    90,
+    698
+   ],
+   "actions": [
+    26,
+    234,
+    1786
+   ],
+   "combos": [
+    439,
+    514
+   ],
+   "spr": 17.73
+  },
+  "flop_small": {
+   "action_nodes": [
+    6,
+    30,
+    150
+   ],
+   "actions": [
+    14,
+    70,
+    350
+   ],
+   "combos": [
+    427,
+    509
+   ],
+   "spr": 17.73
+  },
+  "flop_spr10": {
+   "action_nodes": [
+    16,
+    64,
+    160
+   ],
+   "actions": [
+    44,
+    164,
+    380
+   ],
+   "combos": [
+    225,
+    310
+   ],
+   "spr": 10.0
+  },
+  "flop_twotone": {
+   "action_nodes": [
+    10,
+    90,
+    698
+   ],
+   "actions": [
+    26,
+    234,
+    1786
+   ],
+   "combos": [
+    427,
+    509
+   ],
+   "spr": 17.73
+  },
+  "flop_twotone_big": {
+   "action_nodes": [
+    22,
+    194,
+    1102
+   ],
+   "actions": [
+    62,
+    514,
+    2838
+   ],
+   "combos": [
+    427,
+    509
+   ],
+   "spr": 17.73
+  },
+  "river_srp": {
+   "action_nodes": [
+    0,
+    0,
+    22
+   ],
+   "actions": [
+    0,
+    0,
+    62
+   ],
+   "combos": [
+    393,
+    474
+   ],
+   "spr": 17.73
+  },
+  "turn_srp": {
+   "action_nodes": [
+    0,
+    22,
+    194
+   ],
+   "actions": [
+    0,
+    62,
+    514
+   ],
+   "combos": [
+    418,
+    501
+   ],
+   "spr": 17.73
+  }
+ },
+ "summary": [
+  {
+   "spot": "flop_small",
+   "solver": "ours",
+   "mode": "float",
+   "runs": 3,
+   "clean_runs": 1,
+   "reached": true,
+   "solve_seconds": 15.464,
+   "min_seconds": 15.464,
+   "max_seconds": 15.464,
+   "with_setup_seconds": 15.488,
+   "cpu_seconds": 59.78,
+   "iterations": 106,
+   "exploitability_pct": 0.2903,
+   "peak_rss_mb": 936,
+   "oop_ev": -4.7878,
+   "other_cores_during": 0.03,
+   "seconds_to_0.5": 14.577
+  },
+  {
+   "spot": "flop_small",
+   "solver": "postflop-solver",
+   "mode": "16-bit",
+   "runs": 3,
+   "clean_runs": 1,
+   "reached": true,
+   "solve_seconds": 54.947,
+   "min_seconds": 54.9465,
+   "max_seconds": 54.9465,
+   "with_setup_seconds": 55.075,
+   "cpu_seconds": 217.58,
+   "iterations": 100,
+   "exploitability_pct": 0.2593,
+   "peak_rss_mb": 942.676,
+   "oop_ev": -4.7886,
+   "other_cores_during": 0.04,
+   "seconds_to_0.5": 44.545
+  }
+ ],
+ "runs": [
+  {
+   "binary_sha256": "2c0486276ca8",
+   "date": "2026-12-26T04:13:08Z",
+   "spot": "flop_small",
+   "solver": "ours",
+   "build": "r2",
+   "target_pct": 0.3,
+   "mode": "float",
+   "threads": 4,
+   "nodes": [
+    6,
+    30,
+    150
+   ],
+   "memory_estimate_mb": 881.4,
+   "peak_rss_mb": 936,
+   "setup_seconds": 0.024,
+   "solve_seconds": 17.414,
+   "check_seconds": 0.773,
+   "iterate_seconds": 16.641,
+   "total_seconds": 17.438,
+   "solve_cpu_seconds": 59.6,
+   "iterations": 106,
+   "exploitability_pct": 0.2899,
+   "reached": true,
+   "oop_ev": -4.7878,
+   "oop_root": [
+    [
+     "check 0",
+     0.5662
+    ],
+    [
+     "bet 18",
+     0.3691
+    ],
+    [
+     "bet 41",
+     0.0648
+    ]
+   ],
+   "other_cores_during": 0.47,
+   "first_reached": {
+    "1.0": [
+     10.519,
+     64,
+     0.6466
+    ],
+    "0.5": [
+     16.464,
+     100,
+     0.3196
+    ],
+    "0.3": [
+     17.414,
+     106,
+     0.2899
+    ]
+   },
+   "exploitability_definition": "((BR0-EV0)+(BR1-EV1))/2 as % of starting pot (same as SPEC section 3)",
+   "process_wall_seconds": 17.581,
+   "other_cpu_seconds": 8.34,
+   "load_before": 3.4043,
+   "load_after": 3.6035,
+   "nice": 0,
+   "other_cores_just_before": [
+    0.01
+   ],
+   "noisy": true
+  },
+  {
+   "binary_sha256": "4db27a5a4248",
+   "date": "2026-12-26T04:14:06Z",
+   "spot": "flop_small",
+   "solver": "postflop-solver",
+   "build": "nightly",
+   "target_pct": 0.3,
+   "actions": [
+    14,
+    70,
+    350
+   ],
+   "check_seconds": 4.0013,
+   "exploitability_pct": 0.2593,
+   "iterate_seconds": 50.9451,
+   "iterations": 100,
+   "memory_estimate_mb": 972.0102,
+   "mode": "16-bit",
+   "nodes": [
+    6,
+    30,
+    150
+   ],
+   "oop_ev": -4.7886,
+   "oop_root": [
+    [
+     "Check",
+     0.5727688074111938
+    ],
+    [
+     "Bet(18)",
+     0.35781875252723694
+    ],
+    [
+     "Bet(41)",
+     0.06941214203834534
+    ]
+   ],
+   "peak_rss_mb": 942.6758,
+   "reached": true,
+   "setup_seconds": 0.1281,
+   "solve_cpu_seconds": 217.58,
+   "solve_seconds": 54.9465,
+   "threads": 4,
+   "total_seconds": 55.0746,
+   "total_with_finalize_seconds": 56.0459,
+   "other_cores_during": 0.04,
+   "first_reached": {
+    "1.0": [
+     28.662,
+     50,
+     0.909
+    ],
+    "0.5": [
+     44.545,
+     80,
+     0.4561
+    ],
+    "0.3": [
+     54.946,
+     100,
+     0.2593
+    ]
+   },
+   "exploitability_definition": "((BR0-EV0)+(BR1-EV1))/2 as % of starting pot (same as SPEC section 3)",
+   "process_wall_seconds": 56.098,
+   "other_cpu_seconds": 2.24,
+   "load_before": 3.3149,
+   "load_after": 3.8081,
+   "nice": 0,
+   "other_cores_just_before": [
+    0.04
+   ],
+   "noisy": false
+  },
+  {
+   "binary_sha256": "2c0486276ca8",
+   "date": "2026-12-26T04:14:54Z",
+   "spot": "flop_small",
+   "solver": "ours",
+   "build": "r2",
+   "target_pct": 0.3,
+   "mode": "float",
+   "threads": 4,
+   "nodes": [
+    6,
+    30,
+    150
+   ],
+   "memory_estimate_mb": 881.4,
+   "peak_rss_mb": 936,
+   "setup_seconds": 0.031,
+   "solve_seconds": 17.419,
+   "check_seconds": 0.833,
+   "iterate_seconds": 16.586,
+   "total_seconds": 17.45,
+   "solve_cpu_seconds": 59.44,
+   "iterations": 106,
+   "exploitability_pct": 0.2908,
+   "reached": true,
+   "oop_ev": -4.7878,
+   "oop_root": [
+    [
+     "check 0",
+     0.5663
+    ],
+    [
+     "bet 18",
+     0.3689
+    ],
+    [
+     "bet 41",
+     0.0648
+    ]
+   ],
+   "other_cores_during": 0.52,
+   "first_reached": {
+    "1.0": [
+     10.453,
+     64,
+     0.6474
+    ],
+    "0.5": [
+     16.628,
+     101,
+     0.3148
+    ],
+    "0.3": [
+     17.419,
+     106,
+     0.2908
+    ]
+   },
+   "exploitability_definition": "((BR0-EV0)+(BR1-EV1))/2 as % of starting pot (same as SPEC section 3)",
+   "process_wall_seconds": 17.593,
+   "other_cpu_seconds": 9.11,
+   "load_before": 2.7007,
+   "load_after": 3.2109,
+   "nice": 0,
+   "other_cores_just_before": [
+    1.03
+   ],
+   "noisy": true
+  },
+  {
+   "binary_sha256": "4db27a5a4248",
+   "date": "2026-12-26T04:16:30Z",
+   "spot": "flop_small",
+   "solver": "postflop-solver",
+   "build": "nightly",
+   "target_pct": 0.3,
+   "actions": [
+    14,
+    70,
+    350
+   ],
+   "check_seconds": 4.6558,
+   "exploitability_pct": 0.2593,
+   "iterate_seconds": 60.1954,
+   "iterations": 100,
+   "memory_estimate_mb": 972.0102,
+   "mode": "16-bit",
+   "nodes": [
+    6,
+    30,
+    150
+   ],
+   "oop_ev": -4.7886,
+   "oop_root": [
+    [
+     "Check",
+     0.5727688074111938
+    ],
+    [
+     "Bet(18)",
+     0.35781875252723694
+    ],
+    [
+     "Bet(41)",
+     0.06941214203834534
+    ]
+   ],
+   "peak_rss_mb": 942.3789,
+   "reached": true,
+   "setup_seconds": 0.0984,
+   "solve_cpu_seconds": 211.65,
+   "solve_seconds": 64.8512,
+   "threads": 4,
+   "total_seconds": 64.9496,
+   "total_with_finalize_seconds": 65.9691,
+   "other_cores_during": 0.71,
+   "first_reached": {
+    "1.0": [
+     33.475,
+     50,
+     0.909
+    ],
+    "0.5": [
+     52.386,
+     80,
+     0.4561
+    ],
+    "0.3": [
+     64.851,
+     100,
+     0.2593
+    ]
+   },
+   "exploitability_definition": "((BR0-EV0)+(BR1-EV1))/2 as % of starting pot (same as SPEC section 3)",
+   "process_wall_seconds": 66.008,
+   "other_cpu_seconds": 46.85,
+   "load_before": 2.3916,
+   "load_after": 4.1592,
+   "nice": 0,
+   "other_cores_just_before": [
+    0.98
+   ],
+   "noisy": true
+  },
+  {
+   "binary_sha256": "2c0486276ca8",
+   "date": "2026-12-26T04:16:48Z",
+   "spot": "flop_small",
+   "solver": "ours",
+   "build": "r2",
+   "target_pct": 0.3,
+   "mode": "float",
+   "threads": 4,
+   "nodes": [
+    6,
+    30,
+    150
+   ],
+   "memory_estimate_mb": 881.4,
+   "peak_rss_mb": 936,
+   "setup_seconds": 0.024,
+   "solve_seconds": 15.464,
+   "check_seconds": 0.721,
+   "iterate_seconds": 14.743,
+   "total_seconds": 15.488,
+   "solve_cpu_seconds": 59.78,
+   "iterations": 106,
+   "exploitability_pct": 0.2903,
+   "reached": true,
+   "oop_ev": -4.7878,
+   "oop_root": [
+    [
+     "check 0",
+     0.5663
+    ],
+    [
+     "bet 18",
+     0.3689
+    ],
+    [
+     "bet 41",
+     0.0647
+    ]
+   ],
+   "other_cores_during": 0.03,
+   "first_reached": {
+    "1.0": [
+     9.346,
+     64,
+     0.6474
+    ],
+    "0.5": [
+     14.577,
+     101,
+     0.3145
+    ],
+    "0.3": [
+     15.464,
+     106,
+     0.2903
+    ]
+   },
+   "exploitability_definition": "((BR0-EV0)+(BR1-EV1))/2 as % of starting pot (same as SPEC section 3)",
+   "process_wall_seconds": 15.65,
+   "other_cpu_seconds": 0.51,
+   "load_before": 4.1592,
+   "load_after": 4.123,
+   "nice": 0,
+   "other_cores_just_before": [
+    0.22
+   ],
+   "noisy": false
+  },
+  {
+   "binary_sha256": "4db27a5a4248",
+   "date": "2026-12-26T04:17:54Z",
+   "spot": "flop_small",
+   "solver": "postflop-solver",
+   "build": "nightly",
+   "target_pct": 0.3,
+   "actions": [
+    14,
+    70,
+    350
+   ],
+   "check_seconds": 4.5946,
+   "exploitability_pct": 0.2593,
+   "iterate_seconds": 58.2905,
+   "iterations": 100,
+   "memory_estimate_mb": 972.0102,
+   "mode": "16-bit",
+   "nodes": [
+    6,
+    30,
+    150
+   ],
+   "oop_ev": -4.7886,
+   "oop_root": [
+    [
+     "Check",
+     0.5727688074111938
+    ],
+    [
+     "Bet(18)",
+     0.35781875252723694
+    ],
+    [
+     "Bet(41)",
+     0.06941214203834534
+    ]
+   ],
+   "peak_rss_mb": 942.3789,
+   "reached": true,
+   "setup_seconds": 0.1295,
+   "solve_cpu_seconds": 211.65,
+   "solve_seconds": 62.8852,
+   "threads": 4,
+   "total_seconds": 63.0147,
+   "total_with_finalize_seconds": 64.0212,
+   "other_cores_during": 0.6,
+   "first_reached": {
+    "1.0": [
+     31.9,
+     50,
+     0.909
+    ],
+    "0.5": [
+     50.434,
+     80,
+     0.4561
+    ],
+    "0.3": [
+     62.885,
+     100,
+     0.2593
+    ]
+   },
+   "exploitability_definition": "((BR0-EV0)+(BR1-EV1))/2 as % of starting pot (same as SPEC section 3)",
+   "process_wall_seconds": 64.073,
+   "other_cpu_seconds": 38.26,
+   "load_before": 4.123,
+   "load_after": 4.6167,
+   "nice": 0,
+   "other_cores_just_before": [
+    0.03
+   ],
+   "noisy": true
+  }
+ ]
+}

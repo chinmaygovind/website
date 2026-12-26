@@ -23,6 +23,7 @@ nav { display: flex; flex-wrap: wrap; gap: 0 20px; } nav a { color: var(--dim); 
 button, select, input, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 9px; min-height: 44px; padding: 8px 14px; }
 select, textarea, .two input { width: 100%; } input[type=range] { padding: 0; flex: 1; accent-color: var(--brass); }
 button { cursor: pointer; } button:hover { border-color: var(--brass); }
+button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
 label { display: block; font-size: 15px; margin-top: 12px; } label > input, label > select { margin-top: 4px; }
 .row > label { margin: 0; } output { min-width: 3.2em; font-variant-numeric: tabular-nums; }

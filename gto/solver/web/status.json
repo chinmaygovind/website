@@ -1,16 +1,62 @@
 {
  "updated": "26 December 2026",
- "headline": "The first version runs in this tab. A separately written checking program agrees with its accuracy on 14 public test spots. The race against the other two solvers has not been run yet.",
- "columns": ["What", "This solver", "postflop-solver", "TexasSolver"],
+ "headline": "It passes a separate checking program on every hidden river and turn it has been given. In the first clean flop race it was 3.6 times faster than postflop-solver. Hidden flops and the other races are still running.",
+ "columns": [
+  "What",
+  "This solver",
+  "postflop-solver",
+  "TexasSolver"
+ ],
  "rows": [
-  ["Public test spots within 0.3% of the pot, by the separate checker", "14 of 14, worst 0.294%", "not tested", "not tested"],
-  ["Hidden test spots within 0.3% of the pot", "not measured yet", "not tested", "not tested"],
-  ["Wide-range flop solved to 0.3%, same machine", "not measured yet", "not measured yet", "not measured yet"],
-  ["Share of the trainer's decisions it prices", "not measured yet", "does not apply", "does not apply"]
+  [
+   "Public test spots within 0.3% of the pot, by the separate checker",
+   "14 of 14, worst 0.294%",
+   "not tested",
+   "not tested"
+  ],
+  [
+   "Hidden rivers, turns and odd cases within 0.3%, by the same checker",
+   "45 of 45, worst 0.299%",
+   "not tested",
+   "not tested"
+  ],
+  [
+   "Hidden flops within 0.3%",
+   "running now",
+   "not tested",
+   "not tested"
+  ],
+  [
+   "Wide-range flop, two bet sizes and no raises, solved to 0.3% (4 cores, same machine, one quiet run each)",
+   "15.5 seconds, 0.9 GB",
+   "54.9 seconds, 0.9 GB",
+   "not measured yet"
+  ],
+  [
+   "Trainer decisions priced against the five known bots (300 hands, not live yet)",
+   "100%",
+   "does not apply",
+   "does not apply"
+  ],
+  [
+   "Trainer decisions after the flop with a balanced answer (same test)",
+   "64.5%",
+   "does not apply",
+   "does not apply"
+  ]
  ],
  "needed": [
-  {"title": "Before charging anyone: your employer's rules", "detail": "Check that the outside-activity policy allows a paid product. Nothing else waits on this."},
-  {"title": "Later: free or paid, and the price", "detail": "Not needed until accounts and saved spots exist."},
-  {"title": "Later: access to the heads-up benchmarks", "detail": "Playing Slumbot and GTO Wizard's benchmark needs those two sites allowed in this project's network settings."}
+  {
+   "title": "Before charging anyone: your employer's rules",
+   "detail": "Check that the outside-activity policy allows a paid product. Nothing else waits on this."
+  },
+  {
+   "title": "Later: free or paid, and the price",
+   "detail": "Not needed until accounts and saved spots exist."
+  },
+  {
+   "title": "Later: access to the heads-up benchmarks",
+   "detail": "Playing Slumbot and GTO Wizard's benchmark needs those two sites allowed in this project's network settings."
+  }
  ]
 }
