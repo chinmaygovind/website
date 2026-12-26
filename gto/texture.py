@@ -22,7 +22,7 @@ import bisect
 import itertools
 
 from cards import DECK, RANKS, rank_of, suit_of
-from evaluator import category_of, evaluate
+from evaluator import category_of, describe, evaluate, tiebreaks
 
 #: Nine cards make a flush from four; eight and four are the two straight draws.
 FLUSH_OUTS = 9
@@ -333,7 +333,7 @@ def read(hole, board):
 
 
 #: Made hands that outrank a pairing, by ``evaluator`` category index. Below a
-#: straight, a hand is some arrangement of pairs and ``pair_read`` says which;
+#: straight, a hand is some arrangement of pairs and ``_pairs_phrase`` names it;
 #: at a straight and above, the category *is* the description and the pair
 #: underneath it is not worth a word - "a set" is the wrong thing to call kings
 #: full.
@@ -344,6 +344,44 @@ _MADE_ABOVE_PAIRS = {
     7: "four of a kind",
     8: "a straight flush",
 }
+
+
+def _plays_board(hole, board):
+    """True on a river where neither hole card improves the five on the table."""
+    return (len(board) == 5
+            and evaluate(list(hole) + list(board)) == evaluate(list(board)))
+
+
+def _pairs_phrase(hole, board, r):
+    """Name a pair, two pair or three of a kind.
+
+    ``pair_read`` alone cannot do this. It answers "where does my card sit on
+    this board", so ace-seven on 7-7-2 is "top pair" to it, and that is what the
+    review used to print over three sevens. The evaluator's category decides
+    what the hand is; ``pair_read`` only adds how one pair sits on the board.
+    """
+    kicker = f", {r['kicker']} kicker" if r["kicker"] else ""
+    ranks = [rank_of(c) for c in board]
+    if r["category"] == 1:
+        if r["pair"]:
+            return r["pair"] + kicker
+        over = sum(1 for c in hole if rank_of(c) > max(ranks))
+        extra = {0: "", 1: ", one overcard", 2: ", two overcards"}[over]
+        return "no pair beyond the one on the board" + extra
+
+    name = describe(evaluate(list(hole) + list(board)))
+    if r["category"] == 3:
+        if r["pair"] == "set":
+            return "a set"
+        return name + (kicker if r["pair"] else " on the board")
+
+    # Two pair. A pocket pair above the board keeps the word players use for it.
+    if r["pair"] == "overpair":
+        return "overpair, " + name
+    on_board = {x for x in ranks if ranks.count(x) == 2}
+    using = {rank_of(c) for c in hole} & set(tiebreaks(
+        evaluate(list(hole) + list(board)))[:2])
+    return name + ("" if using - on_board else " on the board")
 
 
 def describe_hand(hole, board):
@@ -360,9 +398,9 @@ def describe_hand(hole, board):
     bits = []
     made = _MADE_ABOVE_PAIRS.get(r["category"])
     if made:
-        bits.append(made)
-    elif r["pair"] == "set":
-        bits.append("a set")
+        bits.append(made + (", all on the board" if _plays_board(hole, board) else ""))
+    elif r["category"] in (1, 2, 3):
+        bits.append(_pairs_phrase(hole, board, r))
     elif r["pair"]:
         bits.append(r["pair"] + (f", {r['kicker']} kicker" if r["kicker"] else ""))
 

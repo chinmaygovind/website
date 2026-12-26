@@ -223,3 +223,34 @@ def test_a_draw_is_still_a_draw_when_nothing_is_made():
     assert _describe("9h 8h", "7c 6d 2s") == "an open-ended straight draw"
     assert _describe("Ah Kh", "Qh Jh 2c") == "a flush draw, a gutshot"
     assert _describe("2c 7d", "Ah Kh Qh") == "no pair and no draw"
+
+
+@pytest.mark.parametrize("hole,board,phrase", [
+    # A friend's report: three sevens reviewed as "top pair, good kicker".
+    ("As 7s", "7d 7c 2h", "three sevens, good kicker"),
+    ("As 7s", "Kd 7c 7h", "three sevens, good kicker"),
+    ("As Ks", "7d 7c 7h", "three sevens on the board"),
+    ("5s 5d", "Kh 5c 2c", "a set"),
+    ("As 7s", "Ad 7c 2h", "two pair, aces and sevens"),
+    ("As 9s", "Ad 7c 7h", "two pair, aces and sevens"),
+    ("Ks Kd", "7d 7c 2h", "overpair, two pair, kings and sevens"),
+    ("5s 5d", "Kh Kc Qc Qh 2s", "two pair, kings and queens on the board"),
+    ("As 3d", "Kh Kc 2c", "no pair beyond the one on the board, one overcard"),
+    ("2s 3d", "Th Jh Qc Kc Ad", "a straight, all on the board"),
+])
+def test_pairs_trips_and_two_pair_are_named_as_what_they_are(hole, board, phrase):
+    assert _describe(hole, board).startswith(phrase)
+
+
+def test_the_words_never_name_a_different_hand_from_the_evaluator():
+    words = {2: "two pair", 3: "three ", 4: "a straight", 5: "a flush",
+             6: "a full house", 7: "four of a kind", 8: "a straight flush"}
+    rng = random.Random(11)
+    for _ in range(1500):
+        cards = rng.sample(list(DECK), 2 + rng.choice([3, 4, 5]))
+        category = T.category_of(T.evaluate(cards))
+        said = T.describe_hand(cards[:2], cards[2:])
+        if category in words:
+            assert words[category] in said or (category == 3 and said.startswith("a set"))
+        else:
+            assert not any(w in said for w in ("two pair", "three ", "a set"))

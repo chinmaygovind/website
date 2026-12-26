@@ -428,9 +428,24 @@ class Hand:
             prev = level
         return pots
 
+    def _return_uncalled(self):
+        """Give back the part of the biggest bet that nobody could match.
+
+        Those chips were never at risk, so they are not a pot and getting them
+        back is not winning one. Left in, they became a side pot with one player
+        in it: somebody who jammed 200 into a 50 stack and lost was reported as
+        a winner, over the hand that beat them, and took the win streak too.
+        """
+        top = max(self.seats, key=lambda s: s.total)
+        excess = top.total - max(s.total for s in self.seats if s is not top)
+        if excess > 0 and top.contending:
+            top.total -= excess
+            top.stack += excess
+
     def _showdown(self):
         """Rank every contender and pay out each pot to its best eligible hands."""
         self.street = SHOWDOWN
+        self._return_uncalled()
         scores = {}
         for s in self.contenders:
             scores[s.name] = evaluate(list(s.hole) + list(self.board))

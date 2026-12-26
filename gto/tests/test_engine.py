@@ -327,3 +327,27 @@ def test_fuzz_never_leaves_a_street_with_money_owed():
                 h.apply({"action": "call", "amount": h.call_amount(h.to_act)})
             else:
                 h.apply(pick)
+
+
+def test_a_loser_is_not_a_winner_because_an_uncalled_bet_came_back():
+    h = Hand.deal([("me", 20000), ("bot", 5000)], 0, 25, 25, rng=random.Random(1))
+    h.seats[0].hole, h.seats[1].hole = parse("9c9d"), parse("AcAd")
+    h.board = parse("2h5s8cJdKh")
+    h.seats[0].total, h.seats[0].stack = 20000, 0
+    h.seats[1].total, h.seats[1].stack = 5000, 0
+    h._showdown()
+    assert h.payouts == {"bot": 10000}
+    assert (h.seats[0].stack, h.seats[1].stack) == (15000, 10000)
+    assert h.payouts.get("me", 0) - h.seats[0].total == -5000
+
+
+def test_a_folders_dead_chips_are_not_returned_as_uncalled():
+    h = Hand.deal([("a", 900), ("b", 300), ("c", 900)], 0, 25, 25,
+                  rng=random.Random(1))
+    for s, hole, total in zip(h.seats, ("9c9d", "AcAd", "7c2d"), (600, 300, 500)):
+        s.hole, s.total, s.stack = parse(hole), total, 0
+    h.seats[2].folded = True
+    h.board = parse("2h5s8cJdKh")
+    h._showdown()
+    assert h.payouts == {"b": 900, "a": 400}   # a takes the side pot c folded out of
+    assert h.seats[0].stack == 500             # and 100 nobody called

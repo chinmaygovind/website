@@ -472,3 +472,33 @@ def test_the_accounting_survives_the_database():
     t = make(seed=18)
     s = hand(t, "call")
     assert T.Table.from_dict(t.to_dict()).last_hand == s
+
+
+def _finish(stacks, holes, board, button=0):
+    """A table whose hand ends in a showdown with everybody all in."""
+    from cards import parse
+    from engine import Hand
+    t = make(seats=6)
+    names = t.seat_names[:len(stacks)]
+    h = Hand.deal(list(zip(names, stacks)), button, 25, 25)
+    for s, hole, chips in zip(h.seats, holes, stacks):
+        s.hole, s.total, s.stack = parse(hole), chips, 0
+    h.board = parse(board)
+    h._showdown()
+    t.hand, t.seat_names = h, names
+    t._settle()
+    return t, names
+
+
+def test_losing_an_all_in_with_the_bigger_stack_is_not_a_win():
+    t, (a, b) = _finish([20000, 5000], ["9c9d", "AcAd"], "2h5s8cJdKh")
+    assert t.streaks.streak[a] == 0 and t.streaks.streak[b] == 1
+    result = t.state(reveal=True)["result"]
+    assert [w["name"] for w in result["winners"]] == [b]
+
+
+def test_the_odd_cent_of_a_split_does_not_make_a_sole_winner():
+    t, names = _finish([5000, 5000, 25], ["AcKd", "AdKc", "3c4d"], "2h5s8cJdQh")
+    assert set(t.hand.payouts.values()) == {5012, 5013}
+    assert not any(t.streaks.streak.values())
+    assert t.state(reveal=True)["result"]["split"]
