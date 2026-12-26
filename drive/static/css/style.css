@@ -2003,9 +2003,19 @@ body:not(.touch) #watchBar {
   width: clamp(280px, calc(100vw - 560px), 900px);
 }
 .watch-head {
-  display: flex; align-items: center; gap: .8rem; padding-left: .5rem;
-  justify-content: center;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
 }
+#watchWho {
+  flex: 1 1 0; min-width: 0; padding-left: .5rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.watch-head .btn.small { min-width: 6.2rem; justify-content: center; text-align: center; }
+/* A race's field is a row of its own under the buttons. One or two laps off
+   the board sit where the caption was, which their chips already say. */
+.watch-head #watchCars { order: 9; flex: 1 0 100%; }
+body:not(.touch).watch-laps #watchWho { display: none; }
+body:not(.touch).watch-laps #watchCars { order: 0; flex: 1 1 0; min-width: 0; }
+body:not(.touch).watch-laps .wcar { flex: 1 1 0; min-width: 0; max-width: 11.5rem; }
 /* On a phone the corners belong to the thumbs, and the bar has to sit between
    them rather than over them - the play button was underneath the left steering
    arrow, which is the worst place on the screen to put the one control the bar
@@ -2031,8 +2041,11 @@ body.touch #watchBar {
   align-items: center; justify-content: center;
 }
 body.touch .watch-transport { flex: 1 1 200px; }
-body.touch .watch-head { flex: 0 1 auto; }
+body.touch .watch-head { display: contents; }
+body.touch #watchWho { flex: 0 1 auto; padding-left: .25rem; font-size: .78rem; }
+body.touch .watch-head .btn.small { min-width: 0; }
 body.touch #watchCars { flex: 1 0 100%; justify-content: center; }
+body.touch.watch-laps:not(.watch-many) #watchCars { display: none !important; }
 
 /* --- the phone's replay bar ------------------------------------------------
    A landscape phone is about 390px tall and the car sits in the middle of it,
@@ -2052,7 +2065,6 @@ body.touch #scrub { height: 18px; min-width: 60px; }
 body.touch .watch-time { font-size: .72rem; gap: .2rem; }
 /* The total is a number you read once. The position is the one that moves. */
 body.touch .watch-time span, body.touch .watch-time i { display: none; }
-body.touch .watch-head { gap: .4rem; padding-left: .25rem; font-size: .78rem; }
 /* A long name must cost the row its width rather than a second line. */
 body.touch #watchWho {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2064,7 +2076,7 @@ body.touch .btn.small { font-size: .74rem; padding: .18rem .5rem; border-width: 
 body.touch .btn.small.ghost span { display: none; }
 body.touch .btn.small.ghost { padding: .18rem .38rem; }
 body.touch #watchCars { gap: .22rem; padding-bottom: 0; }
-body.touch .wcar { font-size: .7rem; padding: .12rem .45rem; gap: .28rem; }
+body.touch .wcar { font-size: .7rem; padding: .12rem .45rem; gap: .28rem; flex-basis: 8rem; }
 body.touch .wcar i { font-size: .66rem; }
 body.touch .wcar .st-dot { width: 7px; height: 7px; }
 /* The chips name everybody and light the one the camera is on, so the caption
@@ -2234,12 +2246,14 @@ body.touch.watch-many #watchWho { display: none; }
   padding-bottom: .1rem;
 }
 .wcar {
-  display: flex; align-items: center; gap: .4rem; flex: 0 0 auto;
+  display: flex; align-items: center; gap: .4rem; flex: 0 0 11.5rem;
   background: rgba(255, 255, 255, .07); color: #fff; cursor: pointer;
   border: 1px solid var(--hud-line); border-radius: 999px;
   font-family: var(--sans); font-size: .82rem; padding: .25rem .7rem;
 }
 .wcar.on { background: rgba(255, 255, 255, .92); color: #12141c; border-color: #fff; }
+.wcar-name { flex: 1 1 0; min-width: 0; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wcar i { font-style: normal; font-family: var(--mono); opacity: .7; font-size: .78rem; }
 .wcar .st-dot { width: 9px; height: 9px; border-radius: 50%; }
 .btn.small { font-size: .85rem; padding: .3rem .8rem; }

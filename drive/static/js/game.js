@@ -580,7 +580,11 @@ async function openRequestedLap() {
   if (race && ['off', 'me', 'wr'].includes(race)) { setGhostMode(race); return; }
   const d = await fetchGhost(id).catch(() => null);
   if (!d) { toast('That lap is no longer there'); return; }
-  if (watch) { startWatching(d.ghost, d.hz || GHOST_RATE, d); return; }
+  if (watch) {
+    const vs = q.get('vs') && await fetchGhost(q.get('vs')).catch(() => null);
+    watchLaps(vs ? [d, vs] : [d]);
+    return;
+  }
   useGhost(d.ghost, d.hz || GHOST_RATE, d.color, d.livery);
   S.ghostRun = { id: d.id, who: d.who, time_ms: d.time_ms };
   setGhostMode('run', { quiet: true });
@@ -1744,6 +1748,7 @@ function bindInput() {
   }
   $('btnBoardClose').onclick = () => toggleBoard(false);
   $('btnWatchStop').onclick = () => stopWatching();
+  $('btnWatchCompare').onclick = () => pickCompare();
   if ($('btnWatchShare')) $('btnWatchShare').onclick = () => shareReplay();
   wireTransport();
   renderTrackCards();          // loadTrack has already set the ghost up
@@ -3419,6 +3424,7 @@ function toggleBoard(force) {
   const on = force != null ? force : $('boardOv').style.display === 'none';
   if (on) closeOtherPanels('board');
   $('boardOv').style.display = on ? '' : 'none';
+  S.picking = false;
   syncPaused();
   if (!on) return;
   $('boardTitle').textContent = S.track.name;
@@ -3468,6 +3474,7 @@ async function openBoard() {
 function showBoardRow(i) {
   const row = (S.board || [])[i];
   if (!row) return;
+  if (S.picking && S.watch && row.has_ghost) { watchGhost(row); return; }
   $('boardList').querySelectorAll('.brow').forEach((el, n) =>
     el.classList.toggle('open', n === i));
   const mine = S.mySplits || [];
@@ -3488,7 +3495,8 @@ function showBoardRow(i) {
     <div class="bd-splits">${rows || ''}</div>
     ${row.has_ghost ? `<div class="bd-actions">
       <button class="btn" data-race="${row.id}">Race this Ghost</button>
-      <button class="btn dark" data-watch="${row.id}">Watch Replay</button>
+      <button class="btn dark" data-watch="${row.id}">${
+        S.watch && S.watch.laps ? 'Compare' : 'Watch Replay'}</button>
       <button class="btn ghost bd-share" data-share="${row.id}">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="9" y="9" width="11" height="11" rx="2.2"/>
@@ -3538,7 +3546,11 @@ async function watchGhost(row) {
   const d = await fetchGhost(row.id).catch(() => null);
   if (!d) { toast('Could not load that lap'); return; }
   toggleBoard(false);
-  startWatching(d.ghost, d.hz || GHOST_RATE, d);
+  // Already watching a lap: this one goes on the road beside it, and the lap
+  // the camera is on is the one that stays.
+  const w = S.watch;
+  const base = w && w.laps && (w.laps[w.at] || w.laps[0]);
+  watchLaps(base && base.id !== d.id ? [base, d] : [d]);
 }
 
 /**
@@ -3556,12 +3568,36 @@ async function watchGhost(row) {
  * to guess when there are none.
  */
 function startWatching(frames, hz, meta) {
-  startReplay([{ frames, hz, name: meta.who || 'Replay', color: meta.color,
-                 livery: meta.livery, ms: meta.time_ms, splits: meta.splits }],
+  watchLaps([{ ...meta, ghost: frames, hz }]);
+}
+
+/**
+ * One lap off the board, or two of them side by side. Each is what
+ * `/api/ghost` answered with, and they are kept on the replay so a second lap
+ * can be added to the one already playing.
+ */
+function watchLaps(ds) {
+  const a = ds[0], b = ds[1];
+  startReplay(ds.map(d => ({ frames: d.ghost, hz: d.hz || GHOST_RATE,
+                             name: d.who || 'Replay', color: d.color,
+                             livery: d.livery, ms: d.time_ms, splits: d.splits })),
               // What to hand somebody who wants to see this. The board's own
               // share link, which `openRequestedLap` is the other end of - a lap
               // is a row rather than a page, so this is the only address it has.
-              { share: meta.id != null ? lapLink(meta.id, meta.time_ms) : null });
+              { share: a.id != null ? lapLink(a.id, a.time_ms) +
+                         (b && b.id != null ? '&vs=' + b.id : '') : null,
+                laps: ds });
+}
+
+/**
+ * Compare, on the bar: the board, with a row being the whole of the choice.
+ * `S.picking` is what makes a press on a row add that lap rather than open it,
+ * and closing the board is what takes it back.
+ */
+function pickCompare() {
+  openBoard();
+  S.picking = true;
+  $('boardTitle').textContent = 'Compare with';
 }
 
 // The playback speeds, slowest first. 0.1 is for one corner's hands and 4 is for
@@ -3624,6 +3660,7 @@ function startReplay(cars, opts = {}) {
                padBoost: 0, slipBoost: 0 },
     title: opts.title || null,
     share: opts.share || null,
+    laps: opts.laps || null,
     items: opts.items || null,
     itemsHz: opts.hz || GHOST_RATE,
     shotMeshes: new Map(),
@@ -3727,7 +3764,10 @@ function renderWatchBar() {
   const w = S.watch;
   if (!w) return;
   const me = w.cars[w.at];
-  $('watchWho').textContent = (w.title ? w.title + ' - ' : 'Watching ') + me.name;
+  $('watchWho').textContent = (w.title ? w.title + ' - ' : '') + me.name;
+  // A second lap is a thing a lap off the board can have. A race already has
+  // its field.
+  $('btnWatchCompare').style.display = w.laps && CFG.mode !== 'replay' ? '' : 'none';
   $('watchTotal').textContent = fmt(w.dur * 1000);
   // A replay with no address is one nobody else can open - a ghost handed over
   // by a room, say - so it is not offered rather than offered and broken.
@@ -3743,17 +3783,21 @@ function renderWatchBar() {
   if (!bar) return;
   // One car is not a choice of camera, so it is not offered as one.
   const many = w.cars.length > 1;
-  bar.style.display = many ? '' : 'none';
+  // A lap off the board always has its chip, so a second one arriving fills a
+  // place rather than adding a row.
+  const chips = many || !!w.laps;
+  bar.style.display = chips ? '' : 'none';
+  document.body.classList.toggle('watch-laps', !!w.laps);
   // A phone drops the "Watching X" caption when the chips are up, because they
   // name everybody and light the one the camera is on - the same sentence twice,
   // on the screen with the least room for it. Said as a class rather than read
   // back off the chips' own `display`, so there is one place that knows.
   document.body.classList.toggle('watch-many', many);
-  if (w.cars.length < 2) { bar.innerHTML = ''; return; }
+  if (!chips) { bar.innerHTML = ''; return; }
   bar.innerHTML = w.cars.map((c, i) => `
     <button class="wcar${i === w.at ? ' on' : ''}" data-cam="${i}">
       <span class="st-dot" style="background:${esc(c.color)}"></span>
-      <span>${esc(c.name)}</span>
+      <span class="wcar-name">${esc(c.name)}</span>
       <i>${c.ms != null ? fmt(c.ms) : 'DNF'}</i>
     </button>`).join('');
   bar.querySelectorAll('[data-cam]').forEach(b => {
@@ -3811,7 +3855,7 @@ function stopWatching() {
   S.car.frozen = false;
   S.view.setVisible(true);
   S.sound.setModel(S.view.model);
-  document.body.classList.remove('watching', 'watch-many');
+  document.body.classList.remove('watching', 'watch-many', 'watch-laps');
   $('watchBar').style.display = 'none';
   toggleRates(false);
   // The pad holds whatever the last frame lit, and nothing but the class on the

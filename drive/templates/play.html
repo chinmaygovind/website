@@ -425,11 +425,12 @@
       </div>
     </div>
     <div class="watch-head">
-      <span id="watchWho">Watching</span>
-      {# The link to the thing you are looking at. Next to the name because that
-         is what it is a link *to* - somebody's lap, not this page - and it is a
-         copy mark rather than the OS share glyph because on a desktop, where
-         most of this is read, copying is all it does. #}
+      <span id="watchWho"></span>
+      <div id="watchCars" style="display:none"></div>
+      <button class="btn small ghost" id="btnWatchCompare" title="Add a second lap beside this one">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Compare</span>
+      </button>
       <button class="btn small ghost" id="btnWatchShare" title="Copy a link to this replay">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="9" y="9" width="11" height="11" rx="2.2"/>
@@ -437,17 +438,8 @@
         </svg>
         <span>Share</span>
       </button>
-      <!-- Three labels for one button, because it has three destinations: in a
-           room or solo it stops watching and hands the car back, on a replay
-           opened from a room it goes back to that room, and on a replay opened
-           by anyone else it goes to the lobby list. "Leave" for the middle one
-           would be a lie in the direction that matters - it is the way *in*. -->
-      <button class="btn small" id="btnWatchStop">{% if mode != 'replay' %}Stop watching{% elif back %}Back to room{% else %}Leave{% endif %}</button>
+      <button class="btn small" id="btnWatchStop">{% if mode != 'replay' %}Exit{% elif back %}Back to room{% else %}Leave{% endif %}</button>
     </div>
-    <!-- Whose car the camera is in. A race replay is only worth having if you
-         can watch it from inside the fight rather than from one seat, and the
-         cars all run on one clock, so this moves the camera and nothing else. -->
-    <div id="watchCars" style="display:none"></div>
   </div>
 
   {# What the driver is pressing: bottom right, mirroring the map bottom left.

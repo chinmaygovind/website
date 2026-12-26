@@ -569,6 +569,19 @@ The site's own pages — the home page, `/solo`'s track switcher, `/account` and
     gate test needs the car inside a gate's mouth on two consecutive samples,
     which is true 120 times a second and not true at 15Hz - a car doing 200
     covers most of four units between frames and would step straight over one.
+  - **Two laps off the board play side by side.** *Compare* on the bar opens
+    the board with `S.picking` set, where a press on a row is the whole choice
+    (`pickCompare`), and the board row's own *Watch Replay* reads *Compare*
+    while a lap is playing. Either puts that lap on the road beside the one the
+    camera is on (`watchLaps`); a third replaces the one the camera is not on.
+    **The bar's second row does not change shape for any of it**: a lap's chips
+    sit where the caption used to be, fixed width with the name ellipsed, and
+    Compare, Share and Exit are one width at the right. A race keeps its
+    caption and gets its field as a third row; a phone keeps the old wrap
+    (`.watch-head` is `display: contents` there). Everything
+    after that is the race replay's own - the chips, the camera switch, the
+    place readout - because two laps on one clock is a two-car race. The link
+    is `?watch=<id>&vs=<id>`, and Share writes it.
   - **Share is a copy and says so.** A copy mark and the word, next to the
     driver's name because the name is what it is a link *to* - a lap off the
     board is `/solo/<slug>?watch=<id>`, and a race replay is the page you are
