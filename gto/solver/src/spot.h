@@ -1,6 +1,9 @@
 // The spot file and the betting tree: SPEC.md sections 1 and 2.
 #pragma once
 #include "cards.h"
+// Fractions in the spot file are kept as whole millionths, so that a size which
+// lands on half a chip rounds the same way on every machine and compiler flag.
+static long long micro(double x) { return llrint(x * 1e6); }
 struct Sizes { vector<double> pct; bool allin = false; };
 struct Spot {
   string text; vector<int> board; int pot = 0, stack = 0; string range[2];
@@ -89,11 +92,11 @@ struct Tree {
     const Sizes& z = facing ? S.raise[st][p] : S.bet[st][p]; vector<int> xs;
     auto size = [&](long x) {
       x = std::max(x, (long)std::max(inc, 1));
-      if (mx - x <= S.forceAllin * (P + 2.0 * x) || x > mx) x = mx;
+      if ((__int128)(mx - x) * 1000000 <= (__int128)micro(S.forceAllin) * (P + 2 * x) || x > mx) x = mx;
       xs.push_back((int)x);
     };
-    for (double f : z.pct) size((long)floor(f * P / 100 + 0.5));
-    if (z.allin || mx <= S.addAllin * P) xs.push_back(mx);
+    for (double f : z.pct) size((long)(((__int128)micro(f) * P + 50000000) / 100000000));
+    if (z.allin || (__int128)mx * 1000000 <= (__int128)micro(S.addAllin) * P) xs.push_back(mx);
     std::sort(xs.begin(), xs.end()); xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
     for (int x : xs) { d[p] = c[o] + x; d[o] = c[o]; int k = act(lvl, o, d, x, nr + 1, false); push(k, x == mx ? "allin" : facing ? "raise" : "bet", c[o] + x); }
     return id;

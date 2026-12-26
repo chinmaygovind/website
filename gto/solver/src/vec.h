@@ -31,13 +31,16 @@ template <int... I> struct Mk<0, I...> { typedef Seq<I...> T; };
 template <int... I> INL vf zlo(vf a, vf b, Seq<I...>) { return __builtin_shufflevector(a, b, (I & 1 ? W + I / 2 : I / 2)...); }
 template <int... I> INL vf zhi(vf a, vf b, Seq<I...>) { return __builtin_shufflevector(a, b, (I & 1 ? W + W / 2 + I / 2 : W / 2 + I / 2)...); }
 #endif
-// Transpose a W x W block in place: log2(W) rounds of interleaving.
-INL void transpose(vf* m) {
+// Transpose a W x W block: log2(W) rounds of interleaving, back and forth between
+// m and t. The answer is left in the array returned.
+INL vf* transpose(vf* m, vf* t) {
   typedef typename Mk<W>::T S;
-  vf t[W];
+#pragma clang loop unroll(full)
   for (int r = 1; r < W; r *= 2) {
-    for (int i = 0; i < W / 2; i++) t[2 * i] = zlo(m[i], m[i + W / 2], S()), t[2 * i + 1] = zhi(m[i], m[i + W / 2], S());
-    for (int i = 0; i < W; i++) m[i] = t[i];
+#pragma clang loop unroll(full)
+    for (int i = 0; i < W / 2; i++) { vf a = m[i], b = m[i + W / 2]; t[2 * i] = zlo(a, b, S()); t[2 * i + 1] = zhi(a, b, S()); }
+    vf* x = m; m = t; t = x;
   }
+  return m;
 }
 static inline int pad(int n) { return (n + W - 1) / W * W; }

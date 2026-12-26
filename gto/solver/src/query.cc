@@ -37,7 +37,7 @@ static string holding(int i) { return cardStr(PT.a[i]) + cardStr(PT.b[i]); }
 static void rangeText(const Vec& w) { float m = 0; for (float x : w) m = std::max(m, x); bool first = true; putchar('"'); for (int i = 0; i < 1326; i++) if (w[i] > m * 1e-4f) { printf("%s%s:%.4g", first ? "" : ",", holding(i).c_str(), w[i] / m); first = false; } putchar('"'); }
 
 static int cmdTable() {
-  Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 160}, {"each", 24}, {"time", 1.5}, {"turns", 47}, {"rivers", 10}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
+  Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 1500}, {"each", 8}, {"time", .8}, {"walk", 1}, {"turns", 47}, {"rivers", 10}, {"best", 1}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
   Table t = g.start; vector<Vec> r(6); int full[5] = {-1, -1, -1, -1, -1}; for (int i = 0; i < 5; i++) full[i] = i < (int)g.board.size() ? g.board[i] : -1;
   uint16_t all[1326]; for (int i = 0; i < 1326; i++) all[i] = i;
   for (int i = 0; i < t.n; i++) if (g.bot[i].on) { r[i].assign(1326, 1); for (int j = 0; j < 1326; j++) for (int c : g.hc) if (PT.a[j] == c || PT.b[j] == c) r[i][j] = 0; }
@@ -51,8 +51,8 @@ static int cmdTable() {
       int foe = -1, foes = 0; for (int q = 0; q < t.n; q++) if (q != i && !t.fold[q]) foe = q, foes++;
       vector<Move> v = g.menu(t, kind, to, true); for (auto& m : v) m.yours = m.kind == kind && (kind < BET_ || m.to == to);
       if (kind >= BET_) for (auto& m : v) if (m.kind >= BET_ && m.to == to) m.yours = true;
-      double eqAll = -1, a = price::clock_(); int trials = 0; bool one = foes == 1 && t.street; vector<double> gap; int b[6] = {-1, -1, -1, -1, -1, -1}; for (int q = 0; q < known; q++) b[q] = full[q];
-      if (one) { g.best(t, b, r[foe], foe, v, (int)opt["turns"], (int)opt["rivers"]); for (auto& m : v) gap.push_back(m.se); }
+      double eqAll = -1, a = price::clock_(); int trials = 0; bool one = foes == 1 && t.street && opt["best"]; vector<double> gap; int b[6] = {-1, -1, -1, -1, -1, -1}; for (int q = 0; q < known; q++) b[q] = full[q];
+      if (one) { g.best(t, b, r[foe], foe, v, (int)opt["turns"], (int)opt["rivers"], opt["walk"]), trials = g.runouts; for (auto& m : v) gap.push_back(m.se); }
       else { g.start0 = t.stack[i]; trials = g.play(t, b, known, r.data(), v, (int)opt["boards"], (int)opt["each"], opt["time"], eqAll); gap = g.gapse; }
       printf("%s{\"act\":%zu,\"street\":%d,\"method\":\"%s\",\"trials\":%d,\"ms\":%.1f,\"moves\":[", first ? "" : ",", k, t.street, one ? "best" : "play", trials, (price::clock_() - a) * 1e3); first = false;
       for (size_t m = 0; m < v.size(); m++) printf("%s[\"%s\",%d,%s,%.3f,%.3f,%.3f]", m ? "," : "", KIND[v[m].kind], v[m].to, v[m].yours ? "true" : "false", v[m].ev, v[m].se, gap[m]);
@@ -76,6 +76,9 @@ static int cmdTable() {
 
 // ---- the solve ---------------------------------------------------------------
 // What each action is worth to every hand of p at a decision on the first street, and the other player's reach there.
+// Worth, that is, if p plays on from it as well as can be done against the other's solved strategy. Valued with p's own
+// average play instead, an option a hand never takes is priced by whatever it happened to be trying after it when it gave
+// it up, and comes out worth less than checking and folding.
 static void valuesAt(Solver& s, int p, int node, vector<float>& v, vector<float>& reach) {
   const Solver::Board& b = s.B[0][0]; int o = 1 - p, no = b.pm[o], np = b.pm[p]; vf* t = (vf*)s.scratch[0]->at(); vf* y = t + no + 1; float* X = (float*)(y + np + 1);
   for (const Solver::Prog& g : s.P[0][p]) {
@@ -83,8 +86,8 @@ static void valuesAt(Solver& s, int p, int node, vector<float>& v, vector<float>
     for (const auto& q : g.ops) if (s.T.n[q.node].pl == o) s.down<AVG>(b, 0, q, no, X);
     for (size_t i = 0; i < g.fold.size(); i += W) Solver::folds(b, p, &g.fold[i], (int)std::min<size_t>(W, g.fold.size() - i), X, V, t, y);
     for (size_t i = 0; i < g.show.size(); i += W) Solver::shows(b, p, &g.show[i], (int)std::min<size_t>(W, g.show.size() - i), X, V, t, y, s.S.plain());
-    if (!g.close.empty()) s.deal<AVG>(0, 0, p, g, X, V, rest, 0);
-    for (size_t i = g.ops.size(); i-- > 0;) { auto& q = g.ops[i]; if (s.T.n[q.node].pl != p) continue; if (q.node == node) { v.assign(V + (size_t)q.first * np, V + (size_t)(q.first + s.T.n[node].ch.size()) * np); reach.assign(X + (size_t)q.slot * no, X + (size_t)(q.slot + 1) * no); return; } s.up<AVG>(b, 0, q, np, V); }
+    if (!g.close.empty()) s.deal<BEST>(0, 0, p, g, X, V, rest, 0);
+    for (size_t i = g.ops.size(); i-- > 0;) { auto& q = g.ops[i]; if (s.T.n[q.node].pl != p) continue; if (q.node == node) { v.assign(V + (size_t)q.first * np, V + (size_t)(q.first + s.T.n[node].ch.size()) * np); reach.assign(X + (size_t)q.slot * no, X + (size_t)(q.slot + 1) * no); return; } s.up<BEST>(b, 0, q, np, V); }
   }
   fail("internal: no such decision");
 }
@@ -93,24 +96,24 @@ static void strategyAt(Solver& s, int node, vector<vector<float>>& q) {
   for (int j = 0; j < n; j += W) { Solver::match(Q, na, j, x.data()); for (int a = 0; a < na; a++) for (int k = 0; k < W; k++) q[a][j + k] = x[a][k]; }
 }
 static int cmdSolve() {
-  string text, line; vector<string> spots; double target = .5, limit = 6, mb = 300, rate = 22; int threads = 1, hero = 0, hc[2] = {-1, -1}; vector<std::pair<string, int>> steps; bool head = true;
+  string text, line; vector<string> spots; double target = .5, limit = 6, mb = 300, rate = 22, last = 45; int threads = 1, hero = 0, hc[2] = {-1, -1}; vector<std::pair<string, int>> steps; bool head = true;
   while (std::getline(std::cin, line)) {  // several spots, richest first, each ended by a line of ---; then the question
     if (line == "---") { spots.push_back(text); text.clear(); continue; } In in(line); string k; if (!(in >> k)) continue;
     if (k == "ask") { head = false; continue; } if (head) { text += line + "\n"; continue; }
     if (k == "hero") { string c; in >> hero >> c; auto v = parseCards(c); hc[0] = std::max(v[0], v[1]); hc[1] = std::min(v[0], v[1]); }
     else if (k == "do") { string a; int to = 0; in >> a >> to; steps.push_back({a, to}); } else if (k == "target") in >> target; else if (k == "time") in >> limit; else if (k == "mb") in >> mb; else if (k == "rate") in >> rate; else if (k == "threads") in >> threads; else fail("unknown question: " + line);
   }
-  double t0 = now(); std::unique_ptr<Solver> S; int pick = -1; double small = 1e18, cap = std::min(mb, rate * limit * threads);
-  for (size_t i = 0; i < spots.size() && pick < 0; i++) { Solver z(spots[i], 1, false); double m = z.bytes() / 1e6; small = std::min(small, m); if (m <= cap) pick = (int)i; }
+  double t0 = now(); std::unique_ptr<Solver> S; int pick = -1; double small = 1e18, cap = std::min(mb, last * limit * threads);
+  for (size_t i = 0; i < spots.size() && pick < 0; i++) { Solver z(spots[i], 1, false); double m = z.bytes() / 1e6; small = std::min(small, m); if (m <= (i + 1 < spots.size() ? std::min(mb, rate * limit * threads) : cap)) pick = (int)i; }
   if (pick < 0) { printf("{\"too_big\":true,\"mb\":%.0f,\"cap\":%.0f}\n", small, cap); return 0; }
-  S.reset(new Solver(spots[pick], threads)); Solver& s = *S; double ex = 1e9; int next = 10; double left = std::max(.2, limit - (now() - t0)), t1 = now();
-  while (true) { s.step(); bool end = now() - t1 > left; if (s.iter < next && !end) continue; ex = s.exploit(); if (ex <= target || end) break; next = (int)(s.iter * 1.5) + 1; }
+  S.reset(new Solver(spots[pick], threads)); Solver& s = *S; double ex = 1e9; int next = 10; double t1 = now(); auto work = [&] { timespec c; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); return (c.tv_sec + c.tv_nsec * 1e-9) / threads; };  // seconds of work, with a stop on the wall so a busy box still answers
+  while (true) { s.step(); bool end = work() > limit || now() - t1 > 4 * limit; if (s.iter < next && !end) continue; ex = s.exploit(); if (ex <= target || end) break; next = (int)(s.iter * 1.5) + 1; }
   printf("{\"tree\":%d,\"exploit_pct\":%.3f,\"iters\":%d,\"mb\":%.0f,\"steps\":[", pick, ex, s.iter, s.bytes() / 1e6);
   const Solver::Board& b = s.B[0][0]; vector<float> r[2]; for (int p = 0; p < 2; p++) { r[p].assign(b.pm[p], 0); for (int j = 0; j < b.m[p]; j++) r[p][j] = s.H[p][b.ord[p][j]].w; }
   int node = 0; bool ended = false;
   for (size_t k = 0; k < steps.size() && !ended; k++) {
     const auto& N = s.T.n[node]; if (N.kind != ACT) fail("the line goes on after the street has ended"); int p = N.pl, na = (int)N.ch.size(), pick2 = -1; bool up = steps[k].first == "bet" || steps[k].first == "raise"; double off = 1e18;
-    for (int a = 0; a < na; a++) { bool u = N.name[a] != "fold" && N.name[a] != "check" && N.name[a] != "call"; if (up != u) continue; double d = up ? fabs(N.to[a] - steps[k].second) : N.name[a] == steps[k].first ? 0 : 1e18; if (d < off) off = d, pick2 = a; }
+    for (int a = 0; a < na; a++) { bool u = N.name[a] != "fold" && N.name[a] != "check" && N.name[a] != "call"; if (up != u) continue; double d = up ? std::abs(N.to[a] - steps[k].second) : N.name[a] == steps[k].first ? 0 : 1e18; if (d < off) off = d, pick2 = a; }
     if (pick2 < 0) { if (up) for (int a = 0; a < na; a++) if (N.name[a] == "call" || N.name[a] == "check") pick2 = a; if (pick2 < 0) fail("no such action in the tree: " + steps[k].first); }
     vector<vector<float>> q; strategyAt(s, node, q); vector<double> f(na); double tot = 0; for (int j = 0; j < b.m[p]; j++) { tot += r[p][j]; for (int a = 0; a < na; a++) f[a] += r[p][j] * q[a][j]; }
     printf("%s{\"player\":%d,\"took\":%d,\"off\":%.0f,\"actions\":[", k ? "," : "", p, pick2, off > 1e17 ? -1 : off); for (int a = 0; a < na; a++) printf("%s[\"%s\",%d,%.4f]", a ? "," : "", N.name[a].c_str(), N.to[a], tot > 0 ? f[a] / tot : 0); printf("]");

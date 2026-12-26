@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hold'em solver</title>
+<meta name="claude:search" content="A no-limit hold'em solver that runs in the browser tab. Pick a board, set both players' ranges on 13 by 13 grids, choose pot, stack and bet sizes, press Solve and watch the exploitability fall, then walk the solution: how often each hand checks, bets, calls or folds and what each action is worth in big blinds. A green felt table over dark panels. A postflop solver, GTO solver or poker study tool, in the family of PioSolver and GTO Wizard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header>
+  <h1>Hold'em solver</h1>
+  <nav><a href="#setup">Set up a spot</a><a href="#good">How good is it</a><a href="#needed">Needed from you</a></nav>
+</header>
+
+<section class="felt" aria-label="The spot being solved">
+  <div class="in">
+    <div>
+      <p id="spotName" class="spotname"></p>
+      <div id="board" class="cards"></div>
+      <p id="money" class="money"></p>
+    </div>
+    <div class="meter">
+      <p id="solved" class="solved" aria-live="polite">Starting the solver</p>
+      <svg id="chart" role="img" aria-label="Exploitability over time"></svg>
+      <div class="row"><button id="stop" type="button">Stop</button><button id="more" type="button" hidden>Solve closer</button><span id="progress" class="dim"></span></div>
+    </div>
+  </div>
+</section>
+
+<main>
+  <section id="solution" aria-label="The solution">
+    <p id="trouble" class="trouble" role="alert" hidden></p>
+    <div id="path" class="path scroll" aria-label="The line so far. Press an action to follow it."></div>
+    <div id="runout" hidden></div>
+    <div id="ended" class="ended" hidden></div>
+    <div id="view" class="view" hidden>
+      <div>
+        <div class="row tools">
+          <div class="seg" id="who" role="group" aria-label="Whose hands"></div>
+          <div class="seg" id="mode" role="group" aria-label="What to colour by"><button type="button" data-v="play">Play</button><button type="button" data-v="ev">EV</button><button type="button" data-v="range">Range</button></div>
+        </div>
+        <div id="grid" class="grid"></div>
+        <p id="gridnote" class="dim small"></p>
+      </div>
+      <div>
+        <div id="summary"></div>
+        <div id="detail"></div>
+      </div>
+    </div>
+    <p id="honest" class="dim small"></p>
+  </section>
+
+  <section id="setup" aria-label="Set up a spot">
+    <h2>Set up a spot</h2>
+    <label for="preset">Start from</label>
+    <select id="preset"></select>
+
+    <h3>Board</h3>
+    <p class="dim small" id="boardnote"></p>
+    <div id="deck" class="deck"></div>
+    <div class="row"><button type="button" id="rndflop">Random flop</button><button type="button" id="rndturn">Random turn</button><button type="button" id="rndriver">Random river</button><button type="button" id="clear">Clear</button></div>
+
+    <h3>Ranges</h3>
+    <div class="seg" id="side" role="group" aria-label="Whose range to edit"></div>
+    <label for="chart169">Fill from a chart</label>
+    <select id="chart169"></select>
+    <div class="row"><label for="weight">Paint at</label><input id="weight" type="range" min="0" max="100" step="5" value="100"><output id="weightout" for="weight">100%</output></div>
+    <div id="paint" class="grid paint"></div>
+    <p class="dim small" id="rangenote"></p>
+    <label for="rangetext">Or paste a range</label>
+    <textarea id="rangetext" rows="3" spellcheck="false" autocomplete="off"></textarea>
+
+    <h3>Money, in big blinds</h3>
+    <div class="two">
+      <label for="pot">Pot<input id="pot" inputmode="decimal"></label>
+      <label for="stack">Stack behind<input id="stack" inputmode="decimal"></label>
+    </div>
+    <h3>Bounty for winning the hand</h3>
+    <p class="dim small">Side money on top of the pot. At your game a win streak pays: pick each player's wins in a row so far, or type the amount.</p>
+    <div class="two" id="bounty"></div>
+
+    <h3>Bet sizes, % of the pot</h3>
+    <div id="sizes"></div>
+    <div class="two">
+      <label for="cap">Raises after a bet<select id="cap"><option value="0">none</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="98">no limit</option></select></label>
+      <label for="addallin">Offer all-in up to<select id="addallin"><option value="0">never</option><option value="1.5">1.5 pots</option><option value="3">3 pots</option><option value="1000">always</option></select></label>
+    </div>
+    <label for="target">Stop when solved to</label>
+    <select id="target"><option value="1">1% of the pot (quick look)</option><option value="0.5">0.5% of the pot</option><option value="0.3">0.3% of the pot</option><option value="0.1">0.1% of the pot (slow)</option></select>
+    <p id="fit" class="fit" aria-live="polite"></p>
+    <div id="cuts"></div>
+    <button id="go" class="go" type="button">Solve</button>
+  </section>
+</main>
+
+<section class="rules"><div class="in">
+  <h2>For hands already played</h2>
+  <p>This is a study tool. ClubWPT and PokerNow games do not allow solver help during a live hand. Bring the hand here after it is over.</p>
+</div></section>
+
+<section class="status" id="good"><div class="in">
+  <h2>How good is it</h2>
+  <p id="headline"></p>
+  <table class="stack" id="scores"><thead></thead><tbody></tbody></table>
+  <p class="dim small" id="updated"></p>
+</div></section>
+<section class="status" id="needed"><div class="in">
+  <h2>Needed from you</h2>
+  <ol id="asks"></ol>
+</div></section>
+
+<script src="presets.js"></script>
+<script src="client.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

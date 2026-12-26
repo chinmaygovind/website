@@ -53,28 +53,48 @@ struct Arena {  // zeroed, page-backed, freed as one
   Arena() {} Arena(const Arena&) = delete; Arena& operator=(const Arena&) = delete; ~Arena() { clear(); }
 };
 
+// Threads claim items one at a time, and a run ends when the items are done, not
+// when every thread has reported in: on a busy machine a thread can be asleep for
+// longer than the whole job takes, and nobody waits for it.
 struct Pool {
-  int n; std::function<void(int, int)> f; std::atomic<int> next{0}, left{0}, gen{0}; int total = 0; bool stop = false; vector<std::thread> th;
+  int n; std::function<void(int, int)> f; std::atomic<uint64_t> next{0};  // run number in the high half, next item in the low
+  std::atomic<int> total{0}, done{0}; std::atomic<uint32_t> gen{0}; bool stop = false; vector<std::thread> th;
   explicit Pool(int k) : n(k) {
 #ifndef __wasm__
     for (int i = 1; i < n; i++) th.emplace_back([this, i] {
-      for (int g = 0;;) {
-        for (int s = 0; gen.load(std::memory_order_acquire) == g && s < 20000; s++) __builtin_ia32_pause();
+      for (uint32_t g = 0;;) {
+        for (int s = 0; gen.load(std::memory_order_acquire) == g && s < 4000; s++) relax();
         gen.wait(g); g = gen.load(); if (stop) return;
-        work(i); if (left.fetch_sub(1) == 1) left.notify_all();
+        work(i, g);
       }
     });
 #endif
   }
-  void work(int id) { for (int i; (i = next.fetch_add(1)) < total;) f(i, id); }
-  void run(int k, std::function<void(int, int)> g) {
-    f = g; total = k; next = 0; left = n - 1;
-#ifndef __wasm__
-    if (n > 1) { gen.fetch_add(1); gen.notify_all(); }
+  static void relax() {
+#if defined(__x86_64__)
+    __builtin_ia32_pause();
 #endif
-    work(0);
+  }
+  void work(int id, uint32_t g) {
+    for (uint64_t s = next.load();;) {
+      int k = total.load(); if (uint32_t(s >> 32) != g || int(uint32_t(s)) >= k) return;
+      if (!next.compare_exchange_weak(s, s + 1)) continue;  // a new run would have changed the high half
+      f(int(uint32_t(s)), id); if (done.fetch_add(1) + 1 == k) done.notify_all();
+      s = next.load();
+    }
+  }
+  void run(int k, std::function<void(int, int)> h) {
+    if (!k) return;
+    uint32_t g = gen.load() + 1; next = uint64_t(g) << 32 | 0x7fffffffu;  // closed until everything below is in place
+    f = h; done = 0; total = k; next = uint64_t(g) << 32;
 #ifndef __wasm__
-    for (int l; (l = left.load());) left.wait(l);
+    if (n > 1) { gen = g; gen.notify_all(); } else gen = g;
+#else
+    gen = g;
+#endif
+    work(0, g);
+#ifndef __wasm__
+    for (int d, s = 0; (d = done.load()) < k; s++) if (s < 4000) relax(); else done.wait(d);
 #endif
   }
   ~Pool() {
@@ -274,21 +294,23 @@ struct Solver {
   // ---- terminals ----------------------------------------------------------
   // Lanes are betting lines, rows are hands.
   static void gather(const Lane* L, int k, const float* X, int stride, int n, vf* t) {
+    const float* one[W]; float f1[W]; struct More { int i; const float* p; float k; }; static thread_local vector<More> more; more.clear();
+    for (int i = 0; i < k; i++) { const auto& q = L[i].t; one[i] = X + (size_t)q[0].slot * stride; f1[i] = q[0].k; for (size_t z = 1; z < q.size(); z++) more.push_back({i, X + (size_t)q[z].slot * stride, q[z].k}); }
+    const More *m0 = more.data(), *m1 = m0 + more.size(); vf m[W], u[W];
     for (int j = 0; j < n; j += W) {
-      vf m[W];
-      for (int i = 0; i < W; i++) {
-        if (i >= k) { m[i] = vset(0); continue; }
-        const Term* q = L[i].t.data(); m[i] = ld(X + (size_t)q->slot * stride + j) * q->k;
-        for (size_t z = 1; z < L[i].t.size(); z++) m[i] += ld(X + (size_t)q[z].slot * stride + j) * q[z].k;
-      }
-      transpose(m); for (int i = 0; i < W; i++) t[j + i] = m[i];
+      int i = 0; for (; i < k; i++) m[i] = ld(one[i] + j) * f1[i];
+      for (; i < W; i++) m[i] = vset(0);
+      for (const More* q = m0; q < m1; q++) m[q->i] += ld(q->p + j) * q->k;
+      const vf* r = transpose(m, u); for (i = 0; i < W; i++) t[j + i] = r[i];
     }
     t[n] = vset(0);
   }
   static void spread(const Lane* L, int k, const vf* y, float* V, int stride, int n) {
+    float* o[W]; for (int i = 0; i < k; i++) o[i] = V + (size_t)L[i].v * stride;
+    vf m[W], u[W];
     for (int j = 0; j < n; j += W) {
-      vf m[W]; for (int i = 0; i < W; i++) m[i] = y[j + i];
-      transpose(m); for (int i = 0; i < k; i++) { float* o = V + (size_t)L[i].v * stride + j; st(o, ld(o) + m[i]); }
+      for (int i = 0; i < W; i++) m[i] = y[j + i];
+      const vf* r = transpose(m, u); for (int i = 0; i < k; i++) st(o[i] + j, ld(o[i] + j) + r[i]);
     }
   }
   static void folds(const Board& b, int p, const Lane* L, int k, const float* X, float* V, vf* t, vf* y) {
@@ -363,15 +385,20 @@ struct Solver {
     float* v = V + (size_t)o.first * n; float* out = V + (size_t)o.v * n; vf s[NA ? NA : na];
     if (M == BEST) { for (int j = 0; j < n; j += W) { vf x = ld(v + j); for (int a = 1; a < na; a++) x = vmax(x, ld(v + (size_t)a * n + j)); st(out + j, ld(out + j) + x); } return; }
     if (M == AVG) { for (int j = 0; j < n; j += W) { match<NA>(b.Q + off, na, j, s); vf x = vset(0); for (int a = 0; a < na; a++) x += s[a] * ld(v + (size_t)a * n + j); st(out + j, ld(out + j) + x); } return; }
-    int16_t* R = b.R + off; vf dm = vset(0);
+    // Read once: the strategy, the value and the new regrets come out of one pass, and are packed in a second.
+    int16_t* R = b.R + off; vf mx = vset(0), dp = vset(pd * b.rs[k]), dn = vset(nd * b.rs[k]), even = vset(1.f / na);
     for (int j = 0; j < n; j += W) {
       ahead(R + ((ptrdiff_t)j - n) * na, na);
-      match<NA>(R, na, j, s); vf x = vset(0); for (int a = 0; a < na; a++) x += s[a] * ld(v + (size_t)a * n + j);
-      st(out + j, ld(out + j) + x); for (int a = 0; a < na; a++) { vf d = ld(v + (size_t)a * n + j) - x; dm = vmax(dm, vabs(d)); st(v + (size_t)a * n + j, d); }
+      const int16_t* q = R + (size_t)j * na; vf t = vset(0), r[NA ? NA : na], x = vset(0);
+      for (int a = 0; a < na; a++) { r[a] = lds(q + a * W); s[a] = vmax(r[a], vset(0)); t += s[a]; }
+      vi z = t > 0.f; vf inv = 1.f / (z ? t : vset(1)), u = z ? vset(0) : even;
+      for (int a = 0; a < na; a++) x += (s[a] * inv + u) * ld(v + (size_t)a * n + j);
+      st(out + j, ld(out + j) + x);
+      for (int a = 0; a < na; a++) { vf y = r[a] * (r[a] > 0.f ? dp : dn) + (ld(v + (size_t)a * n + j) - x); mx = vmax(mx, vabs(y)); st(v + (size_t)a * n + j, y); }
     }
-    float top = std::max(pd, nd) * b.rm[k] + hmax(dm), enc = top > 0 ? 32767.f / top : 0; vf mx = vset(0), dp = vset(pd * b.rs[k]), dn = vset(nd * b.rs[k]), en = vset(enc);
-    for (int j = 0; j < n; j += W) for (int a = 0; a < na; a++) { int16_t* q = R + (size_t)j * na + a * W; vf r = lds(q); r = r * (r > 0.f ? dp : dn) + ld(v + (size_t)a * n + j); mx = vmax(mx, vabs(r)); sts(q, r * en); }
-    b.rm[k] = hmax(mx); b.rs[k] = top > 0 ? top / 32767.f : 0;
+    float top = hmax(mx); vf en = vset(top > 0 ? 32767.f / top : 0);
+    for (int j = 0; j < n; j += W) for (int a = 0; a < na; a++) sts(R + (size_t)j * na + a * W, ld(v + (size_t)a * n + j) * en);
+    b.rs[k] = top / 32767.f;
   }
 
   // ---- a street ------------------------------------------------------------

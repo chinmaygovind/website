@@ -12,10 +12,13 @@ static void dump(Solver& s, const string& path) {
   j += "\",\"hands\":["; for (int p = 0; p < 2; p++) { j += p ? ",[" : "["; for (size_t i = 0; i < s.H[p].size(); i++) j += (i ? ",\"" : "\"") + cardStr(s.H[p][i].a) + cardStr(s.H[p][i].b) + "\""; j += "]"; }
   j += "],\"weights\":["; for (int p = 0; p < 2; p++) { j += p ? ",[" : "["; for (size_t i = 0; i < s.H[p].size(); i++) { snprintf(buf, sizeof buf, "%s%.9g", i ? "," : "", s.H[p][i].w); j += buf; } j += "]"; }
   j += "],\"nodes\":["; vector<size_t> off(s.T.n.size()); size_t at = 0, reps[3] = {1, s.B[1].size(), s.B[2].size()}; const char* kn[] = {"act", "fold", "showdown", "chance"};
+  // The boards after an all-in are ours alone: the file says "allin" and stops there.
+  vector<int> id(s.T.n.size(), -1); int live = 0; { vector<bool> skip(s.T.n.size()); for (size_t i = 0; i < s.T.n.size(); i++) { if (!skip[i]) id[i] = live++; if (s.T.n[i].runout) for (int c : s.T.n[i].ch) skip[c] = true; } }
   for (size_t i = 0; i < s.T.n.size(); i++) {
+    if (id[i] < 0) continue;
     const Node& N = s.T.n[i]; snprintf(buf, sizeof buf, "%s{\"type\":\"%s\",\"player\":%d,\"street\":%d,\"c\":[%d,%d]", i ? "," : "", N.kind == CHANCE && N.runout ? "allin" : kn[N.kind], N.pl, N.lvl, N.c[0], N.c[1]); j += buf;
     if (N.kind == ACT) { off[i] = at; at += N.ch.size() * s.H[N.pl].size() * reps[N.lvl]; j += ",\"actions\":["; for (size_t a = 0; a < N.ch.size(); a++) { snprintf(buf, sizeof buf, "%s[\"%s\",%d]", a ? "," : "", N.name[a].c_str(), N.to[a]); j += buf; } snprintf(buf, sizeof buf, "],\"offset\":%zu", off[i]); j += buf; }
-    if (N.kind == ACT || (N.kind == CHANCE && !N.runout)) { j += ",\"children\":["; for (size_t a = 0; a < N.ch.size(); a++) { snprintf(buf, sizeof buf, "%s%d", a ? "," : "", N.ch[a]); j += buf; } j += "]"; }
+    if (N.kind == ACT || (N.kind == CHANCE && !N.runout)) { j += ",\"children\":["; for (size_t a = 0; a < N.ch.size(); a++) { snprintf(buf, sizeof buf, "%s%d", a ? "," : "", id[N.ch[a]]); j += buf; } j += "]"; }
     j += "}";
   }
   j += "]";

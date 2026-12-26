@@ -1,0 +1,16 @@
+{
+ "updated": "26 December 2026",
+ "headline": "The first version runs in this tab. A separately written checking program agrees with its accuracy on 14 public test spots. The race against the other two solvers has not been run yet.",
+ "columns": ["What", "This solver", "postflop-solver", "TexasSolver"],
+ "rows": [
+  ["Public test spots within 0.3% of the pot, by the separate checker", "14 of 14, worst 0.294%", "not tested", "not tested"],
+  ["Hidden test spots within 0.3% of the pot", "not measured yet", "not tested", "not tested"],
+  ["Wide-range flop solved to 0.3%, same machine", "not measured yet", "not measured yet", "not measured yet"],
+  ["Share of the trainer's decisions it prices", "not measured yet", "does not apply", "does not apply"]
+ ],
+ "needed": [
+  {"title": "Before charging anyone: your employer's rules", "detail": "Check that the outside-activity policy allows a paid product. Nothing else waits on this."},
+  {"title": "Later: free or paid, and the price", "detail": "Not needed until accounts and saved spots exist."},
+  {"title": "Later: access to the heads-up benchmarks", "detail": "Playing Slumbot and GTO Wizard's benchmark needs those two sites allowed in this project's network settings."}
+ ]
+}

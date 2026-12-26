@@ -80,7 +80,11 @@ bytes up to the next multiple of 64, then the data. JSON:
                {"type":"chance","street":0,"children":[9]}],
      "turns":  [{"card":"2c","rep":0,"perm":"cdhs"}, ...],
      "rivers": [{"turn":"2c","card":"3d","rep":5,"perm":"dchs"}, ...],
-     "turn_reps":36, "river_reps":1175}
+     "turn_reps":36, "river_reps":1429}
+
+An action is `fold`, `check`, `call`, `bet` or `raise`, or `allin` for a bet or
+raise of the whole stack. A size is worked out exactly, in decimal: 57% of 50 is
+28.5 and rounds to 29. `add_allin` and `force_allin` default to 0, `raise_cap` to 99.
 
 `street` counts from the board the spot starts on: 0 is the first street
 played. A node at depth 0 has one block, at depth 1 one per dealt card, at depth
