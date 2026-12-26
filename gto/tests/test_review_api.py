@@ -237,7 +237,22 @@ def test_one_fast_player_does_not_hold_everybody_up(client, monkeypatch, empty_q
     assert look(fast[1]).id == order[2], "his own hands go in the order he played them"
 
 
+def test_solving_gets_a_turn_while_hands_are_still_coming(
+        client, monkeypatch, empty_queue):
+    queue_up(client, monkeypatch, 2)
+    did = []
+    monkeypatch.setattr(price, "solvable", lambda t, hand: True)
+    monkeypatch.setattr(price, "solve_hand", lambda t, hand, **kw: did.append("solve"))
+    monkeypatch.setattr(gto_app, "PRICES_PER_SOLVE", 1)
+    monkeypatch.setattr(gto_app, "_priced_since", 0)
+    real = gto_app._price_job
+    monkeypatch.setattr(gto_app, "_price_job", lambda job: (did.append("price"), real(job)))
+    gto_app.start_review()
+    assert did == ["price", "solve", "price", "solve"]
+
+
 def test_everything_is_priced_before_anything_is_solved(client, monkeypatch, empty_queue):
+    monkeypatch.setattr(gto_app, "_priced_since", 0)
     queue_up(client, monkeypatch, 3)
     did = []
     monkeypatch.setattr(price, "solvable", lambda t, hand: True)
@@ -252,6 +267,7 @@ def test_a_player_who_has_moved_on_keeps_the_price_and_loses_the_solve(
         client, monkeypatch, empty_queue):
     tokens = queue_up(client, monkeypatch, gto_app.SOLVE_BEHIND + 2)
     solved = []
+    monkeypatch.setattr(gto_app, "PRICES_PER_SOLVE", 100)
     monkeypatch.setattr(price, "solvable", lambda t, hand: True)
     monkeypatch.setattr(price, "solve_hand", lambda t, hand, **kw: solved.append(1))
     gto_app.start_review()
@@ -265,6 +281,7 @@ def test_a_player_who_has_moved_on_keeps_the_price_and_loses_the_solve(
 def test_the_solving_starts_from_the_prices_already_found(client, monkeypatch, empty_queue):
     """Priced twice, a hand's numbers would move under the person reading them."""
     token, = queue_up(client, monkeypatch)
+    monkeypatch.setattr(gto_app, "_priced_since", 0)
     monkeypatch.setattr(price, "solvable", lambda t, hand: True)
     monkeypatch.setattr(price, "solve_hand", lambda t, hand, **kw: None)
     gto_app._mark_one()
@@ -335,3 +352,19 @@ def test_the_spots_go_out_and_no_answer_comes_back(client):
     for method in ("post", "put", "patch"):
         assert getattr(client, method)("/api/review/" + token + "/spots",
                                        json={"ev": 9}).status_code == 405
+
+
+def test_bad_settings_for_a_bot_are_ignored_or_refused():
+    key = gto_app.profiles.table(private=False)[0].key
+    good = [b.profile.vpip
+            for b in gto_app.opponents_for(None, {})]
+    for bad in ({key: 1}, {key: {"vpip": "abc"}}, {key: {"vpip": 1e9}}, {key: None}):
+        now = gto_app.opponents_for(None, {"profiles": bad})
+        assert [b.profile.vpip for b in now] == good
+    from werkzeug.exceptions import HTTPException
+    with gto_app.app.test_request_context():
+        assert gto_app.tuning_of({key: {"vpip": 30, "nonsense": 1}}) == {key: {"vpip": 30.0}}
+        for bad in ({key: 1}, {key: {"vpip": "abc"}}):
+            with pytest.raises(HTTPException) as no:
+                gto_app.tuning_of(bad)
+            assert no.value.get_response().status_code == 400

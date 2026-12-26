@@ -138,7 +138,8 @@ it waited, and fifteen waiting hands stopped every request for eight seconds. So
   owner is waiting its turn and is never stale**; an owner that has not touched
   the row for `REVIEW_STALE` is dead, and any worker takes it over, `REVIEW_TRIES`
   times. Only the owner may write, and never to a job that is `done`.
-- Everything waiting is priced before anything is solved. Players take turns, and
+- Pricing goes first, but after `PRICES_PER_SOLVE` prices a worker solves one, or
+  somebody playing flat out would keep everyone unsolved. Players take turns, and
   a hand `SOLVE_BEHIND` hands old is not solved at all: its prices stand.
 - `priced_json` carries the prices to the solving, so they do not move when the
   solution lands.

@@ -75,6 +75,8 @@ EXACT_TEXT = "exact against this table, not against equilibrium"
 MIXED_FLOOR = 0.20
 CORRECT_FLOOR = 0.75
 RARE_FLOOR = 0.02
+#: Below this a solution does not really play it, whatever the values say.
+RARELY = 0.05
 
 #: Big blinds an off-chart line has to be worth against this table before it is
 #: called an exploit rather than a rounding error. It reads in both directions:
@@ -105,6 +107,10 @@ _CHART_ACTION = {
 }
 
 
+def _no_minus_zero(text):
+    return text.replace("-0.00bb", "+0.00bb")
+
+
 class Line:
     """One labelled number or statement in a review.
 
@@ -117,7 +123,7 @@ class Line:
     def __init__(self, label, text, confidence, value=None, note=None,
                  chart=None, exact=False):
         self.label = label
-        self.text = text
+        self.text = _no_minus_zero(text)
         self.confidence = confidence
         self.value = value
         self.note = note
@@ -155,7 +161,7 @@ class DecisionReview:
             self.ev_bb, self.best_bb = price.mine.ev, price.best.ev
             self.priced_by = "model"
         self.verdict = verdict
-        self.headline = headline
+        self.headline = _no_minus_zero(headline)
         self.lines = lines
         self.loss_bb = loss_bb
 
@@ -1072,6 +1078,10 @@ def _solved_verdict(d, s, m):
                     f"{won} was worth {m.loss:.2f}bb more, so there was a read to "
                     f"take: it is only there while they play like this.", None)
         often = s.mine["hand"]
+        if often < RARELY and s.mine is not s.best:
+            return ("mixed", f"Close. Equilibrium almost never plays {did} with this "
+                             f"hand, but what that costs is less than the solution "
+                             f"can tell.", None)
         if MIXED_FLOOR <= often < CORRECT_FLOOR:
             return ("mixed", f"Fine - equilibrium plays this hand more than one way "
                              f"and {did} is one of them, {100 * often:.0f}% of the "
@@ -1079,6 +1089,13 @@ def _solved_verdict(d, s, m):
         return ("correct", f"Good. {did.capitalize()} is worth "
                            f"{s.mine['ev']:+.2f}bb in equilibrium and nothing beats "
                            f"it by more than the solution can tell.", None)
+    if s.mine["hand"] >= MIXED_FLOOR:
+        # It cannot be both what the solution does and a mistake. This hand is
+        # so rare in the range that the two never settled on each other.
+        return ("mixed", f"No verdict. The solution plays {did} "
+                         f"{100 * s.mine['hand']:.0f}% of the time with this hand and "
+                         f"also values it {s.loss:.2f}bb behind, so it has not "
+                         f"settled here.", None)
     if m.loss <= max(SIZING_FLOOR, 2 * m.error) and m.mine.ev > 0:
         return ("exploit",
                 f"Equilibrium gives up {s.loss:.2f}bb by {did}. Against this table "

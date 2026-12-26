@@ -168,7 +168,7 @@ def save_prefs(user, incoming):
         elif isinstance(default, float):
             settings[key] = number(value)
         elif isinstance(default, dict) and isinstance(value, dict):
-            settings[key] = value
+            settings[key] = tuning_of(value) if key == "profiles" else value
     settings["sb"] = max(1, min(100_000, settings["sb"]))
     settings["bb"] = max(settings["sb"], min(100_000, settings["bb"]))
     settings["buyin"] = max(settings["bb"] * 10, min(10_000_000, settings["buyin"]))
@@ -178,15 +178,37 @@ def save_prefs(user, incoming):
     return settings
 
 
+def tuning_of(value):
+    """The gear menu's changes to the bots, or a 400 for anything else.
+
+    It is saved and then read on every request, so one bad value here used to
+    lock the account out of its own table.
+    """
+    out = {}
+    for who, fields in value.items():
+        if not isinstance(fields, dict):
+            abort(refuse("a player's settings should be an object"))
+        out[str(who)] = {f: number(v) for f, v in fields.items()
+                         if f in profiles.Profile.FIELDS}
+    return out
+
+
 def opponents_for(user, prefs):
     """The five of them, tuned by anything the gear menu has changed."""
     people = profiles.table(private=is_owner(user))
     tuning = prefs.get("profiles") or {}
     out = []
     for p in people:
-        for field, value in (tuning.get(p.key) or {}).items():
+        mine = tuning.get(p.key)
+        plain = p.copy()
+        # What is stored may be older than the check on the way in.
+        for field, value in (mine if isinstance(mine, dict) else {}).items():
             if field in profiles.Profile.FIELDS:
                 setattr(p, field, value)
+        try:
+            p._check()
+        except (TypeError, ValueError):
+            p = plain
         out.append(bots.Bot(p, random.Random()))
     return out
 
@@ -953,6 +975,9 @@ _marker = None
 _marker_lock = threading.Lock()
 #: ``session_id -> when`` this worker last served it, for taking turns.
 _served = {}
+#: How many hands a worker prices before it solves one, while both are waiting.
+PRICES_PER_SOLVE = 4
+_priced_since = 0
 
 
 def start_review():
@@ -996,20 +1021,32 @@ def _mark_forever():
 def _mark_one():
     """One step for one hand. ``False`` if there was nothing to do.
 
-    Every waiting hand is priced against the table before any is solved: a price
-    is half a second and is most of what the player is waiting for, a solution is
-    ten seconds of it. One worker solves at a time, so the others keep pricing.
+    Pricing comes first: a price is half a second and is most of what the player
+    is waiting for, a solution is ten seconds of it. But not always first, or one
+    person playing flat out would mean nobody's hand was ever solved. One worker
+    solves at a time, so the others keep pricing.
     """
+    return (_solve_one() or _price_one() if _priced_since >= PRICES_PER_SOLVE
+            else _price_one() or _solve_one())
+
+
+def _price_one():
+    global _priced_since
     job = _claim("pending")
     if job:
+        _priced_since += 1
         _attempt(job, _price_job)
-        return True
+    return bool(job)
+
+
+def _solve_one():
+    global _priced_since
     with native.one_at_a_time(0) as mine:
         job = _claim("solving") if mine else None
         if job:
+            _priced_since = 0
             _attempt(job, _solve_job)
-            return True
-    return False
+    return bool(job)
 
 
 class _Job:

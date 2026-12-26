@@ -596,6 +596,27 @@ def test_exact_is_said_of_nothing_that_was_dealt_out():
             assert ("stimate" in said) != exact, (street, method)
 
 
+@pytest.mark.parametrize("hand, verdict, says", [
+    ([[0.97, 0.0], [0.03, 25.0]], "mixed", "has not settled"),
+    ([[0.03, 0.0], [0.97, 1.0]], "mixed", "almost never"),
+    ([[0.03, 1.0], [0.97, 0.0]], "correct", "nothing beats"),
+    ([[0.03, 0.0], [0.97, 50.0]], "error", "gives up 2.00bb"),
+])
+def test_a_verdict_never_argues_with_the_frequencies_beside_it(hand, verdict, says):
+    import price
+    d = decision("KsQh", street="turn", node=None, board=parse("Kd7c2s9h"),
+                 action="call", to_call=25, pot=50)
+    d.bb_chips = 25
+    step = {"off": 0, "took": 0, "actions": [["call", 25, 0.5], ["fold", 0, 0.5]],
+            "hand": hand}
+    s = price.Solved(step, {"exploit_pct": 0.1, "seconds": 1},
+                     price._Plan(50, "", "", None), 25, None)
+    m = _Priced([("fold", 0, 0), ("call", 0, -1.0)], "call", method="best", se=0.0)
+    got, headline, loss = review._solved_verdict(d, s, m)
+    assert got == verdict and says in headline
+    assert (loss is None) == (verdict != "error")
+
+
 def test_what_the_marks_say_is_true():
     """Three sentences that were not: "nothing was worth more" beside something
     worth more, a read with a cost in red, and two sentences run together."""

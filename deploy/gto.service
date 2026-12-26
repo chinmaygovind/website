@@ -15,7 +15,7 @@
 # what it was before there was one.
 #
 # GTO_SOLVE_MB (150) is a ceiling on that whole process, held by the kernel. If
-# the box runs short anyway the solver is the one to lose, and OOMPolicy=continue
+# the box runs short anyway and the kernel kills the solver, OOMPolicy=continue
 # below is what keeps that to one unsolved hand: the default for a service is to
 # stop all of it when any child is killed for memory.
 #
