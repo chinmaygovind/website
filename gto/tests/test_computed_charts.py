@@ -127,10 +127,12 @@ def test_no_chart_is_stretched_to_a_hand_it_is_not_about(table, line, pos):
     stakes with the bounty on, a squeeze: the marks these had before stand."""
     t, d = spot(line, pos, table=table)
     assert sp.find(t, d) is None
+    d.sb_chips, d.bb_chips = table.sb, table.bb
     was = review._chart_line(d)[1]
     got = review.review_decision(d, spot=sp.find(t, d))
     label = {x.label: x for x in got.lines}
-    assert "Preflop chart" not in label and label["Equilibrium"].text == was.text
+    assert "Preflop chart" not in label and label[was.label].text == was.text
+    assert was.label != "Equilibrium" and "quilibrium" not in got.headline
 
 
 @needs_charts

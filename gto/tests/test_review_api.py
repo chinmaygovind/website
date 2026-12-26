@@ -25,8 +25,10 @@ from models import GtoDecision, GtoReview, db                  # noqa: E402
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     monkeypatch.setenv("GTO_REVIEW_INLINE", "1")
+    # The solving slot is one per machine, and another run of these tests has it.
+    monkeypatch.setattr(native, "LOCK", str(tmp_path / "gtoprice.lock"))
     quick = price.price_hand
     monkeypatch.setattr(price, "price_hand",
                         lambda t, **kw: quick(t, **{"boards": 30, "walk": 0.02, **kw}))
@@ -216,7 +218,8 @@ def test_nothing_is_held_while_a_hand_is_worked_out(client, monkeypatch, empty_q
     for _ in range(3):
         gto_app.start_review()
     until = time.monotonic() + 60
-    while (any(look(t).status != "done" for t in tokens)
+    # Looking at a row takes a connection too, so not until all six were counted.
+    while ((len(held) < len(tokens) or any(look(t).status != "done" for t in tokens))
            and time.monotonic() < until):
         time.sleep(0.05)
     assert all(look(t).status == "done" for t in tokens)

@@ -168,9 +168,8 @@ struct Spot2 { int call, pot, opps, street; bool pos, aggr; };  // what a bot is
 
 // The chance of each thing a bot can do with each of m holdings. Four rows of m:
 // fold (or check), call, and the two raises (or bets) by which size it reaches for.
-static void respond(const Bot& b, const Read& R, const Spot2& s, const uint16_t* id, int m, float* F, float* C, float* U, float* D) {
+static void respond(const Bot& b, const Spot2& s, const float* lg, const float* ou, int m, float* F, float* C, float* U, float* D) {
   auto c01 = [](float x) { return x <= 0 ? 0.f : x >= 1 ? 1.f : x; };
-  float lg[1326], ou[1326]; for (int i = 0; i < m; i++) lg[i] = R.lg[id[i]], ou[i] = R.outs[id[i]];
   if (s.call > 0) {
     float k = std::max(1, s.opps) + std::min(1.8f, .60f + .90f * ((float)s.call / std::max(s.pot, 1))), req = (float)s.call / (s.pot + s.call), up = c01(.45f * b.aggr), bl = s.pos ? c01(.18f * b.bluff) : 0, per = s.street == 1 ? .04f : .02f, cut = logf(.90f) / k;
 #pragma clang loop vectorize(enable)
@@ -184,6 +183,9 @@ static void respond(const Bot& b, const Read& R, const Spot2& s, const uint16_t*
 #pragma clang loop vectorize(enable)
     for (int i = 0; i < m; i++) { bool big = lg[i] > cut; float x = big ? v : ou[i] >= 4 ? q1 : q2; F[i] = 1 - x; C[i] = 0; U[i] = big ? x : 0; D[i] = big ? 0 : x; }
   }
+}
+static void respond(const Bot& b, const Read& R, const Spot2& s, const uint16_t* id, int m, float* F, float* C, float* U, float* D) {
+  float lg[1326], ou[1326]; for (int i = 0; i < m; i++) lg[i] = R.lg[id[i]], ou[i] = R.outs[id[i]]; respond(b, s, lg, ou, m, F, C, U, D);
 }
 // What the size it reaches for comes to, at the average of its jitter.
 static int betTo(const Table& t, int i, float wet, bool big, bool facing) {

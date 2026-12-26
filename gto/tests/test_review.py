@@ -65,6 +65,75 @@ def marks(r):
 # ------------------------------------------------------------ labelling
 
 
+def _open(to, bb=25):
+    return [{"street": "preflop", "action": "raise", "to": int(to * bb)}]
+
+
+def _own_game(**kw):
+    """A hand of the published charts' own game: six players, 100bb, half a small
+    blind, no bounty. ``kw`` takes it somewhere else."""
+    bounty_on = kw.pop("bounty_on", False)
+    base = dict(depth_bb=100.0, sb_chips=12, actions_before=[])
+    d = decision(kw.pop("hole", "AsAh"), **{**base, **kw})
+    return review.review_decision(d, bounty_on=bounty_on)
+
+
+@pytest.mark.parametrize("change, said", [
+    (dict(seats=5), "five players"), (dict(sb_chips=25), "equal blinds"),
+    (dict(bounty_on=True), "the bounty on"), (dict(depth_bb=200.0), "a stack of 200bb"),
+    (dict(depth_bb=60.0), "a stack of 60bb"),
+    (dict(node=("vs_rfi", "UTG"), actions_before=_open(4)), "an open to 4.0bb"),
+    (dict(sb_chips=None), "equal blinds")])
+@pytest.mark.parametrize("action", ["raise", "fold", "call"])
+def test_a_chart_is_equilibrium_only_for_its_own_game(change, said, action):
+    kw = dict(change)
+    own = {k: v for k, v in dict(node=kw.get("node", ("rfi",)), position="CO",
+                                 actions_before=_open(2.5) if "node" in kw else []).items()}
+    r = _own_game(action=action, **own)
+    line = marks(r)["Equilibrium"]
+    assert line.confidence == "solver" and "Published chart" not in marks(r)
+
+    r = _own_game(action=action, **{**own, **kw})
+    line = marks(r)["Published chart"]
+    assert "quilibrium" not in r.headline and "Equilibrium" not in marks(r)
+    assert line.confidence in ("derived", "heuristic")
+    text = line.to_dict()
+    assert "quilibrium" not in text["confidence_text"] + text["text"] + (text["note"] or "")
+    assert text["note"].count("is for six players") == 1 and said in text["note"]
+
+
+def test_a_chart_nobody_published_is_not_called_published():
+    r = _own_game(position="SB", action="raise", sb_chips=25)
+    assert "The hand-set chart" in r.headline and "ublished" not in r.headline
+    assert "Chart set by hand" in marks(r)
+
+
+def test_a_half_blind_table_gets_the_charts_made_for_one():
+    """An equal small blind never folds when it is folded to. Half of one does."""
+    r = _own_game(position="SB", action="fold", hole="7s2h")
+    assert "No chart covers this spot" in marks(r)["Published chart"].text
+    wide = [c for c in ranges.CLASSES
+            if ranges.lookup(("rfi",), "CO", equal_blinds=True).freqs(c).get("raise", 0)
+            > ranges.lookup(("rfi",), "CO", equal_blinds=False).freqs(c).get("raise", 0) + .5]
+    hole = next(a + "s" + b + ("s" if k == "s" else "h") for a, b, k in
+                (x + "o" if len(x) == 2 else x for x in wide))
+    assert _own_game(hole=hole, action="raise").verdict == "error"
+    assert _own_game(hole=hole, action="raise", sb_chips=25).verdict == "correct"
+
+
+def test_not_at_all_is_not_said_beside_a_frequency():
+    line = "With {} here it plays"
+    for c in ranges.CLASSES:
+        chart = ranges.lookup(("vs_rfi", "UTG"), "BTN", equal_blinds=False)
+        f = chart.freqs(c)
+        for did, act in (("fold", "fold"), ("call", "call"), ("raise", "3bet")):
+            hole = c[0] + "s" + c[1] + ("s" if c.endswith("s") else "h")
+            r = _own_game(hole=hole, node=("vs_rfi", "UTG"), position="BTN", action=did,
+                          actions_before=_open(2.5))
+            if " at all" in r.headline or " never " in r.headline.replace("almost never", ""):
+                assert f.get(act, 0) < .005, (line.format(c), r.headline)
+
+
 def test_every_confidence_is_one_of_the_five():
     """The scheme is worthless if a sixth label can leak in unnoticed."""
     rng = random.Random(1)
@@ -98,7 +167,7 @@ def test_the_equal_blind_small_blind_is_marked_heuristic():
     d = decision("KsJd", position="SB", node=("rfi",), action="raise",
                  amount=75, to_call=12)
     r = review.review_decision(d)
-    assert marks(r)["Equilibrium"].confidence == "heuristic"
+    assert marks(r)["Chart set by hand"].confidence == "heuristic"
 
 
 def test_depth_does_not_launder_the_heuristic_into_a_derived_one():
@@ -109,13 +178,13 @@ def test_depth_does_not_launder_the_heuristic_into_a_derived_one():
     deep = decision("KsJd", position="SB", node=("rfi",), depth_bb=300.0,
                     action="raise", amount=75, to_call=12)
     for d in (shallow, deep):
-        assert marks(review.review_decision(d))["Equilibrium"].confidence == "heuristic"
+        assert marks(review.review_decision(d))["Chart set by hand"].confidence == "heuristic"
 
 
 def test_an_uncharted_node_says_so_rather_than_guessing():
     d = decision("6s5s", node=("limped",), action="call")
     r = review.review_decision(d)
-    line = marks(r)["Equilibrium"]
+    line = marks(r)["Published chart"]
     assert line.confidence == "model"
     assert "not solved" in line.text or "No chart" in line.text
     assert r.verdict == "unpriced"

@@ -521,10 +521,10 @@ async function act(a) {
 /* ---------------------------------------------------------------- review */
 
 const SOURCES = [
-  ["solver", "from a published solved equilibrium"],
+  ["solver", "from a published solved equilibrium, for this very game"],
   ["solved", "solved here: a simplified game, to the accuracy it states"],
   ["derived", "a solved range, moved for a stated reason"],
-  ["heuristic", "a starting point with no proof behind it: set by hand, or computed for this game by self-play"],
+  ["heuristic", "a starting point with no proof behind it: set by hand, computed for this game by self-play, or a published chart for another game used as it stands"],
   ["model", "against these five, not against equilibrium: counted exactly on a heads-up turn or river, an estimate anywhere else"],
   ["arithmetic", "true by definition"],
 ];

@@ -41,7 +41,7 @@ static string holding(int i) { return cardStr(PT.a[i]) + cardStr(PT.b[i]); }
 static void rangeText(const Vec& w) { float m = 0; for (float x : w) m = std::max(m, x); bool first = true; putchar('"'); for (int i = 0; i < 1326; i++) if (w[i] > m * 1e-4f) { printf("%s%s:%.4g", first ? "" : ",", holding(i).c_str(), w[i] / m); first = false; } putchar('"'); }
 
 static int cmdTable() {
-  Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 1500}, {"each", 8}, {"time", .5}, {"walk", .7}, {"turns", 47}, {"rivers", 10}, {"best", 1}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
+  Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 1500}, {"each", 8}, {"time", .5}, {"walk", 10}, {"best", 1}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
   Table t = g.start; vector<Vec> r(6), think; int full[5] = {-1, -1, -1, -1, -1}; for (int i = 0; i < 5; i++) full[i] = i < (int)g.board.size() ? g.board[i] : -1;
   uint16_t all[1326]; for (int i = 0; i < 1326; i++) all[i] = i;
   for (int i = 0; i < t.n; i++) if (g.bot[i].on) { r[i].assign(1326, 1); for (int j = 0; j < 1326; j++) for (int c : g.hc) if (PT.a[j] == c || PT.b[j] == c) r[i][j] = 0; }
@@ -56,7 +56,7 @@ static int cmdTable() {
       vector<Move> v = g.menu(t, kind, to, true); for (auto& m : v) m.yours = m.kind == kind && (kind < BET_ || m.to == to);
       if (kind >= BET_) for (auto& m : v) if (m.kind >= BET_ && m.to == to) m.yours = true;
       double eqAll = -1, a = price::clock_(); int trials = 0; bool one = foes == 1 && t.street && opt["best"]; vector<double> gap; int b[6] = {-1, -1, -1, -1, -1, -1}; for (int q = 0; q < known; q++) b[q] = full[q];
-      if (one) { g.best(t, b, r[foe], foe, v, (int)opt["turns"], (int)opt["rivers"], opt["walk"]), trials = g.runouts; for (auto& m : v) gap.push_back(m.se); }
+      if (one) { g.best(t, b, r[foe], foe, v, opt["walk"]), trials = g.runouts; for (auto& m : v) gap.push_back(m.se); }
       else { g.start0 = t.stack[i]; trials = g.play(t, b, known, r.data(), think.data(), v, (int)opt["boards"], (int)opt["each"], opt["time"], eqAll); gap = g.gapse; }
       printf("%s{\"act\":%zu,\"street\":%d,\"method\":\"%s\",\"trials\":%d,\"ms\":%.1f,\"moves\":[", first ? "" : ",", k, t.street, one ? "best" : "play", trials, (price::clock_() - a) * 1e3); first = false;
       for (size_t m = 0; m < v.size(); m++) printf("%s[\"%s\",%d,%s,%.3f,%.3f,%.3f]", m ? "," : "", KIND[v[m].kind], v[m].to, v[m].yours ? "true" : "false", v[m].ev, v[m].se, gap[m]);

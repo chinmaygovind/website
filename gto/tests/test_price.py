@@ -255,26 +255,80 @@ def test_the_best_line_beats_the_stated_policy():
     assert checked
 
 
-@pytest.mark.parametrize("seed", [46, 192, 318, 338, 442, 556])
-def test_a_sampled_flop_comes_out_near_the_whole_one(seed):
-    """A flop is walked over some of its runouts and corrected for the ones drawn.
-    The correction once ran away on a small sample, and an equity counted on ten
-    runouts was handed out as the exact one: these hands were 17 to 88bb wrong."""
+def _called_down(seed, streets=("preflop",)):
+    """A dealt hand where the hero calls on ``streets`` and folds to a bet after."""
     t = priced_share.new_table(random.Random(seed), seats=6)
     t.new_hand()
     while not t.hand.complete:
         owed = t.hand.call_amount(0)
         t.hero_act({"action": "check" if owed <= 0 else "call"
-                    if t.hand.street == "preflop" and owed <= 200 else "fold"})
-    req, checked = spots.table_request(t), 0
-    for a, b in zip(native.run("table", req, 60)["decisions"],
-                    native.run("table", req + "set walk 60\nset rivers 46\n", 120)["decisions"]):
-        if a["street"] == 1 and a["method"] == "best":
-            assert b["trials"] == 47 * 46
+                    if t.hand.street in streets and owed <= 200 else "fold"})
+    return t
+
+
+def _flops(answer, method):
+    return [d for d in answer["decisions"] if d["street"] == 1 and d["method"] == method]
+
+
+@pytest.mark.parametrize("seed", [46, 192, 318, 338, 442, 556])
+def test_a_flop_is_walked_whole_and_a_sampled_one_owns_its_error(seed):
+    """Every one of the 47 x 46 ways it can end, so there is no error to state. These
+    hands were once 17 to 88bb wrong with a tenth of a blind stated. Where there is no
+    time for all of them the ones drawn say how far out they may be."""
+    req = spots.table_request(_called_down(seed))
+    whole = _flops(native.run("table", req, 60), "best")
+    rough = _flops(native.run("table", req + "set walk 0\n", 60), "best")
+    assert whole
+    for a, b in zip(whole, rough):
+        assert a["trials"] == 47 * 46 and b["trials"] == 36
+        for x, y in zip(a["moves"], b["moves"]):
+            assert x[4] == 0
+            assert abs(x[3] - y[3]) <= 5 * y[4] + 0.05 * a["pot"], (x, y)
+
+
+def test_the_suits_a_hand_is_dealt_in_do_not_matter():
+    """The walk counts cards nobody can tell apart once. Renaming the suits of the
+    whole hand changes which those are and may not change an answer."""
+    seen = 0
+    for seed in (192, 338, 556):
+        req = spots.table_request(_called_down(seed))
+        want = _flops(native.run("table", req, 60), "best")
+        for to in ("dhsc", "hscd"):
+            other = "\n".join(
+                x if not x.startswith(("hole", "board")) else x.split(" ")[0] + " " + "".join(
+                    to["cdhs".index(c)] if k % 2 else c
+                    for k, c in enumerate(x.split(" ")[1]))
+                for x in req.splitlines()) + "\n"
+            for a, b in zip(want, _flops(native.run("table", other, 60), "best")):
+                for x, y in zip(a["moves"], b["moves"]):
+                    assert x[3] == pytest.approx(y[3], abs=0.02)
+                    seen += 1
+    assert seen > 20
+
+
+@pytest.mark.parametrize("seed", [25, 27, 62, 88])
+def test_a_dealt_out_price_repeats_within_its_error(seed):
+    """Several people left, dealt again with other dice. The hero's own equity on the
+    board in front of him used to be one rough guess behind every deal, and these
+    hands came back 6 to 8 stated errors apart."""
+    req = (spots.table_request(_called_down(seed, ("preflop", "flop")))
+           + "set boards 1200\nset time 5\nset walk 0\n")
+    runs = [native.run("table", req + f"set seed {k}\n", 60)["decisions"] for k in (1, 2, 3)]
+    seen = 0
+    for one, two in ((0, 1), (0, 2), (1, 2)):
+        for a, b in zip(runs[one], runs[two]):
+            if a["method"] != "play" or a["street"] == 0:
+                continue
             for x, y in zip(a["moves"], b["moves"]):
-                assert abs(x[3] - y[3]) < 3 * t.bb + 0.1 * a["pot"], (x, y)
-            checked += 1
-    assert checked
+                assert abs(x[3] - y[3]) <= 4.5 * (x[4] ** 2 + y[4] ** 2) ** 0.5 + 0.01
+                seen += 1
+    assert seen
+
+
+def test_deals_that_all_collide_are_an_answer_and_not_a_crash():
+    """``price.questions`` asks for one board, only to have the ranges."""
+    req = spots.table_request(_called_down(72, ("preflop", "flop")))
+    assert native.run("table", req + "set boards 1\nset walk 0\n", 60)
 
 
 # ------------------------------------------------- the solver

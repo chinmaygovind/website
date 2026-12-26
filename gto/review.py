@@ -4,7 +4,10 @@ Every line the review prints carries **where its number came from**, because
 they do not all come from the same place and they are not all equally good:
 
 ``solver``
-    Read off a published equilibrium solution. Preflop only.
+    Read off a published equilibrium solution, for a hand that is that solution's own
+    game: six players, 100bb, half a small blind, no bounty. Only then, and for a
+    solved street, does the page say equilibrium. The same chart on any other hand is
+    "the published chart", and the note says what it was made for.
 ``derived``
     A solved range moved by a stated argument - the equal blinds, or the stack
     depth. The argument is printed with it.
@@ -458,24 +461,71 @@ def _computed_mark(c, crude, m):
     return verdict, headline, loss, (c.evs[c.mine], c.evs[c.ranked[0]])
 
 
+#: How far from 100bb a hand can be and still be the published charts' own game.
+PUBLISHED_DEPTH = 20
+
+
+def _not_its_game(d):
+    """What the hand had that the published charts' game does not, in words.
+
+    They are for six players, 100bb, a small blind of half a big blind, a 2.5bb open
+    and no bounty. Nothing to say means the hand is theirs, and only then is what they
+    do equilibrium.
+    """
+    out, bb = [], getattr(d, "bb_chips", None) or 25
+    sb = getattr(d, "sb_chips", None)
+    if d.seats != 6:
+        out.append({5: "five players", 4: "four players", 3: "three players",
+                    2: "two players"}.get(d.seats, f"{d.seats} players"))
+    if sb is None or sb == bb:
+        out.append("equal blinds")
+    elif 2 * sb != bb and 2 * sb + 1 != bb and 2 * sb - 1 != bb:
+        out.append(f"a small blind of {sb / bb:.2g}bb")
+    if abs(d.depth_bb - 100) > PUBLISHED_DEPTH:
+        out.append(f"a stack of {d.depth_bb:.0f}bb")
+    opened = next((a["to"] / bb for a in getattr(d, "actions_before", None) or ()
+                   if a["street"] == "preflop" and a["action"] == "raise"), None)
+    if opened and abs(opened - 2.5) > solved_preflop.SIZE_LIMIT * 2.5:
+        out.append(f"an open to {opened:.1f}bb")
+    if getattr(d, "bounty_on", True):
+        out.append("the bounty on")
+    return out
+
+
+def _chart_name(chart, other):
+    """``(title, subject)`` for a chart from ``ranges.py``: what it may be called."""
+    if chart.confidence == "heuristic":
+        return "Chart set by hand", "The hand-set chart"
+    if other:
+        return "Published chart", "The published chart"
+    return "Equilibrium", "Equilibrium"
+
+
+def _mid(who):
+    """The subject of a sentence, part way through one."""
+    return who[0].lower() + who[1:]
+
+
 def _chart_line(d):
-    """What equilibrium does with this hand here, or why there is no answer."""
+    """What the chart in ``ranges.py`` does with this hand, or why there is none."""
     if d.street != "preflop" or d.node is None:
         return None, None
     if d.node[0] not in _CHART_ACTION:
         return None, Line(
-            "Equilibrium",
+            "Published chart",
             "No chart covers this node. Limped and multiway preflop pots are "
-            "not solved anywhere, so there is no equilibrium answer to give you "
-            "- the numbers below are against this table instead.",
+            "not solved anywhere, so the numbers below are against this table "
+            "instead.",
             "model")
 
-    chart = ranges.lookup(d.node, d.position, seats=d.seats, depth_bb=d.depth_bb)
+    sb, bb = getattr(d, "sb_chips", None), getattr(d, "bb_chips", None)
+    chart = ranges.lookup(d.node, d.position, seats=d.seats, depth_bb=d.depth_bb,
+                          equal_blinds=sb is None or not bb or sb >= bb)
     if chart is None:
         return None, Line(
-            "Equilibrium",
-            "No chart covers this spot, so nothing here is claiming to be "
-            "equilibrium.", "model")
+            "Published chart",
+            "No chart covers this spot. The numbers below are against this table.",
+            "model")
 
     cls = hole_class(d.hole)
     freqs = chart.freqs(cls)
@@ -493,9 +543,21 @@ def _chart_line(d):
     # the time, since `mixed` is 20% to 75% and the top action is usually in it.
     other = next(((a, v) for a, v in ordered if a != mine), (best, best_freq))
 
-    line = Line("Equilibrium", f"With {cls} here it plays: {parts}.",
-                chart.confidence, value=took, note=note)
-    return (mine, took, best, best_freq, chart, other), line
+    elsewhere = _not_its_game(d)
+    title, who = _chart_name(chart, elsewhere)
+    label, source = chart.confidence, None
+    if title == "Published chart":
+        had = ", ".join(elsewhere[:-1]) + " and " * (len(elsewhere) > 1) + elsewhere[-1]
+        moved = label == "derived"
+        note = (f"The published chart is for six players, 100bb, a small blind of half a "
+                f"big blind, a 2.5bb open and no bounty. This hand had {had}, so it is a "
+                f"starting point here." + (f" {note}" if note else ""))
+        label = "derived" if moved else "heuristic"
+        source = ("a published chart for another game, moved toward this one"
+                  if moved else "a published chart for another game, used as it stands")
+    line = Line(title, f"With {cls} here it plays: {parts}.", label, value=took,
+                note=note, source=source)
+    return (mine, took, best, best_freq, chart, other, who), line
 
 
 class _Model:
@@ -924,11 +986,13 @@ def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25, computed=
     missed_one = ev_bb is not None and ev_bb > EXPLOIT_FLOOR and d.action == "fold"
 
     if chart_bits:
-        mine, took, best, best_freq, chart, other = chart_bits
+        mine, took, best, best_freq, chart, other, who = chart_bits
+        # "Not at all" beside a line that says 1% would be wrong.
+        never = took is not None and took < 0.005
         if mine is None:
             return ("unpriced",
-                    f"Limping is not in the chart, so there is no equilibrium "
-                    f"mark for it. See what it was worth against this table.",
+                    f"Limping is not in the chart, so it has no mark to "
+                    f"give it. See what it was worth against this table.",
                     None)
         if took >= CORRECT_FLOOR:
             # **An exploit needs the chart to actually disagree, and that is
@@ -942,18 +1006,18 @@ def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25, computed=
             # as a read, with a "but" joining two clauses that agreed.
             if missed_one:
                 return ("exploit",
-                        f"Equilibrium {mine}s this {took * 100:.0f}% of the "
+                        f"{who} {mine}s this {took * 100:.0f}% of the "
                         f"time too, so folding is no mistake. Against these "
                         f"ranges calling comes out at {ev_bb:+.2f}bb if it is "
-                        f"simply shown down. The chart assumes the opener is at "
-                        f"equilibrium and these five are not, so that is a read "
+                        f"simply shown down. The chart assumes an opener who "
+                        f"plays by it and these five do not, so that is a read "
                         f"rather than a correction. It stops being true against "
                         f"a tighter table.",
                         None)
-            return ("correct", f"Standard. Equilibrium {best}s this "
+            return ("correct", f"Standard. {who} {best}s this "
                                f"{best_freq * 100:.0f}% of the time.", None)
         if took >= MIXED_FLOOR:
-            return ("mixed", f"Fine - this is a hand equilibrium plays more "
+            return ("mixed", f"Fine. {who} plays this hand more "
                              f"than one way. It {mine}s {took * 100:.0f}% and "
                              f"{other[0]}s {other[1] * 100:.0f}%.", None)
         # **Equilibrium and this table can disagree, and when they do that is
@@ -966,26 +1030,28 @@ def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25, computed=
         if took >= RARE_FLOOR:
             if took_one:
                 return ("exploit",
-                        f"Equilibrium {mine}s this only {took * 100:.0f}% of the "
+                        f"{who} {mine}s this only {took * 100:.0f}% of the "
                         f"time - but against these ranges it is worth "
                         f"{ev_bb:+.2f}bb, so it is an exploit rather than a "
                         f"mistake. The profit is in the read, not in the hand: "
                         f"it lasts exactly as long as they keep playing that "
                         f"range.",
                         None)
-            return ("thin", f"Thin. Equilibrium {mine}s only "
+            return ("thin", f"Thin. {who} {mine}s only "
                             f"{took * 100:.0f}% here and mostly {best}s.",
                     _loss(ev_bb, d))
         if took_one:
             return ("exploit",
-                    f"Equilibrium never {mine}s this - it {best}s "
+                    f"{who} {'never' if never else 'almost never'} "
+                    f"{mine}s this - it {best}s "
                     f"{best_freq * 100:.0f}% of the time. Against these ranges "
                     f"it is still worth {ev_bb:+.2f}bb, so it is a read rather "
                     f"than an error - but it is only worth that against these "
                     f"ranges, and nothing here has checked what it is worth "
                     f"against anybody else.",
                     None)
-        return ("error", f"Equilibrium does not {mine} here at all - it {best}s "
+        return ("error", (f"{who} does not {mine} here at all" if never else
+                          f"{who} almost never {mine}s here") + f" - it {best}s "
                          f"{best_freq * 100:.0f}% of the time.", _loss(ev_bb, d))
 
     if ev_bb is None:
@@ -1073,7 +1139,8 @@ def _table_note(m, street):
                "played against him. His strategy is a known function, so what he "
                "does with each hand he can still have is worked out rather than "
                "sampled, and so is which hands those are. ")
-        how += ("Every card to come is counted. " if street != "flop" else
+        how += ("Every card to come is counted. "
+                if street != "flop" or m.trials >= 2162 else
                 f"{m.trials} of the 2,162 ways the last two cards can fall were "
                 f"walked, and the plus-or-minus is what that costs. ")
         if street == "flop":
@@ -1508,7 +1575,7 @@ def _chart_verdict_priced(d, chart_bits, ev_bb, m):
 def _review_priced(d, bb, bounty_on, opponents, m, solved, why_not, names, spot=None):
     """One decision with a price on every option. The only path once there is a
     binary; everything above it is what is left when there is not."""
-    d.bb_chips = bb
+    d.bb_chips, d.bounty_on = bb, bounty_on
     lines = [_what_you_had(d)]
     computed = _Computed(d, spot, bb) if spot is not None else None
     chart_bits, chart_line = (None, computed.line()) if computed else _chart_line(d)
@@ -1529,9 +1596,9 @@ def _review_priced(d, bb, bounty_on, opponents, m, solved, why_not, names, spot=
     elif chart_bits and chart_bits[0] is not None:
         verdict, headline, loss = _chart_verdict_priced(d, chart_bits, ev_bb, m)
     elif chart_bits:
-        best, freq = chart_bits[2:4]
+        best, freq, who = chart_bits[2], chart_bits[3], _mid(chart_bits[6])
         verdict, headline, loss = _limp_verdict(
-            d, best, f"Limping is in no chart; equilibrium {best}s this hand "
+            d, best, f"Limping is in no chart; {who} {best}s this hand "
                      f"{freq * 100:.0f}% of the time.", m)
     elif solved is not None:
         verdict, headline, loss = _solved_verdict(d, solved, m)
@@ -1557,7 +1624,7 @@ def review_decision(d, bb=25, bounty_on=True, opponents=5, rng=None, iters=3000,
     decision loaded back out of the database is the same review minus those two,
     rather than a worse version of them.
     """
-    d.bb_chips = bb
+    d.bb_chips, d.bounty_on = bb, bounty_on
     lines = [_what_you_had(d)]
 
     computed = _Computed(d, spot, bb) if spot is not None else None
@@ -1606,6 +1673,8 @@ def review_hand(table, rng=None, iters=3000, hand=None):
     """
     opponents = len(table.seat_names) - 1
     decisions = [d for d in table.decisions if d.action is not None]
+    for d in decisions:
+        d.sb_chips = getattr(table, "sb", None)
     if hand is None:
         hand = price.price_hand(table)
     if hand is not None:

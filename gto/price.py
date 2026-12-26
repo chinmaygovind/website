@@ -9,8 +9,8 @@ measured against folding, which is zero.
 
 * One opponent, after the flop: the value of the *best* way to play on from each
   action, found by walking every response the bot's own strategy can make.
-  Exact on the turn and river; on the flop it walks some of the runouts and the
-  error says what that costs.
+  Exact on the turn and river; on the flop every runout is walked too, with
+  one size to bet and one to raise on the streets after it.
 * Before the flop, or against several: the rest of the hand is dealt out
   thousands of times with the bots playing their real strategies. After the
   action being priced the hero follows a stated policy - whatever would win most

@@ -1,6 +1,7 @@
 // Pricing one decision against the bots. See model.h for the two ways it is done.
 #pragma once
 #include <time.h>
+#include <unordered_map>
 #include "model.h"
 
 namespace price {
@@ -12,7 +13,20 @@ struct Move { int kind, to; bool yours = false; double ev = 0, se = 0; int cost 
 
 struct Game {
   Table start; Bot bot[6], typ[6]; string pos[6]; int hero = 0, hc[2]; vector<int> board; double win = 0, lose[6] = {0};  // win: what a streak is worth when the hero takes the pot; lose[i]: what it costs when i does
-  std::map<unsigned long long, std::unique_ptr<Read>> reads; std::map<unsigned long long, Vec> eqs; std::mt19937_64 rng{1};
+  // Everything one walk shares. base: a fold's worth, which everything is measured from; floor: a branch rarer than this is checked down.
+  struct One {
+    int foe, m = 0, turns, rivers, street; vector<uint16_t> id; double base, floor;
+    vector<uint16_t> has[52], swap[4][4];  // which holdings use a card; where each goes when two suits change places
+    vector<float> room; size_t top = 0;  // scratch for the ranges on the way down
+    float* take(size_t n) { if (top + n > room.size()) fail("the walk went deeper than it has room for"); float* x = &room[top]; top += n; return x; }
+    std::map<std::pair<int, int>, std::pair<int, int>> paid;  // what the hero gets back winning and losing, by what the two put in
+    const float* from = 0; const Read* seen = 0; vector<float> shares, lg, ou;  // the hero's share against each holding, and what each makes, on the board last asked about
+    void lay() {
+      m = (int)id.size(); vector<int> at(1326, -1); room.resize(300 * (size_t)m); shares.resize(m); lg.resize(m); ou.resize(m); for (int j = 0; j < m; j++) at[id[j]] = j, has[PT.a[id[j]]].push_back(j), has[PT.b[id[j]]].push_back(j);
+      for (int x = 0; x < 4; x++) for (int y = 0; y < x; y++) { auto to = [&](int c) { int s = c & 3; return s == x ? c - x + y : s == y ? c - y + x : c; }; for (int j = 0; j < m; j++) { int q = at[pid(to(PT.a[id[j]]), to(PT.b[id[j]]))]; swap[x][y].push_back(q < 0 ? 0xffff : q); } }
+    }
+  };
+  std::unordered_map<unsigned long long, std::unique_ptr<Read>> reads; std::unordered_map<unsigned long long, Vec> eqs; std::mt19937_64 rng{1};
   static unsigned long long key(const int* b, int n) { unsigned long long k = 0; for (int i = 0; i < n; i++) k |= 1ull << b[i]; return k; }
   const Read& read(const int* b, int n) { auto& r = reads[key(b, n)]; if (!r) { r.reset(new Read()); r->make(b, n); } return *r; }
   int heroScore(const int* b) { int c[7] = {b[0], b[1], b[2], b[3], b[4], hc[0], hc[1]}; return EV7(c); }
@@ -31,13 +45,17 @@ struct Game {
 
   // Every holding's chance of each move for bot i, on the clock at t. `v` may differ from t: a bet being considered.
   // `bot` is who is really there; `typ` is the one ordinary player the hero takes all of them for.
-  void probs(const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D) { probs(bot[i], t, i, b, id, m, F, C, U, D); }
-  void probs(Bot& who, const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D) {
+  void probs(const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D, One* o = 0) { probs(bot[i], t, i, b, id, m, F, C, U, D, o); }
+  void probs(Bot& who, const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D, One* o = 0) {
     if (!t.street) {
       const Bot::Pre& p = who.pre(preNode(t, pos), t.calls, t.calls + t.raises);
       for (int k = 0; k < m; k++) { int c = PT.cls[id[k]]; float e = p.in[c], u = e * p.up[c]; F[k] = 1 - e; C[k] = e - u; U[k] = u; D[k] = 0; }
       if (t.owed(i) <= 0) for (int k = 0; k < m; k++) F[k] += C[k], C[k] = 0;
-    } else respond(who, read(b, t.street + 2), {t.owed(i), t.pot(), std::max(1, t.left() - 1), t.street, t.last(i), t.aggr == i}, id, m, F, C, U, D);
+    } else {
+      const Read& R = read(b, t.street + 2); Spot2 s{t.owed(i), t.pot(), std::max(1, t.left() - 1), t.street, t.last(i), t.aggr == i};
+      if (!o) respond(who, R, s, id, m, F, C, U, D);
+      else { if (o->seen != &R) { o->seen = &R; for (int k = 0; k < m; k++) o->lg[k] = R.lg[id[k]], o->ou[k] = R.outs[id[k]]; } respond(who, s, o->lg.data(), o->ou.data(), m, F, C, U, D); }
+    }
     if (!t.canRaise(i)) { bool f = t.owed(i) > 0; for (int k = 0; k < m; k++) (f ? C : F)[k] += U[k] + D[k], U[k] = D[k] = 0; }
   }
   int raiseTo(const Table& t, int i, const int* b, bool big) { return t.street ? betTo(t, i, read(b, t.street + 2).wet, big, t.owed(i) > 0) : std::max(t.lo(i), std::min(t.hi(i), t.cur + (int)(t.pot() * .6))); }
@@ -64,66 +82,72 @@ struct Game {
 
   // ---- one opponent after the flop: the best line there is -------------------
   struct Val { double v, var; };
-  struct One { int foe; vector<uint16_t> id; int turns, rivers, street; double base, floor; };  // base: a fold's worth, which everything is measured from; floor: a branch rarer than this is checked down
-  Val chance(One& o, const Table& t, const int* b, const Vec& r) {
-    int n = t.street + 1; bool dead[52] = {0}; for (int i = 0; i < n; i++) dead[b[i]] = true; dead[hc[0]] = dead[hc[1]] = true; vector<int> dk; for (int c = 0; c < 52; c++) if (!dead[c]) dk.push_back(c);
-    int u = (int)dk.size(), k = std::min(u, n == 3 ? o.turns : o.street == 2 ? u : o.rivers); if (k < u) { std::mt19937 g((unsigned)(key(b, n) % 1000003)); for (int i = 0; i < k; i++) std::swap(dk[i], dk[i + g() % (u - i)]); }
-    int bd[5]; for (int i = 0; i < n; i++) bd[i] = b[i]; double s = 0, q = 0, in = 0; Vec x(r.size());
-    // Which cards came explains most of how the ones that were walked differ, and how the hand fares when it is simply shown
-    // down is cheap to know for all of them. So the answer is corrected for the cards drawn having been kind or unkind.
-    vector<double> V(k), E(u); auto cut = [&](int c) { for (size_t j = 0; j < r.size(); j++) x[j] = PT.a[o.id[j]] == c || PT.b[o.id[j]] == c ? 0 : r[j]; }; bool fix = k < u && k >= 5;
-    for (int i = 0; i < k; i++) { bd[n] = dk[i]; cut(dk[i]); Val y = node(o, t, bd, x, 0); V[i] = y.v; s += y.v; in += y.var; }
-    if (fix) for (int i = 0; i < u; i++) { bd[n] = dk[i]; cut(dk[i]); const Vec& e = eq(bd, n + 1, 1100); for (size_t j = 0; j < r.size(); j++) E[i] += (double)x[j] * e[o.id[j]]; }
-    double f = (double)u / (u - 2), m = s / k, beta = 0; if (fix) { double all = 0, some = 0, xx = 0, xy = 0, pop = 0; for (int i = 0; i < u; i++) { all += E[i] / u; if (i < k) some += E[i] / k; } for (int i = 0; i < k; i++) xx += (E[i] - some) * (E[i] - some), xy += (E[i] - some) * (V[i] - m); for (int i = 0; i < u; i++) pop += (E[i] - all) * (E[i] - all); xx = std::max(xx, pop * k / u); if (xx > 0) beta = xy / xx; for (int i = 0; i < k; i++) q += pow(V[i] - m - beta * (E[i] - some), 2); m += beta * (all - some); }
-    else for (int i = 0; i < k; i++) q += pow(V[i] - m, 2);
-    Val z{m * f, in / k / k * f * f}; if (k < u && k > 1) z.var += q / k / std::max(1, k - 1 - fix) * (1 - (double)k / u) * f * f; return z;
+  double sum(const One& o, const float* r) { float s = 0; for (int j = 0; j < o.m; j++) s += r[j]; return s; }
+  // Two suits nobody can tell apart: the same ranks on the board, in the hero's hand and in the range.
+  bool alike(const One& o, int x, int y, const int* b, int n, const float* r, double most) {
+    int d[4] = {0}, e[4] = {0}; for (int i = 0; i < n; i++) d[b[i] & 3] |= 1 << (b[i] >> 2); for (int c : hc) e[c & 3] |= 1 << (c >> 2); if (d[x] != d[y] || e[x] != e[y]) return false;
+    const uint16_t* q = o.swap[x][y].data(); for (int j = 0; j < o.m; j++) if (fabs(r[j] - (q[j] == 0xffff ? 0 : r[q[j]])) > 1e-5 * most) return false; return true;
   }
-  double sum(const Vec& r) { double s = 0; for (float x : r) s += x; return s; }
-  Val end(One& o, const Table& t, const int* b, const Vec& r) {  // nobody has anything left to decide
-    int h = hero, f = o.foe;
-    if (t.fold[f] || t.fold[h]) { double s = sum(r); return {s * (t.fold[f] ? t.pot() + win - spent(t) : -lose[f] - spent(t)) - s * o.base, 0}; }
+  Val chance(One& o, const Table& t, const int* b, const float* r) {
+    int n = t.street + 1, m = o.m; unsigned long long dead = key(b, n) | 1ull << hc[0] | 1ull << hc[1]; vector<int> dk, many; for (int c = 0; c < 52; c++) if (!(dead >> c & 1)) dk.push_back(c);
+    int u = (int)dk.size(), k = std::min(u, n == 3 ? o.turns : o.street == 2 ? u : o.rivers), bd[5]; for (int i = 0; i < n; i++) bd[i] = b[i]; many.assign(u, 1);
+    if (k < u) { std::mt19937 g((unsigned)(key(b, n) % 1000003)); for (int i = 0; i < k; i++) std::swap(dk[i], dk[i + g() % (u - i)]); }
+    else {  // all of them, and a card that is another one with the suits renamed is counted with it
+      float most = 0; for (int j = 0; j < m; j++) most = std::max(most, r[j]); int as[4] = {0, 1, 2, 3}; for (int x = 1; x < 4; x++) for (int y = 0; y < x; y++) if (as[y] == y && alike(o, x, y, b, n, r, most)) { as[x] = y; break; }
+      vector<int> at(52, -1), d2; vector<int> m2; for (int c : dk) { int z = c - (c & 3) + as[c & 3]; if (at[z] < 0) at[z] = (int)d2.size(), d2.push_back(z), m2.push_back(0); m2[at[z]]++; } dk = d2; many = m2;
+    }
+    double s = 0, ss = 0, in = 0, f = (double)u / (u - 2); size_t was = o.top; float* x = o.take(m);
+    for (int i = 0; i < (k < u ? k : (int)dk.size()); i++) { bd[n] = dk[i]; memcpy(x, r, m * sizeof *x); for (int j : o.has[dk[i]]) x[j] = 0; Val y = node(o, t, bd, x, 0); s += many[i] * y.v; ss += y.v * y.v; in += y.var; }
+    o.top = was; if (k == u) return {s / u * f, o.street == 1 && n == 3 ? in * f * f / k / k : 0};
+    return {s / k * f, f * f * (in / k / k + (k > 1 ? (ss - s * s / k) / k / (k - 1) * (1 - (double)k / u) : 0))};
+  }
+  Val end(One& o, const Table& t, const int* b, const float* r) {  // nobody has anything left to decide
+    if (t.fold[o.foe] || t.fold[hero]) return {sum(o, r) * ((t.fold[o.foe] ? t.pot() + win : -lose[o.foe]) - spent(t) - o.base), 0};
     return down(o, t, b, bn(b), r);
   }
-  Val down(One& o, const Table& t, const int* b, int n, const Vec& r) {  // no more betting from here
-    int h = hero, f = o.foe; const Vec& e = eq(b, n, 1100); int sc[6] = {0}, a[6], z[6], tie[6]; sc[h] = 1; t.payout(sc, a); sc[f] = 2; t.payout(sc, z); sc[h] = 2; t.payout(sc, tie);
-    double W = a[h] + win, L = z[h] - lose[f], s = 0, all = 0; for (size_t j = 0; j < r.size(); j++) s += (double)r[j] * e[o.id[j]], all += r[j];
+  Val down(One& o, const Table& t, const int* b, int n, const float* r) {  // no more betting from here
+    int h = hero, f = o.foe; const Vec& e = eq(b, n, 1100); if (o.from != e.data()) { o.from = e.data(); for (int j = 0; j < o.m; j++) o.shares[j] = e[o.id[j]]; }
+    auto got = o.paid.find({t.tot[h], t.tot[f]}); if (got == o.paid.end()) { int sc[6] = {0}, a[6], z[6]; sc[h] = 1; t.payout(sc, a); sc[f] = 2; t.payout(sc, z); got = o.paid.insert({{t.tot[h], t.tot[f]}, {a[h], z[h]}}).first; }
+    double W = got->second.first + win, L = got->second.second - lose[f]; float s = 0, all = 0; const float* y = o.shares.data(); for (int j = 0; j < o.m; j++) s += r[j] * y[j], all += r[j];
     return {s * W + (all - s) * L - all * (spent(t) + o.base), 0};  // a chop is counted as half of each, bonus included
   }
   int start0 = 0; int spent(const Table& t) const { return start0 - t.stack[hero]; }
   static int bn(const int* b) { int n = 0; while (n < 5 && b[n] >= 0) n++; return n; }
-  Val node(One& o, const Table& t, const int* b, const Vec& r, int raised) {
+  Val node(One& o, const Table& t, const int* b, const float* r, int raised) {
     if (t.done) return end(o, t, b, r);
-    int i = t.act; double s = sum(r); if (s < 1e-9) return {0, 0};
+    int i = t.act, m = o.m; double s = sum(o, r); if (s < 1e-9) return {0, 0};
     if (i == hero) {
       auto v = menu(t, -1, 0, o.street > 1); Val best{-1e18, 0};
       for (auto& m : v) { if (m.kind >= BET_ && raised >= (t.street == o.street ? 2 : 1)) continue; Val x = go(o, t, b, r, m.kind, m.to, raised); if (x.v > best.v) best = x; }
       return best;
     }
-    int m = (int)r.size(); Vec p(m * 4); probs(t, i, b, o.id.data(), m, &p[0], &p[m], &p[2 * m], &p[3 * m]); Val z{0, 0}; int k[3] = {t.owed(i) > 0 ? FOLD_ : CHECK_, CALL_, RAISE_};
+    size_t was = o.top; float *p = o.take(m * 4), *x = o.take(m); probs(t, i, b, o.id.data(), m, p, p + m, p + 2 * m, p + 3 * m, &o); Val z{0, 0}; int k[3] = {t.owed(i) > 0 ? FOLD_ : CHECK_, CALL_, RAISE_};
     // One size, the average of the two it reaches for. Told apart they would be a tell - the big one is the strong hand - and
     // a best line that reads a program's rounding is not a line anybody could play.
-    int to[3] = {0, 0, size(t, i, b, r.data(), &p[2 * m], &p[3 * m], m)}; for (int j = 0; j < m; j++) p[2 * m + j] += p[3 * m + j];
+    int to[3] = {0, 0, size(t, i, b, r, p + 2 * m, p + 3 * m, m)}; for (int j = 0; j < m; j++) p[2 * m + j] += p[3 * m + j];
     double sd = 0; for (int a = 0; a < 3; a++) {
-      Vec x(m); double q = 0; for (int j = 0; j < m; j++) q += x[j] = r[j] * p[a * m + j]; if (q < 1e-7 * s) continue; Val y{0, 0};
-      if (q < o.floor && k[a] != FOLD_) { Table c = t; c.apply(k[a], to[a]); double v = -1e18; if (!c.done && c.act == hero && c.owed(hero) > 0) v = -q * (spent(c) + o.base + lose[o.foe]), c.apply(CALL_, 0); y = down(o, c, b, t.street + 2, x); y.v = std::max(y.v, v); }
-      else y = go(o, t, b, x, k[a], to[a], raised);
-      z.v += y.v; sd += sqrt(std::max(0., y.var));  // the same cards were drawn under each, so the errors move together
+      float q = 0; const float* y = p + a * m; for (int j = 0; j < m; j++) q += x[j] = r[j] * y[j]; if (q < 1e-7 * s) continue; Val w{0, 0};
+      if (q < o.floor && k[a] != FOLD_) { Table c = t; c.apply(k[a], to[a]); double v = -1e18; if (!c.done && c.act == hero && c.owed(hero) > 0) v = -q * (spent(c) + o.base + lose[o.foe]), c.apply(CALL_, 0); w = down(o, c, b, t.street + 2, x); w.v = std::max(w.v, v); }
+      else w = go(o, t, b, x, k[a], to[a], raised);
+      z.v += w.v; sd += sqrt(std::max(0., w.var));  // the same cards were drawn under each, so the errors move together
     }
-    z.var = sd * sd; return z;
+    o.top = was; z.var = sd * sd; return z;
   }
-  Val go(One& o, const Table& t, const int* b, const Vec& r, int kind, int to, int raised) {
+  Val go(One& o, const Table& t, const int* b, const float* r, int kind, int to, int raised) {
     Table x = t; int st = t.street; bool h = t.act == hero; x.apply(kind, to); int bd[6] = {-1, -1, -1, -1, -1, -1}; for (int i = 0; i < st + 2; i++) bd[i] = b[i];
     if (x.done) return end(o, x, bd, r);
     if (x.street != st) return chance(o, x, bd, r);
     return node(o, x, bd, r, raised + (h && kind >= BET_));
   }
-  void best(const Table& t, const int* b, const Vec& range, int foe, vector<Move>& v, int turns, int rivers, double limit) {
+  // Every card to come is walked. Only where that would take longer than `limit`, on a first look at 6 turns and 6 rivers, are
+  // some of them drawn instead, and then the error says so. limit 0 stops at the first look.
+  void best(const Table& t, const int* b, const Vec& range, int foe, vector<Move>& v, double limit) {
     One o; o.foe = foe; o.street = t.street; o.base = -lose[foe]; start0 = t.stack[hero]; Vec r; double s = 0; for (int i = 0; i < 1326; i++) if (range[i] > 0) o.id.push_back(i), r.push_back(range[i]), s += range[i];
-    o.floor = .0005 * s; if (s <= 0) return;
-    // A flop is walked over some of the turns and rivers: a few first, to see what they cost, then as many as the time buys.
-    auto pass = [&] { for (auto& m : v) { Val x = go(o, t, b, r, m.kind, m.to, 0); m.ev = x.v / s; m.se = sqrt(std::max(0., x.var)) / s; } };
-    if (t.street != 1) { pass(); runouts = t.street == 2 ? 46 : 1; return; }
-    double a = clock_(); o.turns = o.rivers = 6; pass(); double k = 36 * limit / std::max(1e-4, clock_() - a); if (k > 80) { o.rivers = std::min(rivers, (int)sqrt(k)); o.turns = std::min(turns, (int)(k / o.rivers)); pass(); } runouts = std::min(47, o.turns) * std::min(46, o.rivers);
+    o.floor = .0005 * s; if (s <= 0) return; o.lay();
+    auto pass = [&](int turns, int rivers) { o.turns = turns; o.rivers = rivers; runouts = turns * rivers; for (auto& m : v) { Val x = go(o, t, b, r.data(), m.kind, m.to, 0); m.ev = x.v / s; m.se = sqrt(std::max(0., x.var)) / s; } };
+    if (t.street != 1) { pass(1, 1); runouts = t.street == 2 ? 46 : 1; return; }
+    double a = clock_(); pass(6, 6); double k = 36 * limit / std::max(1e-4, clock_() - a);
+    if (k >= 47 * 46) pass(47, 46); else if (k > 80) { int q = std::min(10, (int)sqrt(k)); pass(std::min(47, (int)(k / q)), q); }
   }
   int runouts = 0;
 
@@ -134,8 +158,9 @@ struct Game {
   // The hero's policy later in the hand: whatever would win most if the betting stopped with this street, taking every
   // opponent for the same ordinary player. He is never told who is who, because nobody at a table is: played with each
   // one's own numbers instead, junk came out worth several big blinds that no person could have collected.
+  int lying = 0;  // cards on the table at the decision being priced. Every deal shares them, so a rough equity there is an error no number of deals shows
   void policy(Nd& d, const int* b) {
-    const Table& t = d.t; int n = t.street ? t.street + 2 : 0; const Vec& e = n ? eq(b, n, n == 5 ? 1 : 10) : eq(b, 0, 160); int h = hero; double all = 1; vector<int> f; double base = -1e18;
+    const Table& t = d.t; int n = t.street ? t.street + 2 : 0; const Vec& e = n ? eq(b, n, n == 5 ? 1 : n == lying ? 1100 : 10) : eq(b, 0, 600); int h = hero; double all = 1; vector<int> f; double base = -1e18;
     for (int i = 0; i < t.n; i++) if (i != h && !t.fold[i]) { f.push_back(i); double s = 0, z = 0; for (size_t j = 0; j < ids[i].size(); j++) s += d.g[i][j] * e[ids[i][j]], z += d.g[i][j]; all *= z > 0 ? s / z : .5; }
     int pot = t.pot(); auto take = [&](double v, int k, int to) { if (v > base) base = v, d.kind = k, d.to = to; };
     if (t.owed(h) > 0) { take(0, FOLD_, 0); take(all * (pot + win) - (1 - all) * t.owed(h), CALL_, 0); } else take(all * (pot + win), CHECK_, 0);
@@ -201,7 +226,7 @@ struct Game {
   }
   // Common cards and common rolls across the moves, so the differences are far better known than the values.
   int play(const Table& t, const int* b0, int known, const Vec* range, const Vec* think, vector<Move>& v, int boards, int each, double limit, double& equityOut) {
-    start0 = t.stack[hero]; double t0 = clock_(); vector<vector<double>> cum(6); vector<int> dk; bool dead[52] = {0}; for (int i = 0; i < known; i++) dead[b0[i]] = true; dead[hc[0]] = dead[hc[1]] = true; for (int c = 0; c < 52; c++) if (!dead[c]) dk.push_back(c);
+    start0 = t.stack[hero]; lying = known; double t0 = clock_(); vector<vector<double>> cum(6); vector<int> dk; bool dead[52] = {0}; for (int i = 0; i < known; i++) dead[b0[i]] = true; dead[hc[0]] = dead[hc[1]] = true; for (int c = 0; c < 52; c++) if (!dead[c]) dk.push_back(c);
     for (int i = 0; i < t.n; i++) { ids[i].clear(); if (i == hero || t.fold[i]) continue; double s = 0; for (int j = 0; j < 1326; j++) if (range[i][j] > 0 || think[i][j] > 0) { ids[i].push_back(j); cum[i].push_back(s += range[i][j]); } }
     if (t.owed(hero) <= 0) v.push_back({FOLD_, 0}); size_t fold = 0; while (v[fold].kind != FOLD_) fold++;  // the zero everything is measured from
     int M = (int)v.size(), N = 0, used = 0; vector<vector<double>> S; vector<int> cnt; vector<std::array<double, NX>> xs; double eqs_ = 0; std::uniform_real_distribution<double> U(0, 1);
@@ -216,33 +241,37 @@ struct Game {
         int hs = heroScore(x.bd), c[7] = {x.bd[0], x.bd[1], x.bd[2], x.bd[3], x.bd[4]}, tie = 1; bool lost = false; for (int i = 0; i < t.n && !lost; i++) if (!ids[i].empty()) { c[5] = PT.a[x.hole[i]]; c[6] = PT.b[x.hole[i]]; int z = EV7(c); if (z > hs) lost = true; else if (z == hs) tie++; } if (!lost) eqs_ += 1. / tie;
       }
       if (known < 5) { xs.push_back(luck(t, x.bd, cum)); for (int n = std::max(3, known + 1); n <= 5; n++) { reads.erase(key(x.bd, n)); eqs.erase(key(x.bd, n)); } }
-      S.push_back(s); cnt.push_back(k); N += k; used++; if ((clock_() - t0 > limit && q >= 15) || (used >= 60 && used % 20 == 0 && settled(v, S, cnt, N))) break;
+      S.push_back(s); cnt.push_back(k); N += k; used++; if ((clock_() - t0 > limit && q >= 15) || (used >= 200 && used % 20 == 0 && settled(v, S, cnt, N))) break;
     }
-    if (!N) return 0; equityOut = eqs_ / N; if (known < 5) steady(t, b0, known, dk, cum, S, cnt, xs); vector<double> m(M); for (int a = 0; a < M; a++) { for (auto& s : S) m[a] += s[a]; m[a] /= N; }
-    for (int a = 0; a < M; a++) { double z = 0; for (int q = 0; q < used; q++) { double y = (S[q][a] - S[q][fold]) - cnt[q] * (m[a] - m[fold]); z += y * y; } v[a].ev = m[a] - m[fold]; v[a].se = sqrt(z * used / std::max(1, used - 1)) / N; }
+    gapse.assign(M, 0); if (!N) return 0; equityOut = eqs_ / N; vector<vector<double>> off(M, vector<double>(M)); int used_up = known < 5 ? steady(t, b0, known, dk, cum, S, cnt, xs, off) : 0; vector<double> m(M); for (int a = 0; a < M; a++) { for (auto& s : S) m[a] += s[a]; m[a] /= N; }
+    for (int a = 0; a < M; a++) { double z = 0; for (int q = 0; q < used; q++) { double y = (S[q][a] - S[q][fold]) - cnt[q] * (m[a] - m[fold]); z += y * y; } v[a].ev = m[a] - m[fold]; v[a].se = sqrt(z * used / std::max(1, used - 1 - used_up) / N / N + off[a][fold]); }
     // The spread of the gap to the best is what a mark turns on; keep it beside each move.
     size_t bst = 0; for (int a = 0; a < M; a++) if (v[a].ev > v[bst].ev) bst = a;
-    gapse.assign(M, 0); for (int a = 0; a < M; a++) { double z = 0; for (int q = 0; q < used; q++) { double y = (S[q][a] - S[q][bst]) - cnt[q] * (m[a] - m[bst]); z += y * y; } gapse[a] = sqrt(z * used / std::max(1, used - 1)) / N; }
+    gapse.assign(M, 0); for (int a = 0; a < M; a++) { double z = 0; for (int q = 0; q < used; q++) { double y = (S[q][a] - S[q][bst]) - cnt[q] * (m[a] - m[bst]); z += y * y; } gapse[a] = sqrt(z * used / std::max(1, used - 1 - used_up) / N / N + off[a][bst]); }
     return N;
   }
+  // Asked only after 200 boards: the error of a small sample is itself a guess, and stopping on it picks the flattering ones.
   // More dealing cannot change the mark: what was done leads every other option by four times its error.
   bool settled(const vector<Move>& v, const vector<vector<double>>& S, const vector<int>& cnt, int N) {
     size_t a = 0, Q = S.size(); while (a < v.size() && !v[a].yours) a++; if (a == v.size() || !N) return false;
     for (size_t o = 0; o < v.size(); o++) if (o != a) { double m = 0, z = 0; for (size_t q = 0; q < Q; q++) m += S[q][a] - S[q][o]; m /= N; for (size_t q = 0; q < Q; q++) z += pow(S[q][a] - S[q][o] - cnt[q] * m, 2); if (m * N <= 4 * sqrt(z * Q / (Q - 1))) return false; }
     return true;
   }
-  void steady(const Table& t, const int* b0, int known, vector<int>& dk, const vector<vector<double>>& cum, vector<vector<double>>& S, const vector<int>& cnt, const vector<std::array<double, NX>>& xs) {
-    int Q = (int)S.size(), M = (int)S[0].size(); if (Q < 60) return; std::array<double, NX> mean{}; int bd[5]; for (int i = 0; i < known; i++) bd[i] = b0[i];
-    int many = known == 4 ? (int)dk.size() : std::min(4000, 8 * Q), left = 0; if (known == 4) for (int c : dk) { bd[4] = c; auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) mean[a] += x[a]; }
-    else for (int k = 0; k < many; k++) { for (int i = known; i < 5; i++) { std::swap(dk[i - known], dk[i - known + rng() % (dk.size() - (i - known))]); bd[i] = dk[i - known]; } auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) mean[a] += x[a]; }
+  // How many numbers it fitted. `off[a][b]` is what the average luck being itself a sample adds to the variance of a minus b.
+  int steady(const Table& t, const int* b0, int known, vector<int>& dk, const vector<vector<double>>& cum, vector<vector<double>>& S, const vector<int>& cnt, const vector<std::array<double, NX>>& xs, vector<vector<double>>& off) {
+    int Q = (int)S.size(), M = (int)S[0].size(); if (Q < 60) return 0; std::array<double, NX> mean{}; double both[NX][NX] = {{0}}; vector<std::array<double, NX>> W(M); int bd[5]; for (int i = 0; i < known; i++) bd[i] = b0[i];
+    int many = known == 4 ? (int)dk.size() : std::min(4000, 8 * Q), left = 0; if (known == 4) for (int c : dk) { bd[4] = c; auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) { mean[a] += x[a]; for (int c = 0; c < NX; c++) both[a][c] += x[a] * x[c]; } }
+    else for (int k = 0; k < many; k++) { for (int i = known; i < 5; i++) { std::swap(dk[i - known], dk[i - known + rng() % (dk.size() - (i - known))]); bd[i] = dk[i - known]; } auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) { mean[a] += x[a]; for (int c = 0; c < NX; c++) both[a][c] += x[a] * x[c]; } }
     for (auto& m : mean) m /= left; double A[NX][NX] = {{0}}; vector<vector<double>> y(Q, vector<double>(NX)); double nn = 0, sn = 0; for (int q = 0; q < Q; q++) nn += cnt[q]; (void)sn;
     for (int q = 0; q < Q; q++) for (int a = 0; a < NX; a++) y[q][a] = cnt[q] * (xs[q][a] - mean[a]);
     for (int q = 0; q < Q; q++) for (int a = 0; a < NX; a++) for (int c = 0; c < NX; c++) A[a][c] += y[q][a] * y[q][c]; for (int a = 0; a < NX; a++) A[a][a] += 1e-6 * A[a][a] + 1e-12;
     for (int m = 0; m < M; m++) {
       double mu = 0; for (int q = 0; q < Q; q++) mu += S[q][m]; mu /= nn; double B[NX][NX + 1]; for (int a = 0; a < NX; a++) { for (int c = 0; c < NX; c++) B[a][c] = A[a][c]; B[a][NX] = 0; for (int q = 0; q < Q; q++) B[a][NX] += y[q][a] * (S[q][m] - cnt[q] * mu); }
-      for (int a = 0; a < NX; a++) { for (int c = a + 1; c < NX; c++) { double f = B[c][a] / B[a][a]; for (int z = a; z <= NX; z++) B[c][z] -= f * B[a][z]; } } double w[NX]; for (int a = NX - 1; a >= 0; a--) { double z = B[a][NX]; for (int c = a + 1; c < NX; c++) z -= B[a][c] * w[c]; w[a] = z / B[a][a]; }
+      for (int a = 0; a < NX; a++) { for (int c = a + 1; c < NX; c++) { double f = B[c][a] / B[a][a]; for (int z = a; z <= NX; z++) B[c][z] -= f * B[a][z]; } } double w[NX]; for (int a = NX - 1; a >= 0; a--) { double z = B[a][NX]; for (int c = a + 1; c < NX; c++) z -= B[a][c] * w[c]; W[m][a] = w[a] = z / B[a][a]; }
       for (int q = 0; q < Q; q++) for (int a = 0; a < NX; a++) S[q][m] -= w[a] * y[q][a];
     }
+    if (known < 4) for (int m = 0; m < M; m++) for (int k = 0; k < M; k++) for (int a = 0; a < NX; a++) for (int c = 0; c < NX; c++) off[m][k] += (W[m][a] - W[k][a]) * (W[m][c] - W[k][c]) * (both[a][c] / left - mean[a] * mean[c]) / left;
+    for (auto& x : off) for (double& y : x) y = std::max(0., y); return NX;
   }
   vector<double> gapse;
 };

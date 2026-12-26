@@ -130,9 +130,18 @@ Things that are not obvious about it:
   being beaten by another size (`_preflop_play_verdict`).
 - **An error can have no cost.** `stats.Running` counts those apart (`costed`), and
   `/stats` says how many of the errors its total comes from.
-- **A sampled flop is corrected for the runouts it drew** (`price.h`, `chance`), with the
-  slope held to what the whole deck supports. Unbounded, it priced a bet at +877bb with
-  54bb behind. Cached equities remember if they were counted roughly.
+- **A heads-up flop is walked whole** (`price.h`, `best`): all 2,162 runouts, a card that
+  is another one with the suits renamed counted with it. No sampling, so no error to state.
+  Sampling with a correction once priced a bet at +877bb with 54bb behind. Only a walk that
+  would take over `walk` seconds of CPU (10) draws some instead, and says so.
+- **A dealt-out price's error covers what it corrects with too.** The average luck is itself
+  a sample (`steady`), and the hero's equity on the board in front of him is shared by every
+  deal, so it is counted properly and not guessed. Against a much longer run, 96% of
+  values and 95% of gaps were within two stated errors. Check that again after touching it.
+- **The page says equilibrium only for a solved street, or a published chart on a hand of
+  its own game** (`_not_its_game`): six players, about 100bb, half a small blind, a 2.5bb
+  open, no bounty. Anywhere else it is "the published chart" and the note says what it was
+  made for. The small blind's charts were set by hand and are called that.
 - `solver/src/model.h` is a **second copy of the rules and of `bots.py`**.
   `tests/test_price.py` probes one against the other and replays hands it dealt
   through `engine.Hand`. Change `engine.py`, `table._settle`, `texture.py` or
