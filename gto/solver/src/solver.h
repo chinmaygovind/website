@@ -138,7 +138,6 @@ struct Solver {
   double alpha = 1.5, beta = 0.5, gamma = 3;
   vector<std::unique_ptr<Arena>> mem; Arena scales; vector<std::unique_ptr<Arena>> scratch; size_t entries = 0, scratchBytes = 0;
   vector<int> order;  // boards on level 1, dearest first
-  struct Capture { bool on = false; int lvl, board, node; vector<float> v, r; } cap;
   int only[3] = {-1, -1, -1};
 
   static int sperm[24][4];
@@ -414,13 +413,9 @@ struct Solver {
       for (size_t i = 0; i < g.fold.size(); i += W) folds(b, p, &g.fold[i], (int)std::min<size_t>(W, g.fold.size() - i), X, V, t, y);
       for (size_t i = 0; i < g.show.size(); i += W) shows(b, p, &g.show[i], (int)std::min<size_t>(W, g.show.size() - i), X, V, t, y, S.plain());
       if (!g.close.empty()) deal<M>(l, bi, p, g, X, V, rest, tid);
-      if (cap.on && cap.lvl == l && cap.board == bi) grab(g, no, np, X, V);
       for (size_t i = g.ops.size(); i-- > 0;) if (T.n[g.ops[i].node].pl == p) up<M>(b, l, g.ops[i], np, V);
       for (int k = g.r0; k < g.r1; k++) { const float* v = V + (size_t)(k - g.r0) * np; float* a = acc[k]; float f = b.orbit; for (int i = 0; i < b.m[p]; i++) a[op[i]] += v[i] * f; }
     }
-  }
-  void grab(const Prog& g, int no, int np, const float* X, const float* V) {
-    for (auto& q : g.ops) if (q.node == cap.node) { cap.v.assign(V + (size_t)q.first * np, V + (size_t)(q.first + T.n[q.node].ch.size()) * np); cap.r.assign(X + (size_t)q.slot * no, X + (size_t)(q.slot + 1) * no); }
   }
 
   template <int M> void deal(int l, int bi, int p, const Prog& g, const float* X, float* V, char* mem, int tid) {

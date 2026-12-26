@@ -87,12 +87,13 @@ API int boardOf(int c1) { try { return k().place(c1, -1).kid[1]; } catch (...) {
 
 // The inside of a decision, as floats: player, actions, hands oop, hands ip, average EV of each, share of deals that get here,
 // then reach and EV for each player, then frequency and EV by action for the one to act.
+// The averages are both players' average play; a hand's EV and an action's are with that hand's best play afterwards (split.h).
 // `ready` = 1: the input holds both players' reach rows (oop's pass first), because this instance has no first street.
 API int look(int node, int c1, int c2, int ready) {
   return guard([&] {
     k(); if (node < 0 || node >= (int)S->T.n.size()) fail("no such decision"); const float* rows[2] = {0, 0}; vector<float> r[2]; int l = S->T.n[node].lvl;
     if (ready) { if (I.n < (K->inSize(0) + K->inSize(1)) * 4) fail("internal: short input"); rows[0] = (float*)I.p; r[1].resize(K->inSize(1) + W); memcpy(Split::al(r[1]), rows[0] + K->inSize(0), K->inSize(1) * 4); rows[1] = Split::al(r[1]); }
-    else if (S->D && l == 0) { for (int p = 0; p < 2; p++) if (K->kept[p] != S->iter) K->pass<AVG>(p); }
+    else if (S->D && l == 0) { for (int p = 0; p < 2; p++) { if (K->kept[0][p] != S->iter) K->pass<AVG>(p); if (K->kept[1][p] != S->iter) K->pass<BEST>(p); } }
     else if (S->D) for (int p = 0; p < 2; p++) { r[p].resize(K->inSize(p) + W); K->down<AVG>(p, Split::al(r[p])); rows[p] = Split::al(r[p]); }
     auto q = K->look(node, c1, c2, rows); size_t a = S->H[0].size(), b = S->H[1].size(), n = 8 + 2 * (a + b) + q.freq.size() * 2; float* o = (float*)O.need(n * 4);
     float h[8] = {(float)q.pl, (float)q.na, (float)a, (float)b, (float)q.total[0], (float)q.total[1], (float)q.share[0], 0}; memcpy(o, h, 32); o += 8;

@@ -1,7 +1,7 @@
 // node walk.js OUTDIR: use the page as a person would, and complain about anything that is not there.
 const { chromium } = require("playwright"), serve = require("./serve.js"), assert = require("assert");
 (async () => {
-  const dir = process.argv[2], s = await serve(), b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), errs = [];
+  const dir = process.argv[2] || require("os").tmpdir(), s = await serve(), b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), errs = [];
   const p = await c.newPage(); p.on("pageerror", e => errs.push(e.message)); p.on("console", m => m.type() === "error" && !/favicon/.test(m.text()) && errs.push(m.text())); await p.goto(s.url);
   const solved = () => p.waitForFunction(() => /rounds in/.test(document.getElementById("progress").textContent) && !document.querySelector(".view.old"), null, { timeout: 180000 }).then(() => p.waitForTimeout(400));
   await solved(); const step = t => p.locator(".step.now button", { hasText: t }).first().click();

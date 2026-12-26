@@ -29,13 +29,14 @@ const hold = (first, list) => { put(Int32Array.from(list)); ok(X.hold(first, lis
 
 // ---- the lead
 // A pass: rows out to everyone, everyone's boards, sums back.
+const read = {};  // which iteration each kind of pass last saw: the first street is looked at in what those left
 let round = 0; const waiting = new Map();
 const ask = (i, m, move) => new Promise((yes, no) => { m.id = ++round; waiting.set(m.id, [yes, no]); peers[i].postMessage(m, move || []); });
 async function pass(m, p, iter) {
   ok(X.down(m, p)); const rows = floats(), all = peers.map((_, i) => { const r = rows.slice(); return ask(i, { t: "unit", m, p, iter, rows: r }, [r.buffer]); });
   put(rows); ok(X.unit(m, p)); const sum = floats();
   for (const r of all) { const a = (await r).sum; for (let i = 0; i < sum.length; i++) sum[i] += a[i]; }
-  put(sum); ok(X.up(m, p)); return X.result();
+  put(sum); ok(X.up(m, p)); read[m + "" + p] = X.iteration(); return X.result();
 }
 async function iterate(n) {
   if (!peers.length) return ok(X.iterate(n));
@@ -46,10 +47,9 @@ async function exploit() {
   let g = await pass(BEST, 0) + await pass(BEST, 1); if (!info.plain) g -= await pass(AVG, 0) + await pass(AVG, 1);
   return g / 2 / info.pot * 100;
 }
-let fresh = -1;  // iteration whose average the first street's values were last read from
 async function look(node, c1, c2, street) {
   if (!peers.length || !info.depth) { ok(X.look(node, c1, c2, 0)); return floats(); }
-  if (street === 0) { if (fresh !== X.iteration()) { await pass(AVG, 0); await pass(AVG, 1); fresh = X.iteration(); } ok(X.look(node, c1, c2, 0)); return floats(); }
+  if (street === 0) { for (const m of [AVG, BEST]) for (const p of [0, 1]) if (read[m + "" + p] !== X.iteration()) await pass(m, p); ok(X.look(node, c1, c2, 0)); return floats(); }
   const kid = X.boardOf(c1), who = owner[kid]; if (kid < 0) throw Error("that card is already on the board");
   if (!who) { ok(X.look(node, c1, c2, 0)); return floats(); }
   ok(X.down(AVG, 0)); const a = floats(); ok(X.down(AVG, 1)); const b = floats(), rows = new Float32Array(a.length + b.length); rows.set(a); rows.set(b, a.length);

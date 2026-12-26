@@ -16,7 +16,7 @@ struct Split {
   struct Frame { const Prog* g; int l, bi, p; float *X, *V; char* rest; };
   struct Join { int nc = 0, nu = 0; vector<int> idx, uniq; } join[2];  // way-in of street 1 -> its value row
   vector<int> own;                                                    // stored boards of street 1 held here
-  Frame top{}; vector<float> keepX[2], keepV[2]; int kept[2] = {-1, -1};
+  Frame top{}; vector<float> keepX[2], keepV[2][2]; int kept[2][2] = {{-1, -1}, {-1, -1}};  // [average play, best response][player]
 
   explicit Split(Solver& q) : s(q) {
     if (s.D) for (int p = 0; p < 2; p++) {
@@ -84,7 +84,7 @@ struct Split {
   template <int M> double up(int p, const float* sum) {
     const Board& b = s.B[0][0]; s.symm(b, p, join[p].uniq, sum, top.V); leave<M>(top); double t = 0;
     for (int i = 0; i < b.m[p]; i++) t += (double)top.V[i] * s.H[p][b.ord[p][i]].w;
-    if (M == AVG) { const Prog& g = *top.g; keepX[p].assign(top.X, top.X + (size_t)g.slots * b.pm[1 - p]); keepV[p].assign(top.V, top.V + (size_t)g.vals * b.pm[p]); kept[p] = s.iter; }
+    if (M != CFR) { const Prog& g = *top.g; keepX[p].assign(top.X, top.X + (size_t)g.slots * b.pm[1 - p]); keepV[M == BEST][p].assign(top.V, top.V + (size_t)g.vals * b.pm[p]); kept[M == BEST][p] = s.iter; }
     return t / s.norm;
   }
   // Everything here at once, for when this instance holds the top and all of the units.
@@ -118,17 +118,22 @@ struct Split {
   // What both players hold at a decision, how it is played, and what each action
   // and each hand is worth there, on a real runout. All per hand in the order of
   // s.H; values are chips from here on, so that folding is worth 0.
+  // A hand is worth what it wins against the other's average strategy with its own
+  // best play from here on, and an action the same after taking it. Its own average
+  // play will not do: below an action it never takes that was never trained, and it
+  // makes the action look worse than it is. `total` is the average play of both, over
+  // the hands that do get here, so the two of them share the pot exactly.
   struct Look { int pl = 0, na = 0; vector<float> reach[2], ev[2], freq, aev; double total[2] = {0, 0}, share[2] = {0, 0}; };
   static constexpr float NONE = -1e30f;  // no such hand here, or it never meets one it can play against
 
-  // rows[p] is what down<AVG>(p) gave. Not needed on the first street, which reads what the last full AVG pass left.
+  // rows[p] is what down<AVG>(p) gave. Not needed on the first street, which reads what the last full AVG and BEST passes left.
   Look look(int node, int c1, int c2, const float* const rows[2]) {
     const Node& N = s.T.n[node]; if (N.kind != ACT) fail("internal: not a decision"); int l = N.lvl; Place at = place(c1, c2);
     if (at.kid[l] < 0) fail("pick a card first"); const Board& b = s.B[l][at.kid[l]]; Look r; r.pl = N.pl; r.na = (int)N.ch.size();
-    vector<int> ix(52 * 52, -1);
+    vector<int> ix(52 * 52, -1); vector<float> mean[2];
     for (int p = 0; p < 2; p++) {  // p's values against the other's reach
-      const Solver::Op* op; const Prog* g = progOf(node, p, &op); int o = 1 - p, no = b.pm[o], np = b.pm[p]; const float *X, *V;
-      if (l == 0 && s.D) { if (kept[p] != s.iter) fail("internal: no pass to read"); X = keepX[p].data(); V = keepV[p].data(); }
+      const Solver::Op* op; const Prog* g = progOf(node, p, &op); int o = 1 - p, no = b.pm[o], np = b.pm[p]; const float *X, *V, *A; vector<float> avg;  // V: best play from here, A: average play
+      if (l == 0 && s.D) { if (kept[0][p] != s.iter || kept[1][p] != s.iter) fail("internal: no pass to read"); X = keepX[p].data(); A = keepV[0][p].data(); V = keepV[1][p].data(); }
       else {
         vector<float> w0(pad((int)s.H[o].size())); vector<const float*> in; char* m = mem();
         if (l == 0) { for (size_t i = 0; i < s.H[o].size(); i++) w0[i] = s.H[o][i].w; in.assign(1, w0.data()); }
@@ -139,7 +144,8 @@ struct Split {
             for (auto& c : u.close) in[c.root] = f.X + (size_t)c.slot * s.B[1][at.kid[1]].pm[o];
           }
         }
-        Frame f = enter<AVG>(l, at.kid[l], p, *g, in.data(), m); if (!g->close.empty()) s.deal<AVG>(l, at.kid[l], p, *g, f.X, f.V, f.rest, 0); leave<AVG>(f); X = f.X; V = f.V;
+        auto run = [&]<int M>() { Frame f = enter<M>(l, at.kid[l], p, *g, in.data(), m); if (!g->close.empty()) s.deal<M>(l, at.kid[l], p, *g, f.X, f.V, f.rest, 0); leave<M>(f); return f; };
+        Frame f = run.template operator()<AVG>(); avg.assign(f.V, f.V + (size_t)g->vals * np); A = avg.data(); f = run.template operator()<BEST>(); X = f.X; V = f.V;
       }
       const float* rr = X + (size_t)op->slot * no; double C[52] = {0}, tot = 0;
       for (int j = 0; j < b.m[o]; j++) { tot += rr[j]; C[b.a[o][j]] += rr[j]; C[b.b[o][j]] += rr[j]; }
@@ -150,21 +156,21 @@ struct Split {
         for (auto& h : s.H[pl]) { int x = (h.a & ~3) | at.q[h.a & 3], y = (h.b & ~3) | at.q[h.b & 3]; to.push_back(ix[std::max(x, y) * 52 + std::min(x, y)]); }
       };
       vector<int> to; map(o, to); r.reach[o].assign(M, NONE); for (int i = 0; i < M; i++) if (to[i] >= 0) r.reach[o][i] = rr[to[i]] / at.chance;
-      map(p, to); r.ev[p].assign(n, NONE);
-      if (!me) { for (int i = 0; i < n; i++) if (to[i] >= 0 && den[to[i]] > eps) r.ev[p][i] = V[(size_t)op->v * np + to[i]] / den[to[i]] + base; }
+      map(p, to); r.ev[p].assign(n, NONE); mean[p].assign(n, NONE);
+      if (!me) { for (int i = 0; i < n; i++) if (to[i] >= 0 && den[to[i]] > eps) { size_t k = (size_t)op->v * np + to[i]; r.ev[p][i] = V[k] / den[to[i]] + base; mean[p][i] = A[k] / den[to[i]] + base; } }
       else {
         r.freq.assign((size_t)r.na * n, NONE); r.aev.assign((size_t)r.na * n, NONE); vector<vf> x(r.na); vector<float> fr((size_t)r.na * np); const uint16_t* q = b.Q + s.offset(l, b, p, s.at[node]);
         for (int j = 0; j < np; j += W) { Solver::match(q, r.na, j, x.data()); for (int a = 0; a < r.na; a++) for (int z = 0; z < W; z++) fr[(size_t)a * np + j + z] = x[a][z]; }
         for (int i = 0; i < n; i++) if (to[i] >= 0) {
-          int k = to[i]; bool ok = den[k] > eps; double e = 0;
-          for (int a = 0; a < r.na; a++) { float f = fr[(size_t)a * np + k]; r.freq[(size_t)a * n + i] = f; if (ok) { float v = V[(size_t)(op->first + a) * np + k] / den[k] + base; r.aev[(size_t)a * n + i] = v; e += (double)f * v; } }
-          if (ok) r.ev[p][i] = (float)e;
+          int k = to[i]; bool ok = den[k] > eps; double e = 0; float top = NONE;
+          for (int a = 0; a < r.na; a++) { float f = fr[(size_t)a * np + k]; r.freq[(size_t)a * n + i] = f; if (ok) { size_t z = (size_t)(op->first + a) * np + k; float v = V[z] / den[k] + base; r.aev[(size_t)a * n + i] = v; top = std::max(top, v); e += (double)f * (A[z] / den[k] + base); } }
+          if (ok) r.ev[p][i] = top, mean[p][i] = (float)e;
         }
       }
       share[p].assign(n, 0); for (int i = 0; i < n; i++) if (to[i] >= 0) share[p][i] = den[to[i]];
     }
     for (int p = 0; p < 2; p++) {  // averages over the deals that get here
-      double t = 0, w = 0; for (size_t i = 0; i < s.H[p].size(); i++) if (r.ev[p][i] != NONE && r.reach[p][i] > 0) { double k = (double)r.reach[p][i] * share[p][i]; t += k * r.ev[p][i]; w += k; }
+      double t = 0, w = 0; for (size_t i = 0; i < s.H[p].size(); i++) if (mean[p][i] != NONE && r.reach[p][i] > 0) { double k = (double)r.reach[p][i] * share[p][i]; t += k * mean[p][i]; w += k; }
       r.total[p] = w > 0 ? t / w : 0; r.share[p] = w / at.chance / s.norm;
     }
     return r;

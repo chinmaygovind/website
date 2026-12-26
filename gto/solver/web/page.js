@@ -91,7 +91,7 @@ function build() {
   $("preset").append(el("option", { value: "", textContent: "Your own spot", hidden: true }), ...PRESETS.map(p => el("option", { value: p.id, textContent: p.title }))); $("preset").onchange = e => { load(from(PRESETS.find(p => p.id === e.target.value))); save(); };
   $("deck").append(...deck(c => edit(() => { const i = spot.board.indexOf(c); i < 0 ? spot.board.push(c) : spot.board.splice(i, 1); })));
   [["rndflop", 3], ["rndturn", 4], ["rndriver", 5], ["clear", 0]].forEach(([id, n]) => $(id).onclick = () => edit(() => spot.board = shuffle([...Array(52).keys()]).slice(0, n)));
-  for (const g of new Set(RANGES.map(r => r[0]))) $("chart169").append(el("optgroup", { label: g }, ...RANGES.map((r, i) => r[0] === g ? el("option", { value: i, textContent: `${r[1]} (${r[3]})` }) : "").filter(Boolean)));
+  for (const g of new Set(RANGES.map(r => r[0]))) $("chart169").append(el("optgroup", { label: g }, ...RANGES.map((r, i) => r[0] === g ? el("option", { value: i, textContent: `${r[1]} (${r[3] === "solver" ? "published solution" : r[3]})` }) : "").filter(Boolean)));
   $("chart169").prepend(el("option", { value: "", textContent: "Choose a preflop chart" }), el("option", { value: "all", textContent: "Every hand" }), el("option", { value: "none", textContent: "Empty the grid" })); $("chart169").value = "";
   $("chart169").onchange = e => { const v = e.target.value; e.target.value = ""; if (v) edit(() => { spot.ranges[side] = v === "all" ? writeRange(readRange("any")) : v === "none" ? "" : RANGES[v][2]; weights[side] = readRange(spot.ranges[side]); }); };
   $("weight").oninput = e => $("weightout").textContent = e.target.value + "%";
@@ -153,7 +153,7 @@ function drawTable() {
 }
 function drawMeter() {
   $("solved").textContent = best ? `Solved to ${best.pct < 1 ? best.pct.toFixed(2) : best.pct.toFixed(1)}% of the pot` : running ? "Solving" : "Not solved"; $("progress").textContent = state; $("stop").hidden = !running; $("more").hidden = running || !best; chart();
-  $("honest").textContent = shown ? (best ? `Solved to ${best.pct.toFixed(2)}% of the pot: that is what a perfect opponent could gain against this strategy, averaged over the two seats. ` : "") + `Bet sizes offered: ${offered(shown)}. Bigger or smaller bets were not considered. EV is in big blinds won from this point on, so folding is worth 0.` + (shown.win[0] || shown.win[1] ? " It includes the bounty." : "") : "";
+  $("honest").textContent = shown ? (best ? `Solved to ${best.pct.toFixed(2)}% of the pot: that is what a perfect opponent could gain against this strategy, averaged over the two seats. ` : "") + `Bet sizes offered: ${offered(shown)}. Bigger or smaller bets were not considered. EV is in big blinds won from this point on, playing the hand's best from there, so folding is worth 0.` + (shown.win[0] || shown.win[1] ? " It includes the bounty." : "") : "";
 }
 function chart() {
   const v = $("chart"), w = v.clientWidth, h = v.clientHeight; if (!w) return; const goal = shown?.target || .5, pts = points.length ? points : [[0, 100]], top = Math.max(100, pts[0][1]), low = Math.min(goal, ...pts.map(p => p[1])) * .7, T = Math.max(.05, pts.at(-1)[0]);
