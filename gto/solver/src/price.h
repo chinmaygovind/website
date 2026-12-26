@@ -11,7 +11,7 @@ typedef vector<float> Vec;
 struct Move { int kind, to; bool yours = false; double ev = 0, se = 0; int cost = 0; };
 
 struct Game {
-  Table start; Bot bot[6]; string pos[6]; int hero = 0, hc[2]; vector<int> board; double win = 0, lose[6] = {0};  // win: what a streak is worth when the hero takes the pot; lose[i]: what it costs when i does
+  Table start; Bot bot[6], typ[6]; string pos[6]; int hero = 0, hc[2]; vector<int> board; double win = 0, lose[6] = {0};  // win: what a streak is worth when the hero takes the pot; lose[i]: what it costs when i does
   std::map<unsigned long long, std::unique_ptr<Read>> reads; std::map<unsigned long long, Vec> eqs; std::mt19937_64 rng{1};
   static unsigned long long key(const int* b, int n) { unsigned long long k = 0; for (int i = 0; i < n; i++) k |= 1ull << b[i]; return k; }
   const Read& read(const int* b, int n) { auto& r = reads[key(b, n)]; if (!r) { r.reset(new Read()); r->make(b, n); } return *r; }
@@ -31,12 +31,14 @@ struct Game {
   const Vec& eq(const int* b, int n, int most) { auto& v = eqs[key(b, n)]; if (v.empty()) v = equity(b, n, most); return v; }
 
   // Every holding's chance of each move for bot i, on the clock at t. `v` may differ from t: a bet being considered.
-  void probs(const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D) {
+  // `bot` is who is really there; `typ` is the one ordinary player the hero takes all of them for.
+  void probs(const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D) { probs(bot[i], t, i, b, id, m, F, C, U, D); }
+  void probs(Bot& who, const Table& t, int i, const int* b, const uint16_t* id, int m, float* F, float* C, float* U, float* D) {
     if (!t.street) {
-      const Bot::Pre& p = bot[i].pre(preNode(t, pos), t.calls, t.calls + t.raises);
+      const Bot::Pre& p = who.pre(preNode(t, pos), t.calls, t.calls + t.raises);
       for (int k = 0; k < m; k++) { int c = PT.cls[id[k]]; float e = p.in[c], u = e * p.up[c]; F[k] = 1 - e; C[k] = e - u; U[k] = u; D[k] = 0; }
       if (t.owed(i) <= 0) for (int k = 0; k < m; k++) F[k] += C[k], C[k] = 0;
-    } else respond(bot[i], read(b, t.street + 2), {t.owed(i), t.pot(), std::max(1, t.left() - 1), t.street, t.last(i), t.aggr == i}, id, m, F, C, U, D);
+    } else respond(who, read(b, t.street + 2), {t.owed(i), t.pot(), std::max(1, t.left() - 1), t.street, t.last(i), t.aggr == i}, id, m, F, C, U, D);
     if (!t.canRaise(i)) { bool f = t.owed(i) > 0; for (int k = 0; k < m; k++) (f ? C : F)[k] += U[k] + D[k], U[k] = D[k] = 0; }
   }
   int raiseTo(const Table& t, int i, const int* b, bool big) { return t.street ? betTo(t, i, read(b, t.street + 2).wet, big, t.owed(i) > 0) : std::max(t.lo(i), std::min(t.hi(i), t.cur + (int)(t.pot() * .6))); }
@@ -94,7 +96,7 @@ struct Game {
     if (t.done) return end(o, t, b, r);
     int i = t.act; double s = sum(r); if (s < 1e-9) return {0, 0};
     if (i == hero) {
-      auto v = menu(t, -1, 0, false); Val best{-1e18, 0};
+      auto v = menu(t, -1, 0, o.street > 1); Val best{-1e18, 0};
       for (auto& m : v) { if (m.kind >= BET_ && raised >= (t.street == o.street ? 2 : 1)) continue; Val x = go(o, t, b, r, m.kind, m.to, raised); if (x.v > best.v) best = x; }
       return best;
     }
@@ -127,12 +129,15 @@ struct Game {
   int runouts = 0;
 
   // ---- everything else: deal it out ------------------------------------------
-  struct Nd { Table t; Vec r[6]; int kind = -1, to = 0, up = -1; double worth = 1e18; std::map<int, std::unique_ptr<Nd>> kid; };
+  struct Nd { Table t; Vec r[6], g[6];  // r: what each really can have; g: what the hero would think, judging him by the ordinary player
+    int kind = -1, to = 0, up = -1; double worth = 1e18; std::map<int, std::unique_ptr<Nd>> kid; };
   struct Deal { int hole[6]; int bd[5]; int cls[6]; float u[6][4][4]; };
-  // The hero's policy later in the hand: whatever would win most if the betting stopped with this street.
+  // The hero's policy later in the hand: whatever would win most if the betting stopped with this street, taking every
+  // opponent for the same ordinary player. He is never told who is who, because nobody at a table is: played with each
+  // one's own numbers instead, junk came out worth several big blinds that no person could have collected.
   void policy(Nd& d, const int* b) {
     const Table& t = d.t; int n = t.street ? t.street + 2 : 0; const Vec& e = n ? eq(b, n, n == 5 ? 1 : 10) : eq(b, 0, 160); int h = hero; double all = 1; vector<int> f; double base = -1e18;
-    for (int i = 0; i < t.n; i++) if (i != h && !t.fold[i]) { f.push_back(i); double s = 0, z = 0; for (size_t j = 0; j < ids[i].size(); j++) s += d.r[i][j] * e[ids[i][j]], z += d.r[i][j]; all *= z > 0 ? s / z : .5; }
+    for (int i = 0; i < t.n; i++) if (i != h && !t.fold[i]) { f.push_back(i); double s = 0, z = 0; for (size_t j = 0; j < ids[i].size(); j++) s += d.g[i][j] * e[ids[i][j]], z += d.g[i][j]; all *= z > 0 ? s / z : .5; }
     int pot = t.pot(); auto take = [&](double v, int k, int to) { if (v > base) base = v, d.kind = k, d.to = to; };
     if (t.owed(h) > 0) { take(0, FOLD_, 0); take(all * (pot + win) - (1 - all) * t.owed(h), CALL_, 0); } else take(all * (pot + win), CHECK_, 0);
     int ups = 0; for (int i = 0; i < t.n; i++) ups += t.live(i) && i != h; if (!t.canRaise(h) || !ups) return;
@@ -140,8 +145,8 @@ struct Game {
     for (int to : x) {
       to = std::max(t.lo(h), std::min(top, to)); int pay = to - t.com[h]; Table q = t; q.apply(RAISE_, to); if (q.done) continue; int k = (int)f.size(); double go[6], win1[6]; int put_[6];
       for (int a = 0; a < k; a++) {
-        int i = f[a]; int m = (int)ids[i].size(); if (t.in[i] || q.owed(i) <= 0) { double s = 0, z = 0; for (int j = 0; j < m; j++) s += d.r[i][j] * e[ids[i][j]], z += d.r[i][j]; go[a] = 1; win1[a] = z > 0 ? s / z : .5; put_[a] = 0; continue; }
-        float p[4][1326]; probs(q, i, b, ids[i].data(), m, p[0], p[1], p[2], p[3]); double z = 0, c = 0, s = 0; for (int j = 0; j < m; j++) { double w = d.r[i][j], y = w * (1 - p[0][j]); z += w; c += y; s += y * e[ids[i][j]]; } go[a] = z > 0 ? c / z : 0; win1[a] = c > 0 ? s / c : 0; put_[a] = q.owed(i);
+        int i = f[a]; int m = (int)ids[i].size(); if (t.in[i] || q.owed(i) <= 0) { double s = 0, z = 0; for (int j = 0; j < m; j++) s += d.g[i][j] * e[ids[i][j]], z += d.g[i][j]; go[a] = 1; win1[a] = z > 0 ? s / z : .5; put_[a] = 0; continue; }
+        float p[4][1326]; probs(typ[i], q, i, b, ids[i].data(), m, p[0], p[1], p[2], p[3]); double z = 0, c = 0, s = 0; for (int j = 0; j < m; j++) { double w = d.g[i][j], y = w * (1 - p[0][j]); z += w; c += y; s += y * e[ids[i][j]]; } go[a] = z > 0 ? c / z : 0; win1[a] = c > 0 ? s / c : 0; put_[a] = q.owed(i);
       }
       double v = 0; for (int S = 0; S < 1 << k; S++) { double p = 1, w = 1; int in = 0, most = 0; for (int a = 0; a < k; a++) if (S >> a & 1) p *= go[a], w *= win1[a], in += put_[a], most = std::max(most, t.com[f[a]] + put_[a]); else p *= 1 - go[a]; int at = std::min(pay, std::max(0, most - t.com[h])); v += p * (S ? w * (pot + in + win) - (1 - w) * at : pot + win); }
       take(v, t.cur ? RAISE_ : BET_, to);
@@ -151,9 +156,10 @@ struct Game {
   Nd* child(Nd& d, const int* b, int kind, int to) {
     int k = kind * 1000003 + to; auto& c = d.kid[k]; if (c) return c.get(); c.reset(new Nd()); Nd& z = *c; z.t = d.t; int a = d.t.act, st = d.t.street; z.t.apply(kind, to);
     for (int i = 0; i < z.t.n; i++) if (i != hero && !z.t.fold[i]) {
-      z.r[i] = d.r[i]; int m = (int)ids[i].size();
-      if (i == a) { float p[4][1326]; probs(d.t, i, b, ids[i].data(), m, p[0], p[1], p[2], p[3]); for (int j = 0; j < m; j++) z.r[i][j] *= kind <= CHECK_ ? p[0][j] : kind == CALL_ ? p[1][j] : p[2][j] + p[3][j]; }
-      if (!z.t.done && z.t.street != st) { unsigned long long q = key(b, z.t.street + 2); for (int j = 0; j < m; j++) if (q >> PT.a[ids[i][j]] & 1 || q >> PT.b[ids[i][j]] & 1) z.r[i][j] = 0; }
+      z.r[i] = d.r[i]; z.g[i] = d.g[i]; int m = (int)ids[i].size();
+      if (i == a) { float p[4][1326]; probs(d.t, i, b, ids[i].data(), m, p[0], p[1], p[2], p[3]); for (int j = 0; j < m; j++) z.r[i][j] *= kind <= CHECK_ ? p[0][j] : kind == CALL_ ? p[1][j] : p[2][j] + p[3][j];
+        probs(typ[i], d.t, i, b, ids[i].data(), m, p[0], p[1], p[2], p[3]); double s = 0; for (int j = 0; j < m; j++) s += z.g[i][j] *= kind <= CHECK_ ? p[0][j] : kind == CALL_ ? p[1][j] : p[2][j] + p[3][j]; if (s < 1e-6) z.g[i] = d.g[i]; }  // the ordinary player never does it: nothing learned
+      if (!z.t.done && z.t.street != st) { unsigned long long q = key(b, z.t.street + 2); for (int j = 0; j < m; j++) if (q >> PT.a[ids[i][j]] & 1 || q >> PT.b[ids[i][j]] & 1) z.r[i][j] = z.g[i][j] = 0; }
     }
     return &z;
   }
@@ -180,7 +186,11 @@ struct Game {
       if (z > 0) { sc[hero] = 1; t.payout(sc, out); double W = out[hero] + win; sc[f] = 2; t.payout(sc, out); double L = out[hero] - lose[f]; return d->worth = (W * s + L * (z - s)) / z - spent(t); }
     }
     if (t.left() > 1) for (int i = 0; i < t.n; i++) if (!t.fold[i]) { int c[7] = {x.bd[0], x.bd[1], x.bd[2], x.bd[3], x.bd[4], i == hero ? hc[0] : PT.a[x.hole[i]], i == hero ? hc[1] : PT.b[x.hole[i]]}; sc[i] = EV7(c); }
-    t.payout(sc, out); int top = 0, who = -1, many = 0; for (int i = 0; i < t.n; i++) { if (out[i] > top) top = out[i], who = i, many = 1; else if (out[i] == top && top) many++; }
+    t.payout(sc, out);
+    // Who took it. The part of a bet nobody could match comes back and is not winnings, and the odd cent of a split does not
+    // make its holder the only winner: `Hand._return_uncalled` and `Table._settle`.
+    int up = 0, back = 0; for (int i = 1; i < t.n; i++) if (t.tot[i] > t.tot[up]) up = i; for (int i = 0; i < t.n; i++) if (i != up) back = std::max(back, t.tot[i]); back = t.left() > 1 && !t.fold[up] ? t.tot[up] - back : 0;
+    int top = 0, who = -1, many = 0; for (int i = 0; i < t.n; i++) if (out[i] - (i == up) * back > top) top = out[i] - (i == up) * back, who = i; for (int i = 0; i < t.n; i++) { int o = out[i] - (i == up) * back; many += o > 0 && top - o < t.n; }
     return out[hero] - spent(t) + (many > 1 ? 0 : who == hero ? win : -lose[who]);
   }
   // How well a finished board treats the hero, in four numbers whose averages are cheap to know very well. What the
@@ -191,14 +201,14 @@ struct Game {
     return {low, all, low > .8 ? low - .8 : 0, low > .93 ? low - .93 : 0};
   }
   // Common cards and common rolls across the moves, so the differences are far better known than the values.
-  int play(const Table& t, const int* b0, int known, const Vec* range, vector<Move>& v, int boards, int each, double limit, double& equityOut) {
+  int play(const Table& t, const int* b0, int known, const Vec* range, const Vec* think, vector<Move>& v, int boards, int each, double limit, double& equityOut) {
     start0 = t.stack[hero]; double t0 = clock_(); vector<vector<double>> cum(6); vector<int> dk; bool dead[52] = {0}; for (int i = 0; i < known; i++) dead[b0[i]] = true; dead[hc[0]] = dead[hc[1]] = true; for (int c = 0; c < 52; c++) if (!dead[c]) dk.push_back(c);
-    for (int i = 0; i < t.n; i++) { ids[i].clear(); if (i == hero || t.fold[i]) continue; double s = 0; for (int j = 0; j < 1326; j++) if (range[i][j] > 0) { ids[i].push_back(j); cum[i].push_back(s += range[i][j]); } }
+    for (int i = 0; i < t.n; i++) { ids[i].clear(); if (i == hero || t.fold[i]) continue; double s = 0; for (int j = 0; j < 1326; j++) if (range[i][j] > 0 || think[i][j] > 0) { ids[i].push_back(j); cum[i].push_back(s += range[i][j]); } }
     if (t.owed(hero) <= 0) v.push_back({FOLD_, 0}); size_t fold = 0; while (v[fold].kind != FOLD_) fold++;  // the zero everything is measured from
     int M = (int)v.size(), N = 0, used = 0; vector<vector<double>> S; vector<int> cnt; vector<std::array<double, NX>> xs; double eqs_ = 0; std::uniform_real_distribution<double> U(0, 1);
     for (int q = 0; q < boards; q++) {
       Deal x; for (int i = 0; i < known; i++) x.bd[i] = b0[i]; for (int i = known; i < 5; i++) { std::swap(dk[i - known], dk[i - known + rng() % (dk.size() - (i - known))]); x.bd[i] = dk[i - known]; }
-      vector<std::unique_ptr<Nd>> root; for (int a = 0; a < M; a++) { root.emplace_back(new Nd()); root[a]->t = t; for (int i = 0; i < t.n; i++) if (i != hero && !t.fold[i]) for (int id : ids[i]) root[a]->r[i].push_back(range[i][id]); }
+      vector<std::unique_ptr<Nd>> root; for (int a = 0; a < M; a++) { root.emplace_back(new Nd()); root[a]->t = t; for (int i = 0; i < t.n; i++) if (i != hero && !t.fold[i]) for (int id : ids[i]) root[a]->r[i].push_back(range[i][id]), root[a]->g[i].push_back(think[i][id]); }
       vector<double> s(M); int k = 0; unsigned long long bk = key(x.bd, 5) | 1ull << hc[0] | 1ull << hc[1];
       for (int e = 0; e < each; e++) {
         unsigned long long used_ = bk; bool ok = true; for (int i = 0; i < t.n && ok; i++) { if (ids[i].empty()) continue; double y = U(rng) * cum[i].back(); int j = ids[i][std::min(cum[i].size() - 1, (size_t)(std::upper_bound(cum[i].begin(), cum[i].end(), y) - cum[i].begin()))]; unsigned long long m = 1ull << PT.a[j] | 1ull << PT.b[j]; if (used_ & m) ok = false; used_ |= m; x.hole[i] = j; }

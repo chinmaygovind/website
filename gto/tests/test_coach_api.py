@@ -26,6 +26,7 @@ import pytest
 os.environ.setdefault("GTO_OWNERS", "chinmay")
 os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mkdtemp() + "/coach-api.db"
 os.environ["ANTHROPIC_API_KEY"] = "sk-ant-not-a-real-key"
+os.environ["GTO_REVIEW_INLINE"] = "1"
 
 import app as gto_app                                          # noqa: E402
 import coach as coach_module                                   # noqa: E402
@@ -107,7 +108,10 @@ def a_hand(client):
         r = client.post("/api/act", json={"action": "fold"})
         if r.status_code != 200:
             continue
-        ids = [m["hand_id"] for m in (r.get_json().get("review") or [])
+        token = r.get_json().get("review_token")
+        if not token:
+            continue
+        ids = [m["hand_id"] for m in client.get("/api/review/" + token).get_json()["marks"]
                if m.get("hand_id")]
         if ids:
             return ids[0]

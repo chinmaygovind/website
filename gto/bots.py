@@ -109,11 +109,14 @@ def _preference(chart, taste, discipline):
     return out
 
 
-def _take_top(preference, target_pct, band=EDGE_BAND):
-    """The top ``target_pct`` of hands by preference, with a soft edge."""
+#: See ``Bot.preflop_shape``.
+_SHAPES = {}
+
+
+def _take_top(order, target_pct, band=EDGE_BAND):
+    """The top ``target_pct`` of ``order``, with a soft edge."""
     target = ranges.TOTAL_COMBOS * target_pct / 100.0
     width = ranges.TOTAL_COMBOS * band
-    order = sorted(ranges.CLASSES, key=lambda c: (-preference[c], c))
 
     out, seen = {}, 0.0
     for c in order:
@@ -232,10 +235,20 @@ class Bot:
 
     # ------------------------------------------------------------ preflop
 
-    def preflop_range(self, node, pos, seats=6, depth_bb=200.0, limpers=0,
-                      entrants=0):
-        """This player's actual range for a spot, chart blended with taste."""
+    def preflop_shape(self, node, pos, seats=6, depth_bb=200.0):
+        """``(width, classes most wanted first)`` before mood and the pot move it.
+
+        Everything that depends only on who this is and where he sits, kept
+        because it is a sort of 169 hands and the same few are asked for all
+        night. ``spots.py`` hands the same pair to the native pricer, which is
+        how the two cannot disagree about what a bot opens.
+        """
         p = self.profile
+        key = (node, pos, seats, sum(depth_bb >= t[0] for t in ranges.DEPTH_TIERS),
+               p.vpip, p.discipline, tuple(sorted(p.taste.items())))
+        hit = _SHAPES.get(key)
+        if hit is not None:
+            return hit
         chart = None
         try:
             chart = ranges.lookup(node, pos, seats=seats, depth_bb=depth_bb)
@@ -271,6 +284,17 @@ class Bot:
         else:
             width = _position_width(p, pos)
 
+        liked = _preference(backbone, p.taste, p.discipline)
+        if len(_SHAPES) > 4000:
+            _SHAPES.clear()
+        hit = _SHAPES[key] = (width, tuple(sorted(
+            ranges.CLASSES, key=lambda c: (-liked[c], c))))
+        return hit
+
+    def preflop_range(self, node, pos, seats=6, depth_bb=200.0, limpers=0,
+                      entrants=0):
+        """This player's actual range for a spot, chart blended with taste."""
+        width, order = self.preflop_shape(node, pos, seats, depth_bb)
         width *= self._tilt_widen
         if limpers:
             width *= LIMPED_POT_WIDEN
@@ -279,7 +303,7 @@ class Bot:
         width *= 1.0 + 0.12 * self.memory.hero_plays_too_many
         width = max(3.0, min(94.0, width))
 
-        return _take_top(_preference(backbone, p.taste, p.discipline), width)
+        return _take_top(order, width)
 
     def preflop_action(self, node, pos, hole, to_call, pot, stack, seats=6,
                        depth_bb=200.0, limpers=0, entrants=0, streak=0):

@@ -98,5 +98,7 @@
   window.GTO_COACH = {{ coach | tojson }};
   window.GTO_OPPONENTS = {{ opponents | tojson }};
 </script>
+<script src="/solver/client.js"></script>
+<script src="{{ url_for('static', filename='js/solve.js') }}"></script>
 <script src="{{ url_for('static', filename='js/gto.js') }}"></script>
 {% endblock %}

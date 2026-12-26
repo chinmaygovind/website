@@ -6,7 +6,7 @@ sits down here too. This module maps only the identity columns of it and
 ``create_all`` uses CREATE TABLE IF NOT EXISTS, so nothing here can clobber the
 account other games depend on.
 
-Seven tables of its own, and the split between the first two is the
+Eight tables of its own, and the split between the first two is the
 interesting one:
 
 ``gto_tables``
@@ -27,6 +27,12 @@ interesting one:
 ``gto_prefs``
     The gear menu, per account: stakes, buy-in, whether the bounty is on, and
     any tuning done to the opponents. Follows you between devices.
+
+``gto_reviews``
+    One row per finished hand while its marks are being worked out, which
+    happens after the answer to the request that finished it. Holds the hand
+    whole until then, so whichever worker is asked can finish the job if the
+    one that started it has gone away.
 
 ``gto_coach`` / ``gto_findings``
     One row per decision that has been sent to a model for a second opinion: the
@@ -245,6 +251,42 @@ class GtoDecision(db.Model):
     @property
     def context(self):
         return json.loads(self.context_json or "null")
+
+
+class GtoReview(db.Model):
+    """The marking of one hand, from the moment it ends until it is done.
+
+    ``/api/act`` writes the hand and its decisions down at once, marked
+    ``pending``, and answers. The marks are filled in from here by a thread, in
+    two goes: against this table in under a second, and then again once any
+    street that could be solved has been. The browser asks for them by
+    ``token``, which is a random string because half the people playing have no
+    account to check it against.
+    """
+    __tablename__ = "gto_reviews"
+
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(40), unique=True, index=True, nullable=False)
+    hand_id = db.Column(db.Integer, db.ForeignKey("gto_hands.id"), index=True,
+                        nullable=True)
+    user_id = db.Column(db.Integer, nullable=True)
+    session_id = db.Column(db.Integer, nullable=True)
+    #: ``pending`` nothing yet, ``solving`` marked and being solved, ``done``.
+    status = db.Column(db.String(10), index=True, default="pending")
+    #: The table as it stood when the hand ended. Emptied when the next hand is
+    #: written down: it is tens of kilobytes and what is worth keeping of it is
+    #: in the marks.
+    table_json = db.Column(db.Text, default="")
+    marks_json = db.Column(db.Text, default="[]")
+    #: Bumped whenever a thread takes the job or moves it on. A row that has not
+    #: moved for a while belongs to a worker that has gone away.
+    touched_at = db.Column(db.DateTime, default=datetime.utcnow)
+    tries = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def marks(self):
+        return json.loads(self.marks_json or "[]")
 
 
 class GtoPrefs(db.Model):

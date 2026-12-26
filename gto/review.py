@@ -17,16 +17,24 @@ they do not all come from the same place and they are not all equally good:
     rather than guessed, and your equity against those ranges is then a real
     number. It is exactly right about the question "what is this worth against
     Ronit, Bell and Sanjay" and says nothing at all about equilibrium.
+``solved``
+    **The equilibrium of a simplified game, computed here.** A street played
+    against one opponent, solved by ``solver/`` from the ranges that got to it,
+    with a few bet sizes instead of all of them. The line prints how far from
+    equilibrium the solution still is, which sizes it was offered and what it
+    assumed about the ranges, because it is exactly as good as those three
+    things. It is not ``solver``: nobody has published it and nobody else has
+    checked this particular spot.
 ``arithmetic``
     Pot odds, break-even frequencies, minimum defence. True by definition.
 
-**What this file will not do is invent the missing number.** A raise size cannot
-be priced without solving the subgame it leads to, so a raise is reported with
-its context and no score, rather than with a score that came from nowhere. A
-multiway postflop spot has no equilibrium anybody can compute, so it gets the
-model number and the arithmetic and no ``GTO`` verdict. Somebody learning from
-this needs to be able to tell the difference between "this is wrong" and "nobody
-knows", and the difference is in the label.
+**Every mark carries a price when the native pricer is there.** ``price.py`` says
+what each option was worth against these five, always, and what it is worth in
+equilibrium where a street could be solved. Without the binary this file is what
+it was before: a raise into several people is ``unpriced``, because a number
+that came from nowhere is worse than none. Somebody learning from this needs to
+be able to tell the difference between "this is wrong" and "nobody knows", and
+the difference is in the label.
 
 **Nor will it invent the missing comparison.** An exploit is reported as worth
 what it is worth *against these ranges*, because that is the only thing that was
@@ -42,18 +50,25 @@ worth and no part of what folding is worth.
 
 import bounty
 import equity as eq
+import price
 import ranges
 import rollout
 import texture
 from cards import cards_str, hole_class
 
 CONFIDENCE_TEXT = {
-    "solver": "from a solved equilibrium",
+    "solver": "from a published solved equilibrium",
+    "solved": "solved here: the equilibrium of a simplified game, to the accuracy stated",
     "derived": "adjusted from a solved equilibrium",
     "heuristic": "a considered starting point - no solve covers this spot",
-    "model": "exact against this table, not against equilibrium",
+    "model": "an estimate against this table, not against equilibrium",
     "arithmetic": "true by definition",
 }
+
+#: What ``model`` says on a line whose number was counted rather than dealt out:
+#: one opponent, turn or river, every card and every answer of his enumerated.
+#: Everything else wearing the label is an estimate and says so.
+EXACT_TEXT = "exact against this table, not against equilibrium"
 
 #: How often equilibrium has to take an action before doing it is not a mistake.
 #: A strategy that plays a hand three ways is not three quarters wrong.
@@ -100,19 +115,21 @@ class Line:
     """
 
     def __init__(self, label, text, confidence, value=None, note=None,
-                 chart=None):
+                 chart=None, exact=False):
         self.label = label
         self.text = text
         self.confidence = confidence
         self.value = value
         self.note = note
         self.chart = chart
+        self.exact = exact
 
     def to_dict(self):
         return {
             "label": self.label, "text": self.text, "value": self.value,
             "confidence": self.confidence,
-            "confidence_text": CONFIDENCE_TEXT.get(self.confidence, ""),
+            "confidence_text": EXACT_TEXT if self.exact and self.confidence == "model"
+            else CONFIDENCE_TEXT.get(self.confidence, ""),
             "note": self.note, "chart": self.chart,
         }
 
@@ -123,8 +140,20 @@ class Line:
 class DecisionReview:
     """One decision, marked."""
 
-    def __init__(self, decision, verdict, headline, lines, loss_bb=None):
+    def __init__(self, decision, verdict, headline, lines, loss_bb=None,
+                 price=None, solved=None):
         self.decision = decision
+        #: What the chosen action and the best one were worth against folding.
+        #: ``priced_by`` is the label those two numbers wear: the same one the
+        #: verdict was reached from, so a mark never quotes one and judges by
+        #: the other.
+        self.ev_bb = self.best_bb = self.priced_by = None
+        if solved is not None:
+            self.ev_bb, self.best_bb = solved.mine["ev"], solved.best["ev"]
+            self.priced_by = "solved"
+        elif price is not None:
+            self.ev_bb, self.best_bb = price.mine.ev, price.best.ev
+            self.priced_by = "model"
         self.verdict = verdict
         self.headline = headline
         self.lines = lines
@@ -142,6 +171,9 @@ class DecisionReview:
             "verdict": self.verdict,
             "headline": self.headline,
             "loss_bb": None if self.loss_bb is None else round(self.loss_bb, 2),
+            "ev_bb": None if self.ev_bb is None else round(self.ev_bb, 2),
+            "best_bb": None if self.best_bb is None else round(self.best_bb, 2),
+            "priced_by": self.priced_by,
             "lines": [x.to_dict() for x in self.lines],
         }
 
@@ -330,7 +362,12 @@ def _bucket_line(d, m):
             slot = 1 if e >= LIVE_FLOOR else 2
         groups[slot][0] += w
         groups[slot][1] += w * e
+    return _bucket_words(d, m.name, m.equity, groups)
 
+
+def _bucket_words(d, who, equity, groups):
+    """``groups`` is ``[combinations, combinations * equity]`` three times over:
+    beaten, live, dead."""
     total = sum(g[0] for g in groups) or 1.0
     if not d.board:
         names = ("you are a clear favorite over", "it is close against",
@@ -361,12 +398,12 @@ def _bucket_line(d, m):
     # rounded for reading while the equity above it is not, so a reader who does
     # this arithmetic lands half a point away. An equals sign there would make
     # the page look like it cannot add up.
-    text = (f"{m.name} can have {total:.0f} combinations here. "
+    text = (f"{who} can have {total:.0f} combinations here. "
             + "; ".join(said) + ". "
             + f"({' + '.join(sums)}) \u00f7 {total:.0f} \u2248 "
-              f"{m.equity * 100:.0f}%.")
+              f"{equity * 100:.0f}%.")
     return Line("Where that equity comes from", text, "model",
-                value=m.equity, note=_BUCKET_HELP,
+                value=equity, note=_BUCKET_HELP,
                 # The same groups the sentence names, dropped on the same rule.
                 # Kept apart they disagreed: an empty middle bucket vanished
                 # from the text and drew a box saying "0 combinations, 0%".
@@ -379,8 +416,14 @@ def _bucket_line(d, m):
                                 if n and g[0] >= 0.5]})
 
 
-def _odds_lines(d, my_equity, bb, bounty_on, opponents):
-    """Pot odds, the bounty, and what a call is worth. Facing a bet only."""
+def _odds_lines(d, my_equity, bb, bounty_on, opponents, showdown=True):
+    """Pot odds, the bounty, and what a call is worth. Facing a bet only.
+
+    ``showdown=False`` leaves out the printed value of a call, which is what the
+    hand is worth if nobody ever bets again. It is still returned: when there is
+    a real price on the page, a second and cruder one under a similar name is a
+    contradiction rather than a detail.
+    """
     if d.to_call <= 0:
         return None, []
 
@@ -414,10 +457,11 @@ def _odds_lines(d, my_equity, bb, bounty_on, opponents):
 
     ev_chips = eq.call_ev(my_equity, d.to_call, d.pot + extra_chips)
     ev_bb = ev_chips / bb
-    lines.append(Line(
-        "Calling is worth",
-        f"{ev_bb:+.2f}bb against folding",
-        "model", value=ev_bb))
+    if showdown:
+        lines.append(Line(
+            "Calling is worth",
+            f"{ev_bb:+.2f}bb against folding",
+            "model", value=ev_bb))
     return ev_bb, lines
 
 
@@ -632,12 +676,13 @@ def _verdict(d, chart_bits, ev_bb, my_equity=None, sizing=None, bb=25):
             if missed_one:
                 return ("exploit",
                         f"Equilibrium {mine}s this {took * 100:.0f}% of the "
-                        f"time too - but against these ranges calling was "
-                        f"worth {ev_bb:+.2f}bb. The chart assumes the opener "
-                        f"is at equilibrium and these five are not, so this is "
-                        f"a read rather than a correction. It stops being true "
-                        f"against a tighter table.",
-                        ev_bb)
+                        f"time too, so folding is no mistake. Against these "
+                        f"ranges calling comes out at {ev_bb:+.2f}bb if it is "
+                        f"simply shown down. The chart assumes the opener is at "
+                        f"equilibrium and these five are not, so that is a read "
+                        f"rather than a correction. It stops being true against "
+                        f"a tighter table.",
+                        None)
             return ("correct", f"Standard. Equilibrium {best}s this "
                                f"{best_freq * 100:.0f}% of the time.", None)
         if took >= MIXED_FLOOR:
@@ -717,6 +762,387 @@ def _loss(ev_bb, d):
     return None
 
 
+# ------------------------------------------------ with a price on everything
+
+#: Big blinds a preflop line outside the charts has to be behind before the
+#: rollout alone calls it an error. Wide, because what a hand is worth before the
+#: flop is mostly how the rest of it is played, and the rollout plays it well.
+PREFLOP_FLOOR = 1.0
+
+
+def _say(kind, to, d, pot=None):
+    """An option in words: ``call``, ``a bet of 66% of the pot``, ``raise to 9.6bb``."""
+    if kind in ("fold", "check", "call"):
+        return {"fold": "folding", "check": "checking", "call": "calling"}[kind]
+    bb = d.bb_chips
+    if to >= _all_in(d):
+        return f"going all in for {to / bb:.0f}bb"
+    if d.street != "preflop" and d.to_call <= 0 and d.pot > 0:
+        return f"betting {100 * to / d.pot:.0f}% of the pot"
+    return f"raising to {to / bb:.1f}bb"
+
+
+def _all_in(d):
+    top = [a["max"] for a in d.legal if isinstance(a, dict) and "max" in a]
+    return top[0] if top else 1 << 60
+
+
+def _exact(d, m):
+    """Counted, not dealt out or sampled: one opponent, on the turn or river."""
+    return m.method == "best" and d.street in ("turn", "river")
+
+
+def _table_note(m, street):
+    if m.method == "best":
+        how = ("Every number here is what the option earns against this one "
+               "opponent if you play the rest of the hand as well as it can be "
+               "played against him. His strategy is a known function, so what he "
+               "does with each hand he can still have is worked out rather than "
+               "sampled, and so is which hands those are. ")
+        how += ("Every card to come is counted. " if street != "flop" else
+                f"{m.trials} of the 2,162 ways the last two cards can fall were "
+                f"walked, and the plus-or-minus is what that costs. ")
+        if street == "flop":
+            how += ("On later streets you are given one size to bet and one to "
+                    "raise, which sells a very strong hand a little short. ")
+        how += "His bets are read as bets, not by their exact size."
+    else:
+        how = (f"An estimate: the rest of the hand was dealt out {m.trials:,} "
+               f"times. The others play their real strategies on every street. You "
+               f"take the option being priced, and after it do whatever would win "
+               f"most if the betting stopped with that street. You are not told "
+               f"who is who: every opponent is read as one ordinary player, the "
+               f"average of these five. That is still careful play, reading hands "
+               f"on every street and betting the good ones hard. Played more "
+               f"loosely than that, a weak hand earns less than this and can "
+               f"easily lose. ")
+        if street == "preflop":
+            how += ("None of them looks at how big a raise before the flop is, so "
+                    "the rollout cannot tell a good size there from a bad one. ")
+    return (how + "Folding is zero. The bounty is counted on both sides: yours "
+            "if you win the pot, and your share of theirs if somebody else does.")
+
+
+def _table_line(d, m):
+    """What every option was worth against these five. Label: ``model``."""
+    best, mine, exact = m.best, m.mine, _exact(d, m)
+    err = f" (\u00b1{mine.se:.2f})" if mine.se >= 0.005 else ""
+    text = f"{_say(mine.kind, mine.to, d).capitalize()} was worth {mine.ev:+.2f}bb{err}"
+    if mine.kind == "fold":
+        text = "Folding is zero, and the rest is measured from it"
+    elif not exact:
+        text = "Estimated: " + text[0].lower() + text[1:]
+    if best is mine:
+        text += (". Nothing else came out above it." if mine.kind == "fold" else
+                 ", the most of anything you could have done.")
+    elif m.loss < 2 * m.error:
+        text += (f". {_say(best.kind, best.to, d).capitalize()} came out at "
+                 f"{best.ev:+.2f}bb, which is closer than this can tell apart.")
+    else:
+        text += (f". The most was {_say(best.kind, best.to, d)}, at "
+                 f"{'' if exact else 'about '}{best.ev:+.2f}bb.")
+    if m.method == "play":
+        text += " That is with the rest of the hand played well."
+    rows = [{"name": _say(x.kind, x.to, d), "ev": round(x.ev, 2),
+             "se": round(x.se, 2), "yours": x.yours, "best": x is best}
+            for x in m.moves]
+    return Line("Against this table", text, "model", value=round(m.loss, 3),
+                note=_table_note(m, d.street), chart={"kind": "moves", "rows": rows},
+                exact=exact)
+
+
+def _solved_lines(d, s, why_not):
+    if s is None:
+        if why_not and d.street != "preflop":
+            return [Line("Equilibrium",
+                         f"This street was heads-up and was not solved: {why_not}. "
+                         f"The number below is against this table instead.",
+                         "model", exact=d.street != "flop")]
+        return []
+    mix = ", ".join(f"{_plain(r, d, s)} {100 * r['hand']:.0f}%"
+                    for r in sorted(s.rows, key=lambda r: -r["hand"])
+                    if r["hand"] >= 0.01)
+    text = (f"With this hand it plays: {mix}. Yours was worth "
+            f"{s.mine['ev']:+.2f}bb and the best was {s.best['ev']:+.2f}bb.")
+    note = (f"The equilibrium of a simplified game, solved here in "
+            f"{s.seconds:.1f} seconds. Accuracy: a perfect opponent could still "
+            f"win {s.exploit:.2f}% of the pot from it, {s.exploit_bb:.2f}bb. "
+            f"Bet sizes it was offered, as shares of the pot: {s.menu}. Ranges: "
+            f"{s.assumed}.")
+    if s.off_bb >= 0.05:
+        note += (f" The size used was not one it had, so this is the nearest, "
+                 f"{s.off_bb:.1f}bb away.")
+    if s.surprise:
+        note += f" {s.surprise}."
+    rows = [{"name": _plain(r, d, s), "ev": round(r["ev"], 2),
+             "hand": round(100 * r["hand"]), "range": round(100 * r["range"]),
+             "yours": r["yours"], "best": r is s.best} for r in s.rows]
+    return [Line("Equilibrium", text, "solved", value=round(s.mine["hand"], 4),
+                 note=note, chart={"kind": "solve", "rows": rows})]
+
+
+def _plain(r, d, s):
+    if r["kind"] in ("fold", "check", "call"):
+        return r["kind"]
+    if r["kind"] == "allin":
+        return "all in"
+    if r["kind"] == "bet":
+        return f"bet {100 * r['to'] / d.bb_chips / s.pot_bb:.0f}%"
+    return f"raise to {r['to'] / d.bb_chips:.1f}bb"
+
+
+def _priced_range_lines(d, m, names):
+    """Who is in and what they have left, from the pricer's own reading."""
+    said = []
+    for f in m.foes:
+        name, pos = names[f["seat"]]
+        said.append(f"{name} ({pos}) can still have "
+                    f"{100 * f['combos'] / max(1, f['of']):.0f}% of hands")
+    lines = [Line("Who is in", "; ".join(said), "model",
+                  note="Worked out from everything they have done this hand, "
+                       "street by street, through their own strategies. How big "
+                       "they bet is not used, only that they bet.", exact=True)]
+    if m.equity >= 0:
+        if len(m.foes) == 1:
+            how = "every runout counted" if d.board else "160 boards"
+            against = "that range"
+        else:
+            how = f"\u00b1{50.0 / max(1, m.trials) ** 0.5:.1f}"
+            against = "those ranges"
+        lines.append(Line("Your equity",
+                          f"{m.equity * 100:.1f}% against {against} ({how})",
+                          "model", value=m.equity,
+                          exact=len(m.foes) == 1 and bool(d.board)))
+    if len(m.foes) == 1:
+        f = m.foes[0]
+        lines.append(_bucket_words(
+            d, names[f["seat"]][0], f["equity"],
+            [[n, n * e] for n, e in f["groups"]]))
+    return lines
+
+
+def _worth_playing(d):
+    """Before the flop with no chart for the spot: is this a hand to be here with?
+
+    The dealt-out price cannot be asked, because against these five it finds a
+    profit in nearly anything played carefully enough. So the question goes to
+    the nearest chart: what this seat opens, or once it has been raised three
+    times, what it carries on with against a three-bet.
+    """
+    if d.node is None or d.position is None:
+        return False
+    late = d.node[0] == "multi"
+    nodes = ([("vs_3bet", p) for p in ("BTN", "SB", "BB", "CO", "HJ")] if late
+             else [("rfi",)])
+    for node in nodes:
+        try:
+            chart = ranges.lookup(node, d.position, seats=d.seats, depth_bb=d.depth_bb)
+        except ValueError:
+            chart = None
+        if chart is not None:
+            return 1.0 - chart.freqs(hole_class(d.hole)).get("fold", 0.0) >= CORRECT_FLOOR
+    # The big blind opens nothing, so nothing says his hand was one to play.
+    return False
+
+
+def _fold_verdict(d, m, call_bb):
+    """A fold that some line beat.
+
+    Folding is only a mistake if the hand was good enough to go on with as it
+    stood: on its plain equity at the price offered, and before the flop by the
+    nearest chart as well. Otherwise what beat it was playing on cleverly
+    against people whose habits the price knows, and that is an opportunity
+    rather than something the fold gave away.
+    """
+    best, gap = m.best, m.loss
+    won = _say(best.kind, best.to, d)
+    sound = call_bb is None or call_bb <= EXPLOIT_FLOOR
+    if d.street == "preflop":
+        sound = sound or not _worth_playing(d)
+    if sound:
+        why = ("this is not a hand to be in this pot with" if d.street == "preflop"
+               else "the price was not there for what you held")
+        return ("correct", f"Folding is fine: {why}. Against this table {won} came "
+                           f"out at {'' if _exact(d, m) else 'about '}{best.ev:+.2f}bb, "
+                           f"but only for somebody who then plays the rest of the "
+                           f"hand well.", None)
+    kind = "thin" if gap < SIZING_ERROR else "error"
+    if _exact(d, m):
+        return (kind, f"Folding passed up {gap:.2f}bb: {won} was worth that much "
+                      f"against what they can have.", gap)
+    return (kind, f"Folding passed up an estimated {gap:.2f}bb: that is what {won} "
+                  f"came to against this table with the rest of the hand played "
+                  f"well.", gap)
+
+
+def _limp_verdict(d, chart_bits, m):
+    """Calling the blind where the charts only raise or fold.
+
+    Never standard. It is a read only when the charts would play the hand at all
+    and the estimate clears zero by more than twice its error, and the headline
+    says the estimate assumes good play afterwards.
+
+    A hand the charts throw away is never praised, whatever the estimate. The
+    estimate is not wrong: ``tools/check_prices.py`` plays it out and collects
+    about that much. But it is collected by reading hands carefully on every
+    street, and the same tool's plainer player does not collect it.
+    """
+    _mine, _took, best, freq, _chart, _other = chart_bits
+    lead = (f"Limping is in no chart; equilibrium {best}s this hand "
+            f"{freq * 100:.0f}% of the time.")
+    mine, gap = m.mine, m.loss
+    cost = gap if gap > 2 * m.error else None
+    if mine.ev <= 2 * mine.se:
+        return ("error" if mine.ev < -2 * mine.se else "thin",
+                f"{lead} It came out at an estimated {mine.ev:+.2f}bb "
+                f"(\u00b1{mine.se:.2f}) against this table even with the rest of the "
+                f"hand played well, so there is nothing here to limp for.", cost)
+    if gap > max(SIZING_FLOOR, 2 * m.error):
+        return ("thin",
+                f"{lead} Limping came to an estimated {mine.ev:+.2f}bb against this "
+                f"table and {_say(m.best.kind, m.best.to, d)} to {m.best.ev:+.2f}bb, "
+                f"both assuming you play the rest of the hand well.", cost)
+    if best == "fold":
+        return ("thin",
+                f"{lead} The estimate against this table is {mine.ev:+.2f}bb, but "
+                f"all of that assumes good play on every street after this one. "
+                f"Played more simply this hand can lose, so folding is still the "
+                f"habit to have.", None)
+    return ("exploit",
+            f"{lead} The estimate against this table is {mine.ev:+.2f}bb, and it "
+            f"assumes good play on every street after this one, so expect less than "
+            f"that. It is a read, good for as long as they play like this.", None)
+
+
+def _model_verdict(d, m, call_bb=None):
+    """The mark when the table model is the only thing with an opinion."""
+    best, mine, gap = m.best, m.mine, m.loss
+    did, won = _say(mine.kind, mine.to, d), _say(best.kind, best.to, d)
+    floor = max(SIZING_FLOOR, 2 * m.error)
+    about = "" if _exact(d, m) else "about "
+    if_so = (", if you play the rest of the hand well" if m.method == "play" else "")
+    if gap < floor:
+        if best is mine:
+            if mine.kind == "fold":
+                return ("correct", "Good fold. Nothing you could have done instead "
+                                   "came out above zero.", None)
+            return ("correct", f"Good. {did.capitalize()} was worth {about}"
+                               f"{mine.ev:+.2f}bb against this table{if_so}, and "
+                               f"nothing was worth more.", None)
+        if mine.kind == "fold":
+            return ("correct", "Fine. Nothing you could have done instead beats "
+                               "folding by enough to matter.", None)
+        return ("correct", f"Fine. {did.capitalize()} was worth {about}"
+                           f"{mine.ev:+.2f}bb{if_so}, and nothing beats it by "
+                           f"enough to matter.", None)
+    if mine.kind == "fold":
+        return _fold_verdict(d, m, call_bb)
+    if d.street == "preflop":
+        if gap < PREFLOP_FLOOR + 2 * m.error or mine.ev > 0:
+            return ("thin", f"No chart covers this spot. {did.capitalize()} was worth "
+                            f"{about}{mine.ev:+.2f}bb against this table and {won} "
+                            f"{best.ev:+.2f}bb{if_so}.", gap)
+    kind = "thin" if gap < SIZING_ERROR else "error"
+    same = {mine.kind, best.kind} <= {"bet", "raise"}
+    lead = ("Right idea, wrong size - "
+            + ("bigger. " if best.to > mine.to else "smaller. ")) if same else ""
+    return (kind, f"{lead}{did.capitalize()} was worth {about}{mine.ev:+.2f}bb "
+                  f"against this table and {won} {best.ev:+.2f}bb{if_so}. Giving up "
+                  f"{gap:.2f}bb.", gap)
+
+
+def _solved_verdict(d, s, m):
+    """The mark where the street was solved: equilibrium first, then the table."""
+    # Two things blur a solution: how far from settled it is, and that a hand it
+    # is indifferent about has several right answers.
+    floor = max(0.10, 2 * s.exploit_bb)
+    did = _say(m.mine.kind, m.mine.to, d)
+    won = _say(m.best.kind, m.best.to, d)
+    beats = m.loss > max(SIZING_ERROR, 2 * m.error)
+    if s.loss <= floor:
+        if beats and m.mine.kind == "fold":
+            return ("correct", f"Good fold: equilibrium finds nothing better. Against "
+                               f"this table {won} came out at {m.best.ev:+.2f}bb, which "
+                               f"is a read you could take and not something the fold "
+                               f"got wrong.", None)
+        if beats:
+            return ("exploit",
+                    f"Equilibrium has nothing against {did}. Against this table "
+                    f"{won} was worth {m.loss:.2f}bb more, so there was a read to "
+                    f"take: it is only there while they play like this.", m.loss)
+        often = s.mine["hand"]
+        if MIXED_FLOOR <= often < CORRECT_FLOOR:
+            return ("mixed", f"Fine - equilibrium plays this hand more than one way "
+                             f"and {did} is one of them, {100 * often:.0f}% of the "
+                             f"time.", None)
+        return ("correct", f"Good. {did.capitalize()} is worth "
+                           f"{s.mine['ev']:+.2f}bb in equilibrium and nothing beats "
+                           f"it by more than the solution can tell.", None)
+    if m.loss <= max(SIZING_FLOOR, 2 * m.error) and m.mine.ev > 0:
+        return ("exploit",
+                f"Equilibrium gives up {s.loss:.2f}bb by {did}. Against this table "
+                f"nothing was worth more, so it is a read rather than a mistake, "
+                f"and it is only as good as the read.", None)
+    b = s.best
+    return ("thin" if s.loss < SIZING_ERROR else "error",
+            f"{did.capitalize()} gives up {s.loss:.2f}bb in equilibrium, which "
+            f"prefers to {_plain(b, d, s)} ({b['ev']:+.2f}bb against "
+            f"{s.mine['ev']:+.2f}bb). It was {m.loss:.2f}bb behind the best line "
+            f"against this table too.", s.loss)
+
+
+def _chart_verdict_priced(d, chart_bits, ev_bb, m):
+    """The chart's verdict, with what it cost taken from the rollout.
+
+    The chart still decides. An exploit has to be a profit twice over: in the
+    crude sum, where the hand is simply shown down, and in the rollout, by more
+    than its error - because the rollout plays the rest of the hand very well,
+    and a hand that is only worth playing if you play it perfectly is not a
+    leak to have folded.
+    """
+    crude = ev_bb if ev_bb is not None and m.loss >= 0 else None
+    if crude is not None and crude > EXPLOIT_FLOOR:
+        call = next((x for x in m.moves if x.kind == "call"), None)
+        if call is None or call.ev < max(EXPLOIT_FLOOR, 2 * call.se):
+            crude = None
+    verdict, headline, loss = _verdict(d, chart_bits, crude, m.equity)
+    if verdict in ("error", "thin"):
+        loss = m.loss if m.loss > 2 * m.error else None
+    elif verdict == "exploit" and crude is not None and d.action != "fold":
+        headline += (f" Dealt out to the end it came to about {m.mine.ev:+.2f}bb, "
+                     f"and that assumes you play the rest of the hand well.")
+    return verdict, headline, loss
+
+
+def _review_priced(d, bb, bounty_on, opponents, m, solved, why_not, names):
+    """One decision with a price on every option. The only path once there is a
+    binary; everything above it is what is left when there is not."""
+    d.bb_chips = bb
+    lines = [_what_you_had(d)]
+    chart_bits, chart_line = _chart_line(d)
+    if chart_line:
+        lines.append(chart_line)
+    lines.extend(_solved_lines(d, solved, why_not))
+    lines.append(_table_line(d, m))
+    lines.extend(_priced_range_lines(d, m, names))
+    ev_bb, odds = _odds_lines(d, m.equity if m.equity >= 0 else None, bb, bounty_on,
+                              opponents, showdown=False)
+    lines.extend(odds)
+    lines.extend(x for x in _aggression_lines(d, None, bb))
+    lines.append(_defence_line(d, bb))
+
+    if chart_bits and chart_bits[0] is not None:
+        verdict, headline, loss = _chart_verdict_priced(d, chart_bits, ev_bb, m)
+    elif chart_bits:
+        verdict, headline, loss = _limp_verdict(d, chart_bits, m)
+    elif solved is not None:
+        verdict, headline, loss = _solved_verdict(d, solved, m)
+    else:
+        verdict, headline, loss = _model_verdict(d, m, ev_bb)
+    return DecisionReview(d, verdict, headline, [x for x in lines if x], loss,
+                          price=m, solved=solved)
+
+
 # -------------------------------------------------------------- the whole
 
 
@@ -764,14 +1190,27 @@ def review_decision(d, bb=25, bounty_on=True, opponents=5, rng=None, iters=3000,
     return DecisionReview(d, verdict, headline, [x for x in lines if x], loss)
 
 
-def review_hand(table, rng=None, iters=3000):
-    """Mark every decision the hero made in the hand just finished."""
+def review_hand(table, rng=None, iters=3000, hand=None):
+    """Mark every decision the hero made in the hand just finished.
+
+    ``hand`` is ``price.price_hand(table)``. Left out, it is asked for here;
+    with no binary to ask it comes back ``None`` and every decision is marked
+    the way it was before there was one.
+    """
     opponents = len(table.seat_names) - 1
+    decisions = [d for d in table.decisions if d.action is not None]
+    if hand is None:
+        hand = price.price_hand(table)
+    if hand is not None:
+        names = {i: (n, table.positions.get(i)) for i, n in enumerate(table.seat_names)}
+        return [_review_priced(d, table.bb, table.bounty_on, opponents, m, s, why, names)
+                for d, m, s, why in zip(decisions, hand.models, hand.solved,
+                                        hand.refused)]
     return [
         review_decision(d, bb=table.bb, bounty_on=table.bounty_on,
                         opponents=opponents, rng=rng, iters=iters,
                         bots=getattr(table, "bots", None))
-        for d in table.decisions if d.action is not None
+        for d in decisions
     ]
 
 

@@ -52,13 +52,14 @@
 
   <h2>What is still not checked</h2>
   <p class="lede">
-    The postflop numbers. <b>Nothing on this page tests them against a solver</b>,
-    because a postflop comparison needs a binary this repository does not ship.
-    That is why every postflop number in a review is labeled <span class="src model">model</span>
-    and not <span class="src solver">solver</span>: it is exact against these
-    five bots, whose strategies are known functions, and it is not a claim about
-    equilibrium. The bet-sizing curve stops at showdown on the street you are on,
-    so it understates a small bet that sets up a bigger one on the next card.
+    The postflop numbers. <b>Nothing on this page tests them against a published
+    solver.</b> That is why no postflop number in a review is labeled
+    <span class="src solver">solver</span>. A <span class="src model">model</span>
+    number is about these five bots, whose strategies are known functions, and is
+    not a claim about equilibrium. With one opponent left on the turn or river it
+    is counted exactly. Before the flop, on the flop and against several opponents
+    it is an estimate, and against several it assumes you play the rest of the hand
+    well.
   </p>
   <p class="sub"><a href="/">Back to the table</a></p>
 </main>

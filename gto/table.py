@@ -144,6 +144,7 @@ class Table:
         #: The hero's accounting for the hand just finished, written by
         #: ``_settle``. ``None`` until one has been played.
         self.last_hand = None
+        self.opened = None
 
     # ------------------------------------------------------------ the hand
 
@@ -194,6 +195,15 @@ class Table:
         self.seat_names = [n for n, _ in players]
         self.decisions = []
         self.events = []
+        #: How everybody sat down to this hand. The review prices the hand from
+        #: the deal, and by the time it runs the stacks are settled, the streaks
+        #: have moved on and whoever lost is steaming, so none of it can be read
+        #: back off the table.
+        self.opened = {
+            "stacks": {n: s for n, s in players},
+            "streaks": {n: self.streaks.streak[n] for n, _ in players},
+            "tilt": {n: self.bots[n].tilt for n, _ in players if n in self.bots},
+        }
         return self.advance()
 
     def _seat_of_hero(self):
@@ -631,6 +641,7 @@ class Table:
             "positions": {str(k): v for k, v in self.positions.items()},
             "decisions": [d.to_dict() for d in self.decisions],
             "last_hand": self.last_hand,
+            "opened": self.opened,
         }
 
     @classmethod
@@ -661,6 +672,7 @@ class Table:
         t.positions = {int(k): v for k, v in d["positions"].items()}
         t.hand = Hand.from_dict(d["hand"]) if d["hand"] else None
         t.last_hand = d.get("last_hand")
+        t.opened = d.get("opened")
         t.decisions = [Decision(**x) for x in d["decisions"]]
         for dec in t.decisions:
             dec.opponents_in = [

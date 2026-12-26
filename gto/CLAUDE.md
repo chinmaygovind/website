@@ -19,7 +19,10 @@ what it deliberately refuses to do.
 | the rules of poker | `engine.py` |
 | how a hand is ranked | `evaluator.py`, `cards.py` |
 | equity, pot odds, EV | `equity.py` |
-| what a bet size is worth | `rollout.py` |
+| what a bet size is worth, with no binary | `rollout.py` |
+| **what every option was worth** | `price.py`, then `spots.py` (what is asked) and `native.py` (how it is run) |
+| the C++ behind that | `solver/SPEC.md`; `solver/src/query.cc`, `price.h`, `model.h` |
+| solving in the player's tab | `static/js/solve.js`, over `solver/web/client.js` |
 | checking any of it against the outside world | `validate.py`, `/proof` |
 | preflop charts | `ranges.py` |
 | how a friend plays | `profiles.py`, then `bots.py` |
@@ -33,18 +36,25 @@ what it deliberately refuses to do.
 
 ## The one rule this whole thing turns on
 
-**Every number the review prints says where it came from.** Five labels, defined
+**Every number the review prints says where it came from.** Six labels, defined
 in `review.py` and rendered in every line:
 
 - `solver` - read off a published equilibrium solution. Preflop only.
+- `solved` - **the equilibrium of a simplified game, computed here.** A street
+  played against one opponent, solved by `solver/` with a few bet sizes, from
+  ranges the line spells out. The line must print three things: how exploitable
+  the solution still is, the sizes it was offered, and what it assumed about the
+  ranges. It is not `solver`, because nobody has published it and nobody else
+  has checked that spot; `solver` stays reserved for that.
 - `derived` - a solved range moved by a stated argument, and the argument is
   printed with it.
 - `heuristic` - **no solve exists for this spot.** Today that is exactly one
   node, the equal-blind small blind.
-- `model` - **exact against this table, not against equilibrium.** Every bot's
-  strategy is a known function, so the range it is on after an action is
-  computable by Bayes rather than guessable, and your equity against that is a
-  real number. It says nothing at all about equilibrium.
+- `model` - **about this table, not about equilibrium.** Every bot's strategy is
+  a known function, so the range it is on after an action is computable by Bayes
+  rather than guessable. The word **exact** belongs only to a heads-up turn or
+  river, where every card and answer is enumerated (`Line.exact`). Anything dealt
+  out or sampled, which is preflop, flops and multiway, says **estimate**.
 - `arithmetic` - pot odds, break-even frequencies, minimum defence. True by
   definition.
 
@@ -54,11 +64,89 @@ improves its label.** `ranges.apply_depth` used to stamp everything it touched
 heuristic here - to "adjusted from a solved equilibrium" for anybody sitting
 deeper than 150bb. A guess moved for stack depth is still a guess.
 
-The corollary: **where there is no number, the review says so.** A raise cannot
-be priced without solving the subgame after it, so a raise gets its sizing
-arithmetic and the verdict `unpriced` rather than a score that came from
-nowhere. Somebody learning from this has to be able to tell "this is wrong" from
-"nobody knows", and the difference is in the label.
+The corollary: **where there is no number, the review says so.** With the native
+pricer present every decision has one. Without it (no binary, or one that does
+not run on the machine) the marking is what it was before: a raise gets its
+sizing arithmetic and the verdict `unpriced`.
+
+## How a decision gets its price
+
+**Two answers, two labels, two figures, never merged.** "Priced" means there is
+an EV in big blinds for what you did and for the best thing you could have done.
+"Has an equilibrium answer" means a solved street says so too. The first is every
+decision; the second is a minority. Quote them separately, always.
+
+| | `model`: against this table | `solved`: equilibrium |
+|---|---|---|
+| asks | what does this earn against these five | what does this earn against perfect play |
+| covers | everything, every street, any number of players | streets that began with you and one other, when the tree fits |
+| how | one opponent after the flop: walks every response the bots' functions can give and takes your best line. Otherwise: deals the hand out, you following a stated policy that takes all five for one ordinary player (`spots.typical`) | CFR in `solver/`, coarser menus as the spot gets bigger (`spots.MENUS`) |
+| error | exact on turn and river; standard error printed elsewhere | exploitability printed |
+| cost | about a second of work a hand | up to `GTO_SOLVE_SECONDS` for a flop, half that for a turn or river |
+
+Things that are not obvious about it:
+
+- **EVs are against folding, so folding is 0 everywhere**, and the bounty is in
+  all of them, both ways: yours if you win, your share of theirs if they do.
+- **Ranges come street by street now.** The bots' come from Bayes over every
+  action through their own functions. Yours come from the charts and then from
+  each solution in turn. Only that they bet is read, never how much: the size
+  leaks strength through a rounding rule, and a line that reads it is not one a
+  person could play.
+- **Budgets are CPU time, not wall time.** With wall time the same spot came back
+  0.5% exploitable or 188% depending on what else the box was doing.
+- **An option a hand never takes must be valued as if played on from well.**
+  Valued by the average strategy it comes out worse than checking and folding,
+  because nothing after it was ever trained. `query.cc` takes the best response
+  there, and so does the browser build.
+- **A dealt-out price is an estimate of careful play, and says so.** The bots
+  play their real strategies; you do not get to know them. Reading each opponent
+  through his own profile priced junk by a skill nobody has. Now every one of them
+  is `spots.typical()`, the average of the five. `tools/check_prices.py` plays the
+  same hands through `table.Table` with a hero written separately in Python: run
+  it after touching `policy()`.
+- **What junk is worth is mostly how it is played afterwards**, so the chart still
+  decides preflop. A limp is `exploit` only when the chart would play the hand and
+  the estimate clears zero by twice its error, and the headline says it assumes
+  good play. Limping a hand the chart folds is at best `thin`. A fold shows a loss only
+  if the hand could have gone on by its plain equity and, preflop, by the nearest
+  chart (`_fold_verdict`).
+- **The bots do not read preflop raise sizes**, so no preflop size is ever marked.
+- `solver/src/model.h` is a **second copy of the rules and of `bots.py`**.
+  `tests/test_price.py` probes one against the other and replays hands it dealt
+  through `engine.Hand`. Change `engine.py`, `table._settle`, `texture.py` or
+  `bots.py` and that file has to follow.
+
+**The mark comes from one place and says which.** Preflop, the chart. Then the
+solution, if there is one: inside its own accuracy is `correct` or `mixed`. If
+this table pays for something else it is `exploit`. Otherwise the table model.
+`DecisionReview.priced_by` names the label the two numbers wear.
+
+**Acting does not wait for any of it.** `/api/act` writes the hand and its
+decisions as `pending`, with the table whole in `gto_reviews`, and answers. A
+thread marks it (model first, then again with solutions), and the page polls
+`/api/review/<token>`. Dealing the next hand loses nothing. A worker that dies
+mid-mark is covered by the next poll for that hand, or by the next hand anybody
+finishes (`rescue_one`), up to `REVIEW_TRIES`. Until then its rows say `pending`,
+which no statistic counts.
+
+**Flops usually go to the player's own browser.** A 200bb flop between wide
+ranges needs 150 to 460MB even with one bet size, which is more than the server
+may take. `/api/review/<token>/spots` sends the question, `static/js/solve.js`
+answers it with the WebAssembly solver and draws the line, marked as solved in
+your browser. It starts by itself on a computer and by a button on a phone. **The
+answer has no way back**: there is no route to send it to, because a number a
+browser worked out is one a browser can make up.
+
+**The binary is committed** at `solver/bin/gtoprice-x86-64-v3`, static, because
+the box has no promise of a compiler and the deploy only resets, installs and
+restarts. After touching `query.cc`, `price.h`, `model.h` or the solver's
+headers run `solver/build.sh release`; a test fails if the committed file was
+built from other sources. `solver/build.sh` alone builds one for this machine,
+which wins if present. `GTO_SOLVE_SECONDS=0` turns solving off and keeps the
+prices; `GTO_SOLVER_BIN=/nonexistent` turns all of it off. `GTO_SOLVE_MB` (300),
+`GTO_SOLVE_THREADS` (1) and a lock file bound it: one solve at a time across all
+three workers, at nice 10.
 
 ## The seven things that are not obvious
 
@@ -594,27 +682,16 @@ switch back: the win here is 70% of the runtime.
 
 ## Still to do
 
-- **`solver.py` does not exist yet.** Background CFR over heads-up postflop
-  subgames, which would replace `heuristic` on the equal-blind small blind and
-  give the postflop marks something better than `model`.
-- **The review costs about 250ms a hand now and it is on the acting request.**
-  `/api/act` computes the marks in the same response that carries the events the
-  browser is about to pace out, so the model layer's cost is a delay before the
-  first bot moves: measured over 150 hands, a median of 90ms before this work and
-  257ms after, with a worst case of 848ms. It is under one bot's think time and
-  it is not free. The fix is a second endpoint - `/api/act` answering with the
-  events and `/api/review` computing the marks while they play - and the reason
-  it is not done yet is that `record_hand` writes the `GtoDecision` rows *from*
-  the marks, and the fold rush lets the hero deal the next hand before a second
-  request could land.
-- **`rollout.py` is heads-up and only when nobody has bet.** Facing a bet, the
-  raise sizes could be priced by the same machinery - `response` already handles
-  the branch - but the pot geometry is different and it is not written. That is
-  36% of postflop decisions covered; the other 64% still read `unpriced`.
-- **Postflop ranges are still the preflop range.** `Table.opponent_ranges`
-  narrows by preflop action only, so a bot that check-raised the turn is read as
-  being on the range it called with. `review.py` labels the limitation; it does
-  not fix it.
+- **Preflop is still charts.** Solved ones for equal blinds and the bounty go in
+  behind `ranges.lookup`, with a label argued for there.
+- **`solved` covers only streets that began heads-up.** A pot that was three-way
+  on the flop and heads-up on the turn is solved from the turn, with your range
+  not narrowed by what you did before, and the line says so.
+- **Three or more players have no equilibrium answer** and will not get one.
+- **The browser's values for options a hand never takes are floors.** Exposing
+  best-response values in `solver/src/wasm.cc` would fix it.
+- **`calibration` fails and did before any of this**: Sanjay plays 43.8% against
+  a profile of 50, outside the 6 point tolerance.
 
 ## Deploy
 

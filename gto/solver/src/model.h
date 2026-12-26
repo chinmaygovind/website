@@ -9,7 +9,8 @@
 //   best()   one opponent, after the flop: the most any line can win against the bot's
 //            strategy, by walking everything that can happen. Later streets use a short menu.
 //   play()   everything else: deal the rest of the hand many times. The bots play their own
-//            strategies; the hero plays the action being priced and then a stated policy.
+//            strategies; the hero plays the action being priced and then a stated policy that
+//            takes everybody for one ordinary player.
 #pragma once
 #include <map>
 #include <memory>

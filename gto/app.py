@@ -40,6 +40,7 @@ from flask import (
 
 import bots
 import coach as coach_module
+import price
 import profiles
 import review as review_module
 import stats as stats_module
@@ -47,7 +48,7 @@ import table as table_module
 import visits
 from models import (
     DEFAULT_PREFS, GtoCoach, GtoDecision, GtoHand, GtoPrefs, GtoSession,
-    GtoFinding, GtoTable, User, database_url, db, ensure_schema,
+    GtoFinding, GtoReview, GtoTable, User, database_url, db, ensure_schema,
 )
 
 load_dotenv()
@@ -384,14 +385,70 @@ def api_act():
 
     events = t.hero_act(action)
     finished = t.hand.complete
-    marks = record_hand(user, row, t) if finished else []
+    # The hand is written down now and marked afterwards. The marks used to be
+    # computed here, in the answer that carries the events the browser is about
+    # to pace out, so what they cost was a wait before the first bot moved.
+    job = record_hand(user, row, t) if finished else None
     store(row, t)
+    if job:
+        start_review(job)
+        rescue_one(job)
     return jsonify({
         "events": events,
         "state": view(t, prefs, user, reveal=finished, row=row),
-        "review": marks,
+        "review_token": job.token if job else None,
         "adaptation": review_module.adaptation_notes(t) if finished else [],
     })
+
+
+@app.route("/api/review/<token>")
+def api_review(token):
+    """The marks for a hand, as far as they have got.
+
+    Asking is also what rescues a job whose worker was restarted halfway: a row
+    nobody has moved for ``REVIEW_STALE`` is taken over by whoever is asked.
+    The numbers beside the table come along, because the marks just changed them.
+    """
+    job = GtoReview.query.filter_by(token=token).first()
+    if not job:
+        abort(404)
+    if job.status != "done" and (
+            datetime.utcnow() - (job.touched_at or datetime.utcnow())
+            > REVIEW_STALE):
+        start_review(job)
+    user = current_user()
+    row = table_row(user)
+    out = {"status": job.status, "marks": job.marks}
+    if job.status != "pending" and row and row.session_id == job.session_id:
+        _, t, _ = load_table(user, create=False)
+        if t is not None:
+            out["session"] = session_stats(user, row, t)
+    return jsonify(out)
+
+
+@app.route("/api/review/<token>/spots")
+def api_review_spots(token):
+    """The solver's own questions for a hand, for a browser to answer.
+
+    Somebody's laptop has more to spare than this box does. The spot goes out as
+    text, their copy of the solver answers it on their machine, and **the answer
+    is shown to them and never comes back**: a number a client worked out is a
+    number a client can make up, and the record is what the statistics are
+    computed from.
+    """
+    job = GtoReview.query.filter_by(token=token).first()
+    if not job or not job.table_json:
+        abort(404)                              # or the hand after it has begun
+    t = table_module.Table.from_dict(json.loads(job.table_json))
+    return jsonify({"streets": price.questions(t)})
+
+
+@app.route("/solver/<name>")
+def solver_file(name):
+    """The solver itself, for the browser to run. Three files, by name."""
+    if name not in ("client.js", "worker.js", "engine.js"):
+        abort(404)
+    return send_from_directory(os.path.join(app.root_path, "solver", "web"), name)
 
 
 @app.route("/api/rebuy", methods=["POST"])
@@ -771,17 +828,26 @@ def api_coach_usage():
 
 # --------------------------------------------------------- the record
 
+#: How long a marking may go without moving before somebody else picks it up.
+#: Longer than the longest thing it does between two touches, which is waiting
+#: for the solving slot and then solving three streets.
+REVIEW_STALE = timedelta(seconds=float(os.environ.get("GTO_REVIEW_STALE", 90)))
+
+#: A hand that has defeated this many workers is left marked as far as it got.
+REVIEW_TRIES = 3
+
 
 def record_hand(user, row, t):
-    """Write the finished hand and its marks, and return the marks."""
-    marks = review_module.review_hand(t, rng=random.Random(),
-                                      iters=int(os.environ.get("GTO_REVIEW_ITERS", 2500)))
-    if not row.session_id:
-        return [m.to_dict() for m in marks]
+    """Write the finished hand down, unmarked, and return the job of marking it.
 
+    **Everything that must not be lost is written here**, in the request that
+    ended the hand: the hand, one row per decision with what was held and done,
+    and the table whole. Dealing the next hand a tenth of a second later cannot
+    cost any of it, because nothing after this point reads the live table.
+    """
     summary = t.last_hand
-    if not summary:
-        return [m.to_dict() for m in marks]
+    if not row.session_id or not summary:
+        return None
 
     hand_row = GtoHand(
         session_id=row.session_id, user_id=user.id if user else None,
@@ -803,10 +869,9 @@ def record_hand(user, row, t):
     db.session.add(hand_row)
     db.session.flush()
 
-    out = []
-    for m in marks:
-        d = m.decision
-        row_d = GtoDecision(
+    decisions = [d for d in t.decisions if d.action is not None]
+    for d in decisions:
+        db.session.add(GtoDecision(
             hand_id=hand_row.id, user_id=user.id if user else None,
             street=d.street, position=d.position,
             hole=" ".join(str(c) for c in d.hole),
@@ -816,29 +881,109 @@ def record_hand(user, row, t):
             opponents=d.opponents, streak=d.streak,
             opponent=_sole_opponent(d),
             action=d.action, amount=d.amount or 0,
-            verdict=m.verdict, loss_bb=m.loss_bb, headline=m.headline,
-            lines_json=json.dumps([x.to_dict() for x in m.lines]),
+            verdict="pending", headline="Still being worked out.",
             context_json=json.dumps(coach_module.context(t, d)),
-        )
-        db.session.add(row_d)
-        out.append((m, row_d))
-    db.session.commit()
+        ))
+    if not decisions:
+        return None
+    # The last hand's table was kept in case the page asked for its spots. It is
+    # tens of kilobytes, and nobody can be looking at that hand any more.
+    (GtoReview.query.filter_by(session_id=row.session_id, status="done")
+     .filter(GtoReview.table_json != "")
+     .update({"table_json": ""}, synchronize_session=False))
+    job = GtoReview(token=uuid.uuid4().hex, hand_id=hand_row.id,
+                    user_id=user.id if user else None,
+                    session_id=row.session_id, status="pending",
+                    table_json=json.dumps(t.to_dict()))
+    db.session.add(job)
+    db.session.flush()
+    return job
 
-    # The id goes back to the page so that "ask Claude" on a mark can name the
-    # decision it is about. A hand played without an account never gets one,
-    # which is the right answer twice over: there is no row to hang the answer
-    # on, and the coach is Chinmay's alone anyway.
-    marks_out = []
-    for i, (m, row_d) in enumerate(out, 1):
-        as_dict = m.to_dict()
-        as_dict["decision_id"] = row_d.id
-        as_dict["hand_id"] = hand_row.id
-        # The number the coach judges this spot by. The drawer shows the marks
-        # in this order and the answer comes back keyed on it, so the two line
-        # up without either end having to guess.
-        as_dict["n"] = i
-        marks_out.append(as_dict)
-    return marks_out
+
+def start_review(job):
+    """Hand the job to a thread. Safe to call twice: the second finds it taken."""
+    job.touched_at = datetime.utcnow()
+    job.tries = (job.tries or 0) + 1
+    if job.tries > REVIEW_TRIES:
+        job.status = "done"
+        db.session.commit()
+        return
+    db.session.commit()
+    if os.environ.get("GTO_REVIEW_INLINE"):
+        _review_work(job.id)
+        return
+    threading.Thread(target=_review_run, args=(job.id,), name="review",
+                     daemon=True).start()
+
+
+def rescue_one(job):
+    """Pick up one marking a restart left behind, whoever it belongs to.
+
+    A deploy kills the threads, and the player it happened to has usually dealt
+    on by then, so nobody would ever ask for that hand again.
+    """
+    left = (GtoReview.query.filter(GtoReview.status != "done",
+                                   GtoReview.id != job.id,
+                                   GtoReview.touched_at
+                                   < datetime.utcnow() - REVIEW_STALE)
+            .order_by(GtoReview.id).first())
+    if left:
+        start_review(left)
+
+
+#: One pricing at a time in each worker, so folding fast queues work rather than
+#: running all of it at once. Solving has its own lock, across every worker.
+_pricing = threading.Lock()
+
+
+def _review_run(job_id):
+    with app.app_context():
+        try:
+            _review_work(job_id)
+        except Exception:                                   # pragma: no cover
+            db.session.rollback()
+            app.logger.exception("marking a hand failed")
+        finally:
+            db.session.remove()
+
+
+def _review_work(job_id):
+    """Mark one hand: against this table first, then with whatever solves."""
+    job = db.session.get(GtoReview, job_id)
+    if not job or job.status == "done" or not job.table_json:
+        return
+    t = table_module.Table.from_dict(json.loads(job.table_json))
+    with _pricing:
+        hand = price.price_hand(t)
+        marks = review_module.review_hand(
+            t, rng=random.Random(), hand=hand,
+            iters=int(os.environ.get("GTO_REVIEW_ITERS", 2500)))
+    more = price.solvable(t, hand)
+    _write_marks(job, marks, "solving" if more else "done")
+    if more:
+        price.solve_hand(t, hand)
+        _write_marks(job, review_module.review_hand(t, hand=hand), "done")
+
+
+def _write_marks(job, marks, status):
+    """Fill in the rows ``record_hand`` left open, in the order it wrote them.
+
+    The ids go to the page so that "ask Claude" on a mark can name the decision
+    it is about, and ``n`` is the number the coach judges that spot by: the
+    drawer shows the marks in this order and the answer comes back keyed on it,
+    so the two line up without either end having to guess.
+    """
+    rows = (GtoDecision.query.filter_by(hand_id=job.hand_id)
+            .order_by(GtoDecision.id).all())
+    out = []
+    for i, (m, r) in enumerate(zip(marks, rows), 1):
+        r.verdict, r.loss_bb, r.headline = m.verdict, m.loss_bb, m.headline
+        r.lines_json = json.dumps([x.to_dict() for x in m.lines])
+        out.append(dict(m.to_dict(), decision_id=r.id, hand_id=job.hand_id, n=i))
+    job.marks_json = json.dumps(out)
+    job.status = status
+    job.touched_at = datetime.utcnow()
+    db.session.commit()
 
 
 def _sole_opponent(d):

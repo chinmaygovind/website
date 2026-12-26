@@ -24,26 +24,26 @@ static void readTable(std::istream& f, Game& g, vector<std::array<int, 3>>& acts
     else if (k == "win") in >> g.win;
     else if (k == "hole") { in >> s; auto v = parseCards(s); g.hc[0] = v[0]; g.hc[1] = v[1]; }
     else if (k == "board") { if (in >> s) g.board = parseCards(s); }
-    else if (k == "bot") { int i; in >> i; Bot& b = g.bot[i]; b.on = true; b.pos = g.pos[i]; in >> b.aggr >> b.bluff >> b.sticky >> b.f2c >> b.cbet >> b.cbetMem >> b.limp >> b.three >> b.tilt >> b.enter; }
-    else if (k == "pref") { int i; in >> i >> s; Pref p; in >> p.width; int c; while (in >> c) p.order.push_back({0, c}); if (p.order.size() != 169) fail("a preflop order has 169 hands"); g.bot[i].pref[s] = p; }
+    else if (k == "bot" || k == "typ") { int i; in >> i; Bot& b = (k == "bot" ? g.bot : g.typ)[i]; b.on = true; b.pos = g.pos[i]; in >> b.aggr >> b.bluff >> b.sticky >> b.f2c >> b.cbet >> b.cbetMem >> b.limp >> b.three >> b.tilt >> b.enter; }
+    else if (k == "pref" || k == "typref") { int i; in >> i >> s; Pref p; in >> p.width; int c; while (in >> c) p.order.push_back({0, c}); if (p.order.size() != 169) fail("a preflop order has 169 hands"); (k == "pref" ? g.bot : g.typ)[i].pref[s] = p; }
     else if (k == "act") { int i, to; in >> i >> s >> to; acts.push_back({i, kind(s), to}); }
     else if (k == "set") { double x; in >> s >> x; opt[s] = x; }
     else fail("unknown line: " + line);
     if (in.fail() && !in.eof()) fail("bad line: " + line);
   }
-  if (n < 2 || n > 6) fail("two to six seats"); g.start.deal(n, btn, sb, bb, stacks);
+  if (n < 2 || n > 6) fail("two to six seats"); g.start.deal(n, btn, sb, bb, stacks); for (int i = 0; i < n; i++) if (g.bot[i].on && !g.typ[i].on) fail("no ordinary player for seat " + std::to_string(i));
 }
 static string holding(int i) { return cardStr(PT.a[i]) + cardStr(PT.b[i]); }
 static void rangeText(const Vec& w) { float m = 0; for (float x : w) m = std::max(m, x); bool first = true; putchar('"'); for (int i = 0; i < 1326; i++) if (w[i] > m * 1e-4f) { printf("%s%s:%.4g", first ? "" : ",", holding(i).c_str(), w[i] / m); first = false; } putchar('"'); }
 
 static int cmdTable() {
   Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 1500}, {"each", 8}, {"time", .8}, {"walk", 1}, {"turns", 47}, {"rivers", 10}, {"best", 1}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
-  Table t = g.start; vector<Vec> r(6); int full[5] = {-1, -1, -1, -1, -1}; for (int i = 0; i < 5; i++) full[i] = i < (int)g.board.size() ? g.board[i] : -1;
+  Table t = g.start; vector<Vec> r(6), think; int full[5] = {-1, -1, -1, -1, -1}; for (int i = 0; i < 5; i++) full[i] = i < (int)g.board.size() ? g.board[i] : -1;
   uint16_t all[1326]; for (int i = 0; i < 1326; i++) all[i] = i;
   for (int i = 0; i < t.n; i++) if (g.bot[i].on) { r[i].assign(1326, 1); for (int j = 0; j < 1326; j++) for (int c : g.hc) if (PT.a[j] == c || PT.b[j] == c) r[i][j] = 0; }
-  printf("{\"decisions\":["); bool first = true; int street = 0; string starts; double t0 = price::clock_();
+  think = r; printf("{\"decisions\":["); bool first = true; int street = 0; string starts; double t0 = price::clock_();
   auto enter = [&] {  // the hand has reached a new street
-    for (int i = 0; i < t.n; i++) if (g.bot[i].on) for (int j = 0; j < 1326; j++) for (int q = 0; q < t.street + 2; q++) if (PT.a[j] == full[q] || PT.b[j] == full[q]) r[i][j] = 0; street = t.street; };
+    for (int i = 0; i < t.n; i++) if (g.bot[i].on) for (int j = 0; j < 1326; j++) for (int q = 0; q < t.street + 2; q++) if (PT.a[j] == full[q] || PT.b[j] == full[q]) r[i][j] = think[i][j] = 0; street = t.street; };
   vector<std::pair<int, vector<Vec>>> at;
   for (size_t k = 0; k < acts.size(); k++) {
     auto [i, kind, to] = acts[k]; if (t.done || t.act != i) fail("the actions do not follow the rules at number " + std::to_string(k)); int known = t.street ? t.street + 2 : 0; if (known > (int)g.board.size()) fail("the board is short");
@@ -53,7 +53,7 @@ static int cmdTable() {
       if (kind >= BET_) for (auto& m : v) if (m.kind >= BET_ && m.to == to) m.yours = true;
       double eqAll = -1, a = price::clock_(); int trials = 0; bool one = foes == 1 && t.street && opt["best"]; vector<double> gap; int b[6] = {-1, -1, -1, -1, -1, -1}; for (int q = 0; q < known; q++) b[q] = full[q];
       if (one) { g.best(t, b, r[foe], foe, v, (int)opt["turns"], (int)opt["rivers"], opt["walk"]), trials = g.runouts; for (auto& m : v) gap.push_back(m.se); }
-      else { g.start0 = t.stack[i]; trials = g.play(t, b, known, r.data(), v, (int)opt["boards"], (int)opt["each"], opt["time"], eqAll); gap = g.gapse; }
+      else { g.start0 = t.stack[i]; trials = g.play(t, b, known, r.data(), think.data(), v, (int)opt["boards"], (int)opt["each"], opt["time"], eqAll); gap = g.gapse; }
       printf("%s{\"act\":%zu,\"street\":%d,\"method\":\"%s\",\"trials\":%d,\"ms\":%.1f,\"moves\":[", first ? "" : ",", k, t.street, one ? "best" : "play", trials, (price::clock_() - a) * 1e3); first = false;
       for (size_t m = 0; m < v.size(); m++) printf("%s[\"%s\",%d,%s,%.3f,%.3f,%.3f]", m ? "," : "", KIND[v[m].kind], v[m].to, v[m].yours ? "true" : "false", v[m].ev, v[m].se, gap[m]);
       printf("],\"pot\":%d,\"owed\":%d,\"foes\":[", t.pot(), t.owed(i)); bool f2 = true;
@@ -66,7 +66,7 @@ static int cmdTable() {
       printf("],\"equity\":%.4f}", eqAll);
     } else if (g.bot[i].on) {
       static float p[4][1326]; g.probs(t, i, full, all, 1326, p[0], p[1], p[2], p[3]);
-      Vec was = r[i]; double s = 0; for (int j = 0; j < 1326; j++) s += r[i][j] *= kind <= CHECK_ ? p[0][j] : kind == CALL_ ? p[1][j] : p[2][j] + p[3][j]; if (s < 1e-9) r[i] = was;  // it did something its own function never does; keep what was known
+      Vec was = r[i]; double s = 0; for (int j = 0; j < 1326; j++) s += r[i][j] *= kind <= CHECK_ ? p[0][j] : kind == CALL_ ? p[1][j] : p[2][j] + p[3][j]; if (s < 1e-9) r[i] = was; g.probs(g.typ[i], t, i, full, all, 1326, p[0], p[1], p[2], p[3]); was = think[i]; s = 0; for (int j = 0; j < 1326; j++) s += think[i][j] *= kind <= CHECK_ ? p[0][j] : kind == CALL_ ? p[1][j] : p[2][j] + p[3][j]; if (s < 1e-6) think[i] = was;  // it did something its own function never does; keep what was known
     }
     t.apply(kind, to); if (!t.done && t.street != street) { enter(); at.push_back({t.street, r}); for (int q = 0; q < t.n; q++) if (t.fold[q] || !g.bot[q].on) at.back().second[q].clear(); }
   }
@@ -143,7 +143,7 @@ static int cmdDeal() {  // whole hands from the deal, hero included, for the rea
   Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"seed", 1}, {"hands", 100}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]); std::uniform_real_distribution<double> U(0, 1);
   for (int h = 0; h < opt["hands"]; h++) {
     vector<int> d(52); for (int i = 0; i < 52; i++) d[i] = i; std::shuffle(d.begin(), d.end(), g.rng); Game::Deal x; int at = 0; g.eqs.clear(); g.reads.clear(); g.hc[0] = d[at++]; g.hc[1] = d[at++]; for (int i = 0; i < 6; i++) { int a = d[at++], b = d[at++]; x.hole[i] = pid(a, b); } for (int i = 0; i < 5; i++) x.bd[i] = d[at++];
-    for (auto& y : x.u) for (auto& z : y) for (float& f : z) f = (float)U(g.rng); Game::Nd root; root.t = g.start; for (int i = 0; i < g.start.n; i++) { g.ids[i].clear(); if (i != g.hero) for (int j = 0; j < 1326; j++) { bool z = false; for (int c : g.hc) z |= PT.a[j] == c || PT.b[j] == c; if (!z) g.ids[i].push_back(j), root.r[i].push_back(1); } }
+    for (auto& y : x.u) for (auto& z : y) for (float& f : z) f = (float)U(g.rng); Game::Nd root; root.t = g.start; for (int i = 0; i < g.start.n; i++) { g.ids[i].clear(); if (i != g.hero) for (int j = 0; j < 1326; j++) { bool z = false; for (int c : g.hc) z |= PT.a[j] == c || PT.b[j] == c; if (!z) g.ids[i].push_back(j), root.r[i].push_back(1), root.g[i].push_back(1); } }
     g.start0 = g.start.stack[g.hero]; Game::Log log; double v = g.run(&root, x, &log);
     printf("{\"holes\":["); for (int i = 0; i < g.start.n; i++) printf("%s\"%s\"", i ? "," : "", i == g.hero ? (cardStr(g.hc[0]) + cardStr(g.hc[1])).c_str() : holding(x.hole[i]).c_str()); printf("],\"board\":\""); for (int c : x.bd) printf("%s", cardStr(c).c_str()); printf("\",\"acts\":["); for (size_t i = 0; i < log.a.size(); i++) printf("%s[%d,\"%s\",%d]", i ? "," : "", log.a[i][0], KIND[log.a[i][1]], log.a[i][2]); printf("],\"won\":%.2f}\n", v);
   }

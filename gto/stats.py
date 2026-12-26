@@ -122,6 +122,10 @@ class Running:
         self.pots_won += bool(won)
 
     def add_review(self, decision_review, opponent=None):
+        # Still being worked out. Not a decision marked fine, and counting it as
+        # one would have the error rate dip for a few seconds after every hand.
+        if decision_review.verdict == "pending":
+            return
         self.decisions += 1
         if decision_review.verdict == "error":
             self.errors += 1

@@ -441,9 +441,7 @@ async function post(url, body, preface) {
     if (data.state) state = data.state;
     render();
     // Next hand mid-rush: do not open the drawer just to close it again.
-    if (data.review && data.review.length && !dealPending) {
-      showReview(data.review, data.adaptation);
-    }
+    if (data.review_token && !dealPending) watchReview(data.review_token, data.adaptation);
     return data;
   } catch (e) {
     toast("Lost the connection to the table.");
@@ -499,6 +497,7 @@ function pace(e) {
 }
 
 async function deal() {
+  reviewing = null;
   says.clear();
   shown.clear();
   shownCards.clear();
@@ -522,10 +521,11 @@ async function act(a) {
 /* ---------------------------------------------------------------- review */
 
 const SOURCES = [
-  ["solver", "from a solved equilibrium"],
+  ["solver", "from a published solved equilibrium"],
+  ["solved", "solved here: a simplified game, to the accuracy it states"],
   ["derived", "a solved range, moved for a stated reason"],
   ["heuristic", "nobody has solved this spot"],
-  ["model", "exact against these five, not against equilibrium"],
+  ["model", "against these five, not against equilibrium: counted exactly on a heads-up turn or river, an estimate anywhere else"],
   ["arithmetic", "true by definition"],
 ];
 
@@ -539,8 +539,91 @@ function legendEl() {
   return el;
 }
 
+/* The marks arrive after the hand does. The server answers with the cards at
+ * once and works the marks out behind it, in two goes: what every option was
+ * worth against this table in about a second, then again with any heads-up
+ * street solved. Dealing the next hand stops the asking and nothing else - the
+ * server finishes and writes them down either way. */
+let reviewing = null;
+
+async function watchReview(token, adaptation) {
+  reviewing = token;
+  const hide = state.prefs && state.prefs.review_after_each_hand === false;
+  let shownStatus = null, lost = 0;
+  for (let n = 0; reviewing === token && n < 240; n++) {
+    let data = null;
+    try {
+      const res = await fetch("/api/review/" + token);
+      if (res.ok) data = await res.json();
+      else if (res.status === 404) return;
+    } catch (e) { /* the next go may get through */ }
+    if (reviewing !== token) return;
+    if (!data && ++lost > 8) return;
+    if (data && data.status !== "pending" && data.status !== shownStatus) {
+      if (data.session) { state.session = data.session; drawSession(); }
+      if (!hide && data.marks.length) {
+        if (shownStatus === null) showReview(data.marks, adaptation);
+        else redrawMarks(data.marks);
+        solvingNote(data.status === "solving");
+        if (data.status === "done") offerSolve(token, data.marks);
+      }
+      shownStatus = data.status;
+    }
+    if (data && data.status === "done") return;
+    await sleep(n < 10 ? 250 : 1000);
+  }
+}
+
+/* A flop between two wide ranges needs more memory than the server can spare
+ * and less than most laptops have, so it is solved here when it was not there.
+ * See solve.js. It starts by itself on a computer and waits to be asked on a
+ * phone, because of the battery. What it finds is drawn and goes nowhere. */
+async function offerSolve(token, marks) {
+  if (!window.GTO_SOLVE || !GTO_SOLVE.can()) return;
+  const missed = marks.some(m => m.street === "flop" && m.priced_by !== "solved");
+  const el = $("#review-body .solving");
+  if (!missed || !el) return;
+  const mine = () => reviewing === token;
+  const say = text => { if (mine()) { el.hidden = !text; el.textContent = text || ""; } };
+  const go = () => GTO_SOLVE.run(token, marks, mine, say, (i, line) => {
+    const mark = $("#review-body .marks").children[i];
+    if (!mark) return;
+    const fresh = lineEl(line), was = mark.querySelector('.line[data-label="Equilibrium"]');
+    if (was) was.replaceWith(fresh); else mark.insertBefore(fresh, mark.querySelector(".line"));
+  });
+  if (GTO_SOLVE.phone) {
+    say("The server had no room to solve the flop. ");
+    const b = document.createElement("button");
+    b.className = "solvebtn";
+    b.textContent = "Solve it on this phone";
+    b.onclick = go;
+    el.appendChild(b);
+  } else go();
+}
+
+function solvingNote(on) {
+  const el = $("#review-body .solving");
+  if (el) el.hidden = !on;
+}
+
+/** The same marks with more in them. Whatever was open stays open, and an
+ *  answer already sitting under a mark is carried across. */
+function redrawMarks(marks) {
+  const box = $("#review-body .marks");
+  if (!box) return;
+  const old = [...box.children];
+  marks.forEach((m, i) => {
+    const el = markEl(m);
+    if (old[i]) {
+      el.open = old[i].open;
+      const was = old[i].querySelector(".spotv"), now = el.querySelector(".spotv");
+      if (was && now) now.replaceWith(was);
+      old[i].replaceWith(el);
+    } else box.appendChild(el);
+  });
+}
+
 function showReview(marks, adaptation) {
-  if (state.prefs && state.prefs.review_after_each_hand === false) return;
   const body = $("#review-body");
   body.innerHTML = "";
   body.appendChild(legendEl());
@@ -549,7 +632,12 @@ function showReview(marks, adaptation) {
     body.insertAdjacentHTML("beforeend",
       `<p class="sub">You were not asked to make a decision.</p>`);
   }
-  marks.forEach(m => body.appendChild(markEl(m)));
+  body.insertAdjacentHTML("beforeend",
+    `<p class="solving" hidden>Solving the heads-up streets. The marks below may change.</p>`);
+  const box = document.createElement("div");
+  box.className = "marks";
+  marks.forEach(m => box.appendChild(markEl(m)));
+  body.appendChild(box);
 
   (adaptation || []).forEach(text => {
     const p = document.createElement("div");
@@ -576,23 +664,13 @@ function markEl(m) {
   const did = m.action + (m.amount ? " " + money(m.amount) : "");
   el.innerHTML = `
     <summary>
-      <span class="st">${escapeHtml(m.street)}${m.position ? " · " + escapeHtml(m.position) : ""}</span>
+      <span class="st">${escapeHtml(m.street)}${m.position ? ", " + escapeHtml(m.position) : ""}</span>
       <span class="did">You ${escapeHtml(did)}</span>
       ${m.loss_bb ? `<span class="cost">−${m.loss_bb}bb</span>` : ""}
       <span class="tag ${m.verdict}">${m.verdict}</span>
     </summary>
     <div class="headline">${escapeHtml(m.headline)}</div>`;
-  (m.lines || []).forEach(l => {
-    const d = document.createElement("div");
-    d.className = "line";
-    d.innerHTML = `
-      <div class="lab">${escapeHtml(l.label)}
-        <span class="src ${l.confidence}" title="${escapeHtml(l.confidence_text)}">${l.confidence}</span></div>
-      <div class="txt">${escapeHtml(l.text)}</div>
-      ${chartHtml(l.chart)}
-      ${l.note ? `<details class="note"><summary>why</summary>${escapeHtml(l.note)}</details>` : ""}`;
-    el.appendChild(d);
-  });
+  (m.lines || []).forEach(l => el.appendChild(lineEl(l)));
   if (window.GTO_COACH && m.n) {
     const slot = document.createElement("div");
     slot.className = "spotv";
@@ -601,6 +679,20 @@ function markEl(m) {
     el.appendChild(slot);
   }
   return el;
+}
+
+/** One labelled line of a mark. */
+function lineEl(l) {
+  const d = document.createElement("div");
+  d.className = "line";
+  d.dataset.label = l.label;
+  d.innerHTML = `
+    <div class="lab">${escapeHtml(l.label)}
+      <span class="src ${l.confidence}" title="${escapeHtml(l.confidence_text)}">${l.confidence}</span></div>
+    <div class="txt">${escapeHtml(l.text)}</div>
+    ${chartHtml(l.chart)}
+    ${l.note ? `<details class="note"><summary>why</summary>${escapeHtml(l.note)}</details>` : ""}`;
+  return d;
 }
 
 /* --------------------------------------------------------------- session
@@ -862,6 +954,7 @@ function chartHtml(c) {
   if (!c) return "";
   if (c.kind === "sizes") return sizesHtml(c);
   if (c.kind === "buckets") return bucketsHtml(c);
+  if (c.kind === "moves" || c.kind === "solve") return movesHtml(c);
   return "";
 }
 
@@ -891,6 +984,32 @@ function sizesHtml(c) {
   return `<table class="curve" style="--zero:${zero}%">
     <thead><tr><th></th><th class="n">size</th><th class="n">folds</th>
       <th class="n">eq&nbsp;if&nbsp;called</th><th></th><th class="n">EV&nbsp;bb</th></tr></thead>
+    <tbody>${body}</tbody></table>`;
+}
+
+/** What every option was worth, against this table or in equilibrium. */
+function movesHtml(c) {
+  const rows = c.rows || [];
+  if (!rows.length) return "";
+  const solved = c.kind === "solve";
+  const evs = rows.map(r => r.ev);
+  const top = Math.max(0, ...evs), bottom = Math.min(0, ...evs);
+  const span = (top - bottom) || 1;
+  const at = v => (v - bottom) / span * 100;
+  const body = rows.map(r => {
+    const lo = Math.min(r.ev, 0), hi = Math.max(r.ev, 0);
+    return `<tr class="${r.best ? "best" : ""} ${r.yours ? "yours" : ""}">
+      <th>${escapeHtml(r.name)}</th>
+      <td class="n">${solved ? (r.hand == null ? "" : r.hand + "%") : r.se >= 0.01 ? "\u00b1" + r.se.toFixed(2) : ""}</td>
+      ${solved ? `<td class="n">${r.range}%</td>` : ""}
+      <td class="bar"><i style="left:${at(lo)}%;width:${Math.max(0.8, at(hi) - at(lo))}%"></i></td>
+      <td class="n ev">${r.ev >= 0 ? "+" : ""}${r.ev.toFixed(2)}</td>
+    </tr>`;
+  }).join("");
+  const heads = solved
+    ? `<th class="n">this&nbsp;hand</th><th class="n">all&nbsp;hands</th>` : `<th class="n">error</th>`;
+  return `<table class="curve" style="--zero:${at(0)}%">
+    <thead><tr><th></th>${heads}<th></th><th class="n">EV&nbsp;bb</th></tr></thead>
     <tbody>${body}</tbody></table>`;
 }
 

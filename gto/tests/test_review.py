@@ -414,7 +414,9 @@ def test_a_fold_the_chart_likes_but_this_table_pays_for_is_an_exploit():
     r = review.review_decision(_bb_facing(25, 100, "9s6h", action="fold"),
                                rng=random.Random(7), iters=4000)
     assert r.verdict == "exploit"
-    assert r.loss_bb and r.loss_bb > review.EXPLOIT_FLOOR
+    assert "no mistake" in r.headline
+    # A read you could have taken is not a loss the fold made.
+    assert r.loss_bb is None
 
 
 def test_a_fold_the_chart_also_hates_is_an_error_and_not_a_read():
@@ -494,3 +496,101 @@ def test_a_chopped_pot_is_a_bucket_on_the_river_and_not_a_missing_combination():
         total = int(re.search(r"have (\d+) combinations", line.text).group(1))
         counted = sum(int(n) for n in re.findall(r"(\d+)\u00d7", line.text))
         assert counted == total, f"{counted} of {total}: {line.text}"
+
+
+def test_a_solution_and_a_price_are_never_the_same_claim():
+    """Two labels for two questions, on the page's own list as well as here."""
+    here = os.path.dirname(__file__)
+    page = open(os.path.join(here, "..", "static", "js", "gto.js")).read()
+    css = open(os.path.join(here, "..", "static", "css", "gto.css")).read()
+    for label in review.CONFIDENCE_TEXT:
+        assert '["%s", ' % label in page
+        assert ".src.%s {" % label in css
+    assert review.CONFIDENCE_TEXT["solved"] != review.CONFIDENCE_TEXT["solver"]
+
+
+# ------------------------------------------------------ prices dealt out
+
+
+class _Priced:
+    """A stand-in for ``price.Model`` with whatever numbers the test wants."""
+
+    def __init__(self, moves, yours, method="play", se=0.1,
+                 equity=0.3):
+        import price
+        self.moves = [price.Move(k, to, k == yours, ev, 0.0 if k == "fold" else se,
+                                 0.0 if k == yours else se)
+                      for k, to, ev in moves]
+        self.best = max(self.moves, key=lambda m: m.ev)
+        self.mine = next(m for m in self.moves if m.yours)
+        self.loss = self.best.ev - self.mine.ev
+        self.error = 0.0 if self.mine is self.best else se
+        self.method, self.trials, self.equity, self.foes = method, 1000, equity, []
+
+
+def _mark(hole, moves, yours, node=("rfi",), se=0.1, pos="UTG", equity=0.3, **kw):
+    kw.setdefault("street", "preflop")
+    kw.setdefault("to_call", 25)
+    kw.setdefault("pot", 50)
+    d = decision(hole, node=node, position=pos, action=yours, **kw)
+    return review._review_priced(d, 25, False, 5, _Priced(moves, yours, se=se,
+                                                              equity=equity),
+                                 None, None, {})
+
+
+def test_a_limp_is_a_read_only_when_it_clears_zero_by_twice_its_error():
+    r = _mark("AsJh", [("fold", 0, 0), ("call", 25, 1.0)], "call")
+    assert r.verdict == "exploit" and r.loss_bb is None
+    assert "assumes good play" in r.headline and "estimate" in r.headline
+    for ev in (0.15, 0.0, -0.1, -3.0):
+        r = _mark("AsJh", [("fold", 0, 0), ("call", 25, ev)], "call")
+        assert r.verdict in ("thin", "error"), (ev, r.headline)
+        assert "read" not in r.headline and "Good" not in r.headline
+    assert r.verdict == "error" and r.loss_bb == pytest.approx(3.0)
+
+
+def test_limping_a_hand_the_chart_folds_is_never_praised():
+    for hole in ("Js8h", "7s2h", "5cTh"):
+        r = _mark(hole, [("fold", 0, 0), ("call", 25, 4.7)], "call")
+        assert r.verdict == "thin" and r.loss_bb is None
+        assert "read" not in r.headline.split() and "assumes good play" in r.headline
+
+
+def test_a_limp_behind_a_better_line_is_not_praised():
+    r = _mark("AsAh", [("fold", 0, 0), ("call", 25, 30.0), ("raise", 75, 40.0)], "call")
+    assert r.verdict == "thin"
+    assert "rest of the hand well" in r.headline
+
+
+def test_folding_trash_never_shows_a_loss():
+    better = [("fold", 0, 0), ("call", 25, 4.7), ("raise", 75, 3.9)]
+    for node in (("rfi",), ("limped",), ("multi",), ("vs_rfi", "CO")):
+        for hole in ("7s2h", "Js3h", "9d3c"):
+            r = _mark(hole, better, "fold", node=node, pos="BTN")
+            assert r.loss_bb is None, (node, hole, r.headline)
+            assert r.verdict not in ("error", "thin"), (node, hole, r.headline)
+            assert "passed up" not in r.headline
+
+
+def test_folding_a_hand_worth_playing_still_costs():
+    better = [("fold", 0, 0), ("call", 25, 30.0), ("raise", 125, 40.0)]
+    for node in (("rfi",), ("limped",), ("multi",)):
+        r = _mark("AsAh", better, "fold", node=node, pos="BTN", equity=0.6)
+        assert r.verdict == "error" and r.loss_bb == pytest.approx(40.0), node
+
+
+def test_exact_is_said_of_nothing_that_was_dealt_out():
+    """``model`` covers a counted river and a dealt-out limp. Only one is exact."""
+    assert "exact" not in review.CONFIDENCE_TEXT["model"]
+    assert "estimate" in review.CONFIDENCE_TEXT["model"]
+    board = {"flop": "Kd7c2s", "turn": "Kd7c2s9h", "river": "Kd7c2s9h3d"}
+    moves = [("fold", 0, 0), ("call", 25, 2.0)]
+    for street, cards in board.items():
+        for method in ("best", "play"):
+            d = decision("KsQh", street=street, node=None, board=parse(cards),
+                         action="call", to_call=25, pot=50)
+            line = review._table_line(d, _Priced(moves, "call", method=method))
+            said = line.to_dict()["confidence_text"] + line.text
+            exact = method == "best" and street != "flop"
+            assert ("exact" in said) == exact, (street, method)
+            assert ("stimate" in said) != exact, (street, method)

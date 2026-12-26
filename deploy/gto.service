@@ -7,9 +7,12 @@
 # database rather than in a worker's memory - so any worker can serve any
 # request and there can be three of them.
 #
-# Three, and not more, because a hand review runs a Monte Carlo equity
-# calculation and is the slowest thing here at a few hundred milliseconds. The
-# box has two cores.
+# Three, and not more: the box has two cores. Marking a hand happens in a thread
+# after the request has been answered, in gtoprice (gto/solver/bin), which runs
+# at nice 10 and solves one spot at a time across all three workers. To bound it
+# further set GTO_SOLVE_SECONDS, GTO_SOLVE_MB or GTO_SOLVE_THREADS in .env, and
+# GTO_SOLVE_SECONDS=0 to stop solving. With no working binary the marking is
+# what it was before there was one.
 #
 # It needs its own virtualenv at {{APP_DIR}}/gto/venv and its own .env at
 # {{APP_DIR}}/gto/.env - share TTR's SECRET_KEY and point DATABASE_URL at the
