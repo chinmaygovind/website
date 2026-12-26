@@ -170,6 +170,9 @@ def test_the_page_has_all_five_boards_and_the_countdown(env):
     assert at == sorted(at)
     assert 'class="dday-clock" data-ends=' in html
     assert ">Projected<" in html and "+15" in html
+    # A track's name opens its board, not the track itself.
+    assert html.count('href="/track/%s"' % slug) == 2
+    assert "<h1>Daily #1</h1>" in A.app.test_client().get("/track/%s" % slug).get_data(as_text=True)
 
 
 def test_an_approved_daily_is_not_out_before_its_day(env):

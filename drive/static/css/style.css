@@ -371,6 +371,49 @@ p { line-height: 1.55; }
 .btn.yellow:hover { background: #f0c235; }
 .btn.big { font-size: 1.3rem; padding: .7rem 1.4rem; }
 .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+/* A track's own board: back, its name and Play, on one line at any width. */
+.track-head { display: flex; align-items: center; gap: .7rem; margin-bottom: 1.2rem; }
+.track-head h1 { flex: 1; min-width: 0; margin: 0; line-height: 1.1;
+                 font-size: clamp(1.35rem, 5vw, 2.3rem); }
+.track-back { display: inline-flex; padding: .5rem; margin-left: -.5rem; border-radius: 8px;
+              color: var(--ink-soft); }
+.track-back:hover { color: var(--ink); background: rgba(29, 29, 31, .07); }
+.track-back .icn { width: 22px; height: 22px; stroke-width: 2.6; }
+/* The board on the left, the picture, medals and picked lap on the right. On a
+   desktop it is sized to the window like /leaderboard and the board scrolls
+   inside its panel; on a phone the right column goes on top. */
+.track-cols { display: grid; gap: 1.1rem 1.4rem; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.track-board { padding: .7rem .8rem; min-height: 0; overflow: auto; }
+.track-board th { position: sticky; top: -.7rem; background: #fff; z-index: 1; }
+.track-side { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; min-height: 0; }
+.track-card { padding: 0; overflow: hidden; flex: none; }
+.track-shot { height: clamp(150px, 38vh, 420px); background: #d5d2cb center / cover;
+              border-bottom: 2px solid var(--line); }
+.track-medals { display: flex; justify-content: space-around; gap: .5rem; padding: .7rem .5rem;
+                font-family: var(--mono); font-size: .95rem; }
+.track-medals > span { display: inline-flex; align-items: center; gap: .4rem; }
+.track-lap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.4rem;
+             grid-template-rows: minmax(0, 1fr); height: 256px; }
+.track-lap-main { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.track-lap .bd-actions { margin-top: auto; }
+.track-lap .bd-splits { margin: 0; }
+@media (max-width: 900px) {
+  .track-cols { grid-template-columns: minmax(0, 1fr); }
+  .track-side { order: -1; }
+  .track-shot { height: 170px; }
+}
+@media (max-width: 600px) { .track-board .runs { display: none; } }
+@media (min-width: 901px) and (min-height: 620px) {
+  body.track-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  body.track-page > * { flex-shrink: 0; }
+  body.track-page > .lb-wrap { flex: 1 1 0; min-height: 0; width: 100%;
+                               display: flex; flex-direction: column; padding-bottom: 1.2rem; }
+  .track-cols { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  /* The picture gives way on a short window, never the lap's buttons. */
+  .track-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .track-shot { flex: 1; height: auto; min-height: 0; }
+  .track-lap { flex: none; }
+}
 /* Equal columns instead of a wrapping flex row, so a longer label widens every
    button rather than knocking the last one onto a line of its own. */
 .btn-grid { display: grid; gap: .55rem; }
