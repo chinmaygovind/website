@@ -94,7 +94,7 @@
           '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2"/>' +
           '<path d="M15 5.6A2.6 2.6 0 0 0 12.4 3H6.6A2.6 2.6 0 0 0 4 5.6v5.8A2.6 2.6 0 0 0 6.6 14"/>' +
           '</svg><span>Share</span></button>'
-        : '<p class="muted">This lap has no replay.</p>') + '</div></div>' +
+        : '<p class="muted">' + (lap.sealed ? 'Replays unlock at midnight ET' : 'This lap has no replay.') + '</p>') + '</div></div>' +
       '<div class="bd-splits">' + (rows || '<p class="muted">No splits recorded.</p>') + '</div>';
     const share = document.getElementById('lapShare');
     // The same link the in-game board's Share copies. No toast on this page,

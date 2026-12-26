@@ -2054,7 +2054,8 @@ def track_board(slug):
     sealed, user = _ghosts_sealed(slug), get_current_user()
     laps = [{"id": r.id, "name": r.user.display if r.user else "?",
              "time_ms": r.time_ms, "splits": r.splits,
-             "medal": r.medal_shown, "has_ghost": _ghost_shown(r, sealed, user)}
+             "medal": r.medal_shown, "has_ghost": _ghost_shown(r, sealed, user),
+             "sealed": sealed and bool(r.ghost)}
             for r in rows]
     return render_template("track.html", track=track, rows=rows, laps=laps,
                            starts=starts, tracks=tracks_mod.summaries(),
