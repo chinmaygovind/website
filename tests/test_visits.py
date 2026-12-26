@@ -108,6 +108,20 @@ def test_a_long_gap_is_a_new_session(client, wipe):
     assert got[1]["session_id"] != first["session_id"], "different visit"
 
 
+def test_finding_the_last_visit_never_sorts_the_whole_history(client, wipe, monkeypatch):
+    """Ordered by `id` it read every row a visitor had, 3s for a regular, once
+    per visitor per restart and with every live race on that worker waiting."""
+    client.get("/")
+    asked, run = [], wipe.session.execute
+    monkeypatch.setattr(wipe.session, "execute",
+                        lambda q, *a, **k: asked.append(str(q)) or run(q, *a, **k))
+    row = rows(wipe)[0]
+    asked.clear()
+    assert visits._last_session(wipe, row["visitor_id"])[0] == row["session_id"]
+    plan = " ".join(str(r) for r in run(text("EXPLAIN QUERY PLAN " + asked[0]), {"v": "x"}))
+    assert "ix_visits_visitor" in plan and "TEMP B-TREE" not in plan
+
+
 def test_a_logged_in_visit_carries_the_account(client, logged_in, wipe):
     uid = logged_in()
     client.get("/accounts/")
