@@ -2182,6 +2182,9 @@ def _track_payload(slug):
     # The time and not the holder: whose lap it is belongs on the leaderboard,
     # not on a card read at 200km/h with three other times on it.
     out["record_ms"] = best.time_ms if best else None
+    # The computer's lap, where there is one. Beside the record and never it.
+    claude = _claude_lap(slug)
+    out["claude_ms"] = claude["time_ms"] if claude else None
     # What a practice save state is pinned to. A saved car position only means
     # anything on the geometry it was taken on, so a state whose stamp no longer
     # matches is shown greyed and refuses rather than putting somebody back
@@ -3164,18 +3167,57 @@ def _ghost_shown(row, sealed, user):
     return bool(row.ghost) and not (sealed and not (user and row.user_id == user.id))
 
 
+# No driver, so no livery: the car is this colour on stock everything.
+CLAUDE_COLOR = "#d97757"
+_claude_laps = {}
+
+
+def _claude_lap(slug):
+    """The lap a computer search drove here (`tracks/<slug>/claude.json`), or None.
+
+    A file and never a row, which is what keeps it off every board, record and
+    medal: they are all queries, and there is nothing for one to find. The stamp
+    is the geometry it was driven on, so a re-authored corner takes the lap away
+    rather than sending a ghost through the scenery. Cached with the misses, the
+    way `bots.hotlap` is.
+    """
+    if slug not in tracks_mod.BY_SLUG:
+        return None
+    if slug not in _claude_laps:
+        try:
+            with open(os.path.join(tracks_mod.HERE, slug, "claude.json")) as f:
+                lap = json_mod.load(f)
+            if lap["stamp"] != tracks_mod.stamp(tracks_mod.get(slug)):
+                lap = None
+        except (OSError, ValueError, KeyError):
+            lap = None
+        _claude_laps[slug] = lap
+    lap = _claude_laps[slug]
+    return None if not lap or _ghosts_sealed(slug) else lap
+
+
 @app.route("/api/ghost/<slug>")
 def api_ghost(slug):
     """Fetch a ghost to race.
 
     ``who=me`` is your PB, ``who=wr`` the record, and ``who=<id>`` any single row
     on the board - which is what makes "race this person's lap" possible from the
-    leaderboard without leaving the track you are on.
+    leaderboard without leaving the track you are on. ``who=claude`` is the
+    computer's lap, which is a file rather than a row - see `_claude_lap`.
     """
     track = tracks_mod.get(slug)
     if not track:
         return jsonify({"error": "no such track"}), 404
     who = request.args.get("who", "me")
+    if who == "claude":
+        lap = _claude_lap(slug)
+        if not lap:
+            return jsonify({"ok": True, "ghost": None})
+        return jsonify({"ok": True, "hz": runcheck.ghost_hz(lap["ghost"]),
+                        "id": "claude", "time_ms": lap["time_ms"],
+                        "splits": lap["splits"], "who": "Claude (bot)",
+                        "color": CLAUDE_COLOR, "livery": None,
+                        "ghost": runcheck.unpack_ghost(lap["ghost"])})
     row = None
     if who == "wr":
         # The fastest lap **that can actually be shown**. Picking the fastest

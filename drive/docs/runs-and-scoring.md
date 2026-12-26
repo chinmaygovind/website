@@ -530,6 +530,22 @@ socket ping timeout and so disconnected everybody who was driving.
   `drive_times.livery_json` (carried through `drive_run_checks` for a held lap),
   and `/api/ghost` answers that, so a PB replay is the car it was set in. A lap
   from before then has NULL there and falls back to the driver's car today.
+- **"Claude (bot)" is a ghost nobody drove, and it is a file rather than a row.**
+  `driver/` searches the game's own physics for a fast lap, and
+  `driver/publish_ghosts.py LAPS_DIR` writes the ones the anti-cheat passed to
+  `tracks/<slug>/claude.json`: time, splits, packed ghost, a note, and the
+  track's `stamp()`. Every board, record, medal and badge is a query, so a lap
+  that is never in a table cannot reach one. Keep it that way.
+  - The page is told by `claude_ms` on the track payload, and the lap is
+    `/api/ghost/<slug>?who=claude`. No file, or a stamp from before the track
+    moved, and both say there is none. Search a re-authored track again.
+  - **Solo only.** It is a fourth choice under Splits, a fourth stop for `K`, and
+    a strip under the in-game board with Race and Watch, outside the list.
+    `?ghost=claude` and `?watch=claude` link to it.
+  - **Choosing it is not remembered**, for the reason `run` is not: the next track
+    may not have one, and it would put the choice in the account's settings row.
+  - **The inputs and anchors are not published.** They are what `/api/run` checks
+    a fast lap against, and a file holding them would be a lap that passes.
 - **Whose colour, when nobody chose one.** There was no per-person colour at all
   before - a room handed them out by seat and solo was always red - so `color_for(username)`
   hashes one out of `garage.HASH_COLORS`, the same trick the accounts pages use

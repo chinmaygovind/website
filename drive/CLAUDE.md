@@ -35,6 +35,7 @@ rest of the repo; any one of them is 11-28KB.
 | `docs/pages-and-boards.md` | the home page, `/solo` and its track switcher, the track cards, `/account`, `/leaderboard` |
 | `docs/portal.md` | `portal.py`, `static/js/portal.js`, `/api/portal/auth`, the sitelock, `login.html`, who a player is inside a frame |
 | `docs/track-maker.md` | `/make`, `tracks/moves.py`, `tracks/starters.py`, `scenery_kit.js`, the scenery sandbox, the AI panel, saving and publishing a player's track, `tools/adopt_track.py` |
+| `docs/driver.md` | `driver/`: the lap search, its C++ copy of the physics, `official.py`, the Claude laps. Also after changing `physics.js`, `course.js` or the collider, which that copy mirrors |
 | `docs/testing.md` | adding or removing a test, a surprising test failure, shipping a rendering change |
 
 If a change spans two of them, read two. If you are only reading code to answer a

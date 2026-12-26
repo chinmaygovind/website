@@ -864,7 +864,8 @@
         <div class="set-cap">Ghost</div>
         <div class="set-group">
       {# One line in solo, where three choices fit beside the label; a room
-         adds a fourth and needs the second line. #}
+         adds a fourth and needs the second line. So does a solo track with a
+         computer-driven lap, and `syncClaude` is what says so there. #}
       <div class="set-cell{% if mode == 'room' %} stack{% endif %}">
         {% if mode != 'room' %}<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 8h14M5 16h14"/></svg>{% endif %}
         <span class="set-name">Splits</span>
@@ -876,6 +877,9 @@
           <button class="opt" data-ghost="pole">Provisional Pole</button>
           {% endif %}
           <button class="opt" data-ghost="wr">World Record</button>
+          {% if mode == 'solo' %}
+          <button class="opt" data-ghost="claude" id="ghostClaude" hidden>Claude (bot)</button>
+          {% endif %}
           {% endif %}
         </div>
       </div>
@@ -1054,6 +1058,16 @@
       <div class="board-detail" id="boardDetail">
       </div>
     </div>
+    {% if mode == 'solo' and not draft_token %}
+    <!-- Under the board and not on it: no place, no medal, no row. Shown by
+         `syncClaude` on the tracks that have one. -->
+    <div class="claude-lap" id="claudeLap" hidden>
+      <span class="claude-who"><b>Claude</b> <span id="claudeMs"></span>
+        <small>Driven by a computer, not on the leaderboard</small></span>
+      <button class="btn" id="btnClaudeRace">Race</button>
+      <button class="btn dark" id="btnClaudeWatch">Watch</button>
+    </div>
+    {% endif %}
     <!-- The way out to the whole thing. `/api/board` sends the top 50, which is
          every row this track has today and will not always be, so the page that
          has all of them is one link away rather than a thing you have to know

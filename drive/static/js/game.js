@@ -578,6 +578,7 @@ async function openRequestedLap() {
   // sentence, and ids are digits so the two cannot be confused. It is also the
   // only way to look at a ghost setting without a browser to click in.
   if (race && ['off', 'me', 'wr'].includes(race)) { setGhostMode(race); return; }
+  if (race === 'claude' && hasClaude()) { setGhostMode(race); return; }
   const d = await fetchGhost(id).catch(() => null);
   if (!d) { toast('That lap is no longer there'); return; }
   if (watch) {
@@ -693,6 +694,7 @@ function loadTrack(track, opts = {}) {
   // A lap chased off the board does not survive the trip, though: `run` names a
   // specific lap on a specific track, so it cannot mean anything here.
   S.ghostMode = storedGhostMode(track.slug);
+  syncClaude();
   // **`remember: false`, because this is the game re-applying what you already
   // chose.** Arriving and switching track both land here, so a write would mean
   // three wrong things: a request to `/api/prefs` on every page load, the `me`
@@ -1747,6 +1749,10 @@ function bindInput() {
     };
   }
   $('btnBoardClose').onclick = () => toggleBoard(false);
+  if ($('claudeLap')) {
+    $('btnClaudeRace').onclick = () => raceClaude();
+    $('btnClaudeWatch').onclick = () => watchGhost({ id: 'claude' });
+  }
   $('btnWatchStop').onclick = () => stopWatching();
   $('btnWatchCompare').onclick = () => pickCompare();
   if ($('btnWatchShare')) $('btnWatchShare').onclick = () => shareReplay();
@@ -2964,7 +2970,8 @@ function throwingBack() {
 // race by ghostOn(), where a translucent extra car is just a fake rival.
 
 const GHOST_LABEL = { off: 'Off', me: 'My Best', wr: 'World Record',
-                      pole: 'Provisional Pole', run: 'Chasing' };
+                      pole: 'Provisional Pole', run: 'Chasing',
+                      claude: 'Claude (bot)' };
 
 // What G steps through, and it is not the same list in the two places. `run` is
 // deliberately in neither - it is not a mode you can arrive at by pressing a
@@ -2979,9 +2986,37 @@ const GHOST_CYCLE_ROOM = ['off', 'me', 'pole', 'wr'];
 // still works; there is just one thing it can be.
 const GHOST_CYCLE_DRAFT = ['off'];
 
+/**
+ * Is there a computer-driven lap to chase here? Solo only: a room's ghosts are
+ * about the session. The lap is a file beside the track and not a row on the
+ * board - see `_claude_lap` in app.py - so nothing here may treat it as a time
+ * somebody set.
+ */
+function hasClaude() {
+  return CFG.mode === 'solo' && !CFG.draft && S.track.claude_ms != null;
+}
+
+/** Offer that lap on the tracks that have one, in settings and under the board. */
+function syncClaude() {
+  const opt = $('ghostClaude'), bar = $('claudeLap');
+  if (!opt || !bar) return;
+  const on = hasClaude();
+  opt.hidden = bar.hidden = !on;
+  opt.closest('.set-cell').classList.toggle('stack', on);
+  if (on) $('claudeMs').textContent = fmt(S.track.claude_ms);
+}
+
+function raceClaude() {
+  stopWatching();                // it is offered from inside a replay too
+  setGhostMode('claude');
+  toggleBoard(false);
+  resetToStart();
+}
+
 function nextGhostMode() {
   const cycle = CFG.draft ? GHOST_CYCLE_DRAFT
-    : CFG.mode === 'room' ? GHOST_CYCLE_ROOM : GHOST_CYCLE;
+    : CFG.mode === 'room' ? GHOST_CYCLE_ROOM
+    : hasClaude() ? [...GHOST_CYCLE, 'claude'] : GHOST_CYCLE;
   const i = cycle.indexOf(S.ghostMode);
   return cycle[(i + 1) % cycle.length];
 }
@@ -3002,7 +3037,8 @@ function setGhostMode(mode, opts = {}) {
   // it used to be filed as `me`, which meant chasing one lap from the leaderboard
   // quietly and permanently rewrote a `wr` preference to `me`. Your setting is
   // what you chose, and only you choose it.
-  if (opts.remember !== false && mode !== 'run') {
+  // `claude` is the same: a lap this track has and the next one may not.
+  if (opts.remember !== false && mode !== 'run' && mode !== 'claude') {
     rememberPref(ghostKey(S.track && S.track.slug), mode);
   }
   $('ghostOpts').querySelectorAll('[data-ghost]').forEach(b => {
@@ -3014,7 +3050,7 @@ function setGhostMode(mode, opts = {}) {
   });
   if (mode === 'off') { S.ghost = null; S.ghostTimes = null; }
   else if (mode === 'me') { if (CFG.mode !== 'room') loadGhost('me'); }
-  else if (mode === 'wr') loadGhost('wr');
+  else if (mode === 'wr' || mode === 'claude') loadGhost(mode);
   else if (mode === 'pole') loadPoleGhost();
   showGhostNow();
   if (!opts.quiet) toast('Splits: ' + ghostDescription());
@@ -3084,6 +3120,10 @@ function showGhostNow() {
     } else {
       el.textContent = 'Nobody has set a qualifying lap yet.';
     }
+    return;
+  }
+  if (S.ghostMode === 'claude') {
+    el.textContent = 'A lap driven by a computer. It is not on the leaderboard.';
     return;
   }
   // "Nobody has set a time" was said whenever no ghost loaded, which on a
@@ -3429,6 +3469,9 @@ function toggleBoard(force) {
   if (!on) return;
   $('boardTitle').textContent = S.track.name;
   $('boardDetail').innerHTML = '';
+  if ($('btnClaudeWatch')) {
+    $('btnClaudeWatch').textContent = S.watch && S.watch.laps ? 'Compare' : 'Watch';
+  }
 }
 
 async function openBoard() {

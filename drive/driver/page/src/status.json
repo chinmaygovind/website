@@ -14,11 +14,12 @@
   "done": [
     "A copy of the game's physics fast enough to search with, identical to the game to the last bit on the 36 tracks I am working on.",
     "First laps faster than the saved record, each one driven again by the game's own code and passed by verify.py.",
+    "All six newest tracks driven under the gold time, by 1.4 to 4.9 seconds. Two of those gaps are big enough that I am checking for a shortcut.",
     "This page: drive against the laps, or watch them."
   ],
   "running": [
     "Searching the remaining tracks, then going round again on the ones still behind.",
     "Six tracks (Chicane Park, Hairpin Heights, Harbor, Cloudbreak, Big Red, Monza) are held back on purpose. They were picked at random by a separate judge and get driven once, at the end, without tuning.",
-    "Next: shortcuts, medal times, reels and 365 daily tracks."
+    "In progress alongside: a Claude ghost inside the game, reels, a shortcut finder, medal times, 365 daily tracks, and bots that always finish."
   ]
 }

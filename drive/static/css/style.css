@@ -1646,6 +1646,7 @@ a.set-cell:hover { background: #faf9f6; }
 .set-cell.stack { flex-direction: column; align-items: stretch; justify-content: center; gap: .45rem; padding: .6rem .9rem; }
 .set-cell.stack + .set-cell::before { left: 0; }
 .set-cell.stack .set-name { flex: none; }
+.set-cell.stack > .icn { display: none; }
 .set-cell .icn { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--ink-soft);
                  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .set-name { flex: 1 1 auto; font-weight: 500; }
@@ -1687,6 +1688,7 @@ button.set-cell.on:active .pill::after, .pill-btn.on:active .pill::after { trans
   color: var(--ink); white-space: nowrap;
   transition: background .2s var(--ease), box-shadow .2s var(--ease);
 }
+.seg .opt[hidden] { display: none; }
 .seg .opt:hover { background: rgba(255, 255, 255, .55); }
 .seg .opt.on { background: #fff; font-weight: 600;
                box-shadow: 0 2px 6px rgba(0, 0, 0, .12), 0 0 1px rgba(0, 0, 0, .15); }
@@ -1836,6 +1838,13 @@ button.set-cell.on:active .pill::after, .pill-btn.on:active .pill::after { trans
 }
 /* Bottom right, under both columns. A hairline above it so it reads as the foot
    of the panel rather than a stray link after the table. */
+/* The computer's lap: under the board, outside the list. */
+.claude-lap { display: flex; align-items: center; gap: .45rem; margin-top: .85rem;
+              padding: .5rem .7rem; border: 1px dashed var(--line); border-radius: 10px; }
+.claude-lap[hidden] { display: none; }
+.claude-who { flex: 1; min-width: 0; }
+.claude-who small { display: block; color: var(--ink-soft); }
+.claude-lap .btn { font-size: .85rem; padding: .4rem .8rem; }
 .board-foot { display: flex; justify-content: flex-end; margin-top: .85rem;
               padding-top: .6rem; border-top: 1px solid var(--line); }
 .board-all {

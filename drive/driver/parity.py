@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.join(HERE, "build")
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 import json                                                    # noqa: E402
 import export                                                  # noqa: E402
@@ -45,7 +46,7 @@ def main(argv):
         for seed in range(6):
             IN = follow(t, 2400, seed)
             js = [" ".join(r) for r in rt.call("_par(_t, %s, _F)" % json.dumps(IN))]
-            cc = subprocess.run([os.path.join(HERE, "build", "parity"), p], input=" ".join(map(str, IN)),
+            cc = subprocess.run([os.path.join(BIN, "parity"), p], input=" ".join(map(str, IN)),
                                 capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
             cc = [x.strip() for x in cc]
             k = next((i for i in range(min(len(js), len(cc))) if js[i] != cc[i]), None)
