@@ -817,6 +817,13 @@ def test_what_the_marks_say_is_true():
     # A gap the dealing cannot resolve is not the same as a gap too small to mind.
     d = decision("4c2h", node=None, action="call", to_call=50, pot=200)
     d.bb_chips = 25
-    m = _Priced([("fold", 0, 0), ("call", 0, -2.6)], "call", method="play", se=1.4)
+    m = _Priced([("fold", 0, 0), ("call", 0, -1.2)], "call", method="play", se=1.4)
     verdict, headline, _ = review._model_verdict(d, m)
     assert verdict == "correct" and "more than the estimate can tell" in headline
+    # And one it leans against without settling is neither Fine nor a cost.
+    for street in ("preflop", "flop"):
+        d.street = street
+        m = _Priced([("fold", 0, 0), ("call", 0, -48.5)], "call", method="play", se=42.5)
+        verdict, headline, loss = review._model_verdict(d, m)
+        assert verdict == "thin" and loss is None
+        assert "Fine" not in headline and "give or take" in headline

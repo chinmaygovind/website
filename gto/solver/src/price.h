@@ -206,7 +206,9 @@ struct Game {
     const Table& t = d->t; if (d->worth < 1e17) return d->worth; int sc[6] = {0}, out[6];
     if (!log && t.left() == 2 && !t.fold[hero]) {
       // Two left: average over everything this opponent can have here rather than the one hand dealt. Same mean, a fraction of the noise.
-      int f = 0; while (f == hero || t.fold[f]) f++; const Vec& e = eq(x.bd, 5, 1); double s = 0, z = 0; for (size_t j = 0; j < ids[f].size(); j++) s += d->r[f][j] * e[ids[f][j]], z += d->r[f][j];
+      int f = 0; while (f == hero || t.fold[f]) f++; const Vec& e = eq(x.bd, 5, 1); double s = 0, z = 0; unsigned long long on = key(x.bd, 5);
+      // All in early, the board still came: what holds one of its cards he cannot have, and its equity reads as an even chance.
+      for (size_t j = 0; j < ids[f].size(); j++) { int id = ids[f][j]; if (!(on >> PT.a[id] & 1) && !(on >> PT.b[id] & 1)) s += d->r[f][j] * e[id], z += d->r[f][j]; }
       if (z > 0) { sc[hero] = 1; t.payout(sc, out); double W = out[hero] + win; sc[f] = 2; t.payout(sc, out); double L = out[hero] - lose[f]; return d->worth = (W * s + L * (z - s)) / z - spent(t); }
     }
     if (t.left() > 1) for (int i = 0; i < t.n; i++) if (!t.fold[i]) { int c[7] = {x.bd[0], x.bd[1], x.bd[2], x.bd[3], x.bd[4], i == hero ? hc[0] : PT.a[x.hole[i]], i == hero ? hc[1] : PT.b[x.hole[i]]}; sc[i] = EV7(c); }

@@ -255,6 +255,50 @@ def test_the_best_line_beats_the_stated_policy():
     assert checked
 
 
+def test_calling_an_all_in_is_the_sum_you_can_do_by_hand():
+    """One player left, all in, cards to come: a call is worth the equity printed
+    beside it and nothing else. Hands of his that a later card made impossible used to
+    be counted as coin flips, which pulled every such price towards an even chance."""
+    seen, off, enough = {"preflop": 0, "later": 0}, [], 12
+    for seed in range(3000):
+        if min(seen.values()) >= enough:
+            break
+        t = priced_share.new_table(random.Random(seed), seats=6)
+        for name in t.names:
+            if name != t.hero:
+                t.stacks[name] = 200 if seed % 2 else 300
+        t.new_hand()
+        while not t.hand.complete:
+            legal = {a["action"]: a for a in t.hand.legal_actions()}
+            if seed % 2 and "raise" in legal and t.hand.current_bet <= 63:
+                t.hero_act({"action": "raise", "to": max(100, legal["raise"]["min"])})
+            else:
+                t.hero_act({"action": "check" if "check" in legal else "call"})
+        spot = [(i, d) for i, d in enumerate(x for x in t.decisions if x.action)
+                if d.street != "river" and 25 < d.to_call < d.stack and d.opponents == 1
+                and all(s["stack"] == 0 for s in d.seats_at
+                        if s["in_hand"] and s["name"] != t.hero)
+                and seen["preflop" if d.street == "preflop" else "later"] < enough]
+        if not spot:
+            continue
+        win, lose = spots.stakes(t)
+        got = native.run("table", spots.table_request(t) + "set best 0\n", 60)
+        for i, d in spot:
+            one = got["decisions"][i]
+            foe, = one["foes"]
+            call = next(m for m in one["moves"] if m[0] == "call")
+            e, extra = foe["equity"], win + lose[t.seat_names[foe["seat"]]]
+            want = e * (d.pot + extra) - (1 - e) * d.to_call
+            off.append(((call[3] - want) / (d.pot + d.to_call), e))
+            assert abs(call[3] - want) <= 4 * call[4] + 0.01 * (d.pot + d.to_call), (seed, d)
+            seen["preflop" if d.street == "preflop" else "later"] += 1
+    assert min(seen.values()) >= enough, seen
+    # Together they would show a lean that hides inside the error of each: `lean` is
+    # the share of the way every price was moved towards an even chance.
+    lean = sum(x * (0.5 - e) for x, e in off) / sum((0.5 - e) ** 2 for _x, e in off)
+    assert abs(lean) < 0.04, lean
+
+
 def _called_down(seed, streets=("preflop",)):
     """A dealt hand where the hero calls on ``streets`` and folds to a bet after."""
     t = priced_share.new_table(random.Random(seed), seats=6)

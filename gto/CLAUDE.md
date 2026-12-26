@@ -138,6 +138,12 @@ Things that are not obvious about it:
   a sample (`steady`), and the hero's equity on the board in front of him is shared by every
   deal, so it is counted properly and not guessed. Against a much longer run, 96% of
   values and 95% of gaps were within two stated errors. Check that again after touching it.
+- **A hand can end all in with cards to come, and those cards leave his range too**
+  (`price.h`, `run`). Left in, each counted as an even chance and pulled every all-in
+  price towards one: a 199bb shove came out 8bb too good.
+  `test_calling_an_all_in_is_the_sum_you_can_do_by_hand` is the guard.
+- **"More than the estimate can tell" is not Fine when the gap is wide** (`_loose`): a
+  blind or more behind, by one to two errors, is `thin` with no cost.
 - **The page says equilibrium only for a solved street, or a published chart on a hand of
   its own game** (`_not_its_game`): six players, about 100bb, half a small blind, a 2.5bb
   open, no bounty. Anywhere else it is "the published chart" and the note says what it was
@@ -207,7 +213,7 @@ the box has no promise of a compiler and the deploy only resets, installs and
 restarts. After touching `query.cc`, `price.h`, `model.h` or the solver's
 headers run `solver/build.sh release`; a test fails if the committed file was
 built from other sources. `solver/build.sh` alone builds one for this machine,
-which wins if present. `GTO_SOLVE_SECONDS=0` turns solving off and keeps the
+and the newer of the two files is the one that runs. `GTO_SOLVE_SECONDS=0` turns solving off and keeps the
 prices; `GTO_SOLVER_BIN=/nonexistent` turns all of it off. `GTO_SOLVE_MB` (150),
 `GTO_SOLVE_THREADS` (1) and a lock file bound it: one solve at a time across all
 three workers, at nice 10. **`GTO_SOLVE_MB` is the whole process**, held by

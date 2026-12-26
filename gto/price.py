@@ -140,7 +140,9 @@ def price_hand(table, **settings):
     except (KeyError, ValueError):
         native.log.exception("could not write the hand down")
         return None
-    raw = native.run("table", request, timeout=30) if request else None
+    # Two or three seconds of work, but of wall time on a busy box who knows. It has
+    # to end well inside `app.REVIEW_STALE`, or another worker takes the hand over.
+    raw = native.run("table", request, timeout=60) if request else None
     return _hand(table, raw)
 
 

@@ -1421,6 +1421,23 @@ def _limp_verdict(d, best, lead, m):
             f"that. It is a read, good for as long as they play like this.", None)
 
 
+def _loose(gap, error):
+    """Whether an estimate too loose to settle a gap still leans against the play.
+
+    "Nothing beats it by more than the estimate can tell" is no reason to say Fine
+    when the gap is several blinds and only the error is larger: a shove was once Fine
+    at 48bb behind folding, give or take 42.
+    """
+    return gap >= SIZING_ERROR and error <= gap < 2 * error
+
+
+def _loosely_behind(did, best, d, gap, error):
+    return ("thin", f"{did.capitalize()} came out about {gap:.2f}bb behind "
+                    f"{_say(best.kind, best.to, d)}, give or take {2 * error:.2f}bb. "
+                    f"That leans against it and does not settle it, so no cost is put "
+                    f"on it.", None)
+
+
 def _preflop_play_verdict(d, m, computed=None):
     """A preflop check, call or raise that no chart marks."""
     mine, raised = m.mine, m.mine.kind in ("bet", "raise")
@@ -1441,6 +1458,8 @@ def _preflop_play_verdict(d, m, computed=None):
                  "before the flop")
         return ("correct", f"Good. {did.capitalize()} was worth about {mine.ev:+.2f}bb "
                            f"against this table, {if_so}, and {aside}.", None)
+    if _loose(gap, error):
+        return _loosely_behind(did, best, d, gap, error)
     if gap < max(SIZING_FLOOR, 2 * error):
         return ("correct", f"Fine. {did.capitalize()} was worth about {mine.ev:+.2f}bb, "
                            f"{if_so}, and nothing beats it by "
@@ -1479,6 +1498,8 @@ def _model_verdict(d, m, call_bb=None, computed=None):
         if mine.kind == "fold":
             return ("correct", "Fine. Nothing you could have done instead beats "
                                "folding by enough to matter.", None)
+        if _loose(gap, m.error):
+            return _loosely_behind(did, best, d, gap, m.error)
         return ("correct", f"Fine. {did.capitalize()} was worth {about}"
                            f"{mine.ev:+.2f}bb{if_so}, and nothing beats it by "
                            + ("enough to matter." if gap < SIZING_FLOOR else

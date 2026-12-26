@@ -189,7 +189,7 @@ static void respond(const Bot& b, const Read& R, const Spot2& s, const uint16_t*
 }
 // What the size it reaches for comes to, at the average of its jitter.
 static int betTo(const Table& t, int i, float wet, bool big, bool facing) {
-  double base = facing ? (big ? .75 : .70) : big ? (wet < .5 ? .66 : .80) : wet > .6 ? .50 : .60, f = std::max(.25, std::min(1.5, base * (.9 + .25 * wet) * 1.01));
+  double base = facing ? (big ? .75 : .70) : big ? (wet < .5 ? .66 : .80) : wet > .6f ? .50 : .60, f = std::max(.25, std::min(1.5, base * (.9 + .25 * wet) * 1.01));
   return std::max(t.lo(i), std::min(t.hi(i), t.cur + (int)(t.pot() * f)));
 }
 static string preNode(const Table& t, const string* pos) { return !t.raises ? (t.calls ? "limped" : "rfi") : t.raises == 1 ? "vs_rfi:" + pos[t.who[0]] : t.raises == 2 ? "vs_3bet:" + pos[t.who[1]] : "multi"; }
