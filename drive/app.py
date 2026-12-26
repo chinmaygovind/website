@@ -30,7 +30,8 @@ from models import (db, User, DriveStats, DriveTime, DriveStart, DriveRunCheck,
                     DriveGame, DrivePlayer, DriveRace, DriveRaceItems,
                     DriveGarage, DrivePrefs,
                     DriveCheatFlag, DriveUserTrack, DriveSave,
-                    DriveDailyTime, DriveDailyReport, DriveDailyLap)
+                    DriveDailyTime, DriveDailyReport, DriveDailyLap,
+                    DriveUnfinishedLap)
 import portal as portal_mod
 import tracks as tracks_mod
 import tuning
@@ -2054,7 +2055,8 @@ def track_board(slug):
     sealed, user = _ghosts_sealed(slug), get_current_user()
     laps = [{"id": r.id, "name": r.user.display if r.user else "?",
              "time_ms": r.time_ms, "splits": r.splits,
-             "medal": r.medal_shown, "has_ghost": _ghost_shown(r, sealed, user)}
+             "medal": r.medal_shown, "has_ghost": _ghost_shown(r, sealed, user),
+             "sealed": sealed and bool(r.ghost)}
             for r in rows]
     return render_template("track.html", track=track, rows=rows, laps=laps,
                            starts=starts, tracks=tracks_mod.summaries(),
@@ -2769,6 +2771,50 @@ def _keep_daily_lap(user_id, slug, time_ms, ghost):
                                  time_ms=time_ms, ghost=runcheck.pack_ghost(ghost)))
 
 
+# How long an unfinished run is kept, and the most one day of them may take up:
+# about twice the busiest day so far at full length. Guests can post these, so
+# the ceiling is what stands between a script and the disk.
+UNFINISHED_DAYS = 7
+UNFINISHED_DAY_BYTES = 100 * 1000 * 1000
+
+
+def _drop_unfinished():
+    n = (DriveUnfinishedLap.query
+         .filter(DriveUnfinishedLap.day < daily_date() - timedelta(days=UNFINISHED_DAYS))
+         .delete(synchronize_session=False))
+    db.session.commit()
+    return n
+
+
+@app.route("/api/unfinished", methods=["POST"])
+def api_unfinished():
+    """The replay so far of a daily run that was restarted or left, for the swarm
+    reel. Guests too. Only today's daily; anything else is an honest ``false``."""
+    # A beacon says text/plain: see `api_activity`.
+    data = request.get_json(force=True, silent=True)
+    data = data if isinstance(data, dict) else {}
+    slug, frames = data.get("track"), data.get("ghost")
+    if visits.is_crawler(request.headers.get("User-Agent")):
+        return jsonify({"ok": True, "stored": False})
+    if not runcheck.drawable(frames):
+        return jsonify({"ok": False, "error": "bad replay"}), 400
+    day = daily_date()
+    if (not isinstance(slug, str) or slug in tracks_mod.BY_SLUG
+            or not DriveUserTrack.query.filter_by(slug=slug, daily_on=day,
+                                                  status="live").first()):
+        return jsonify({"ok": True, "stored": False})
+    used = (db.session.query(db.func.sum(DriveUnfinishedLap.size))
+            .filter(DriveUnfinishedLap.day == day).scalar() or 0)
+    if used > UNFINISHED_DAY_BYTES:
+        return jsonify({"ok": True, "stored": False})
+    user = get_current_user()
+    ghost = runcheck.pack_ghost(frames)
+    db.session.add(DriveUnfinishedLap(day=day, track=slug, ghost=ghost, size=len(ghost),
+                                      user_id=user.id if user else None))
+    db.session.commit()
+    return jsonify({"ok": True, "stored": True})
+
+
 def _note_daily(user_id, slug, time_ms, at=None):
     """Keep a lap as the driver's result on a daily, if it was driven on its day.
 
@@ -3215,6 +3261,39 @@ def api_ghost(slug):
                              or color_for(row.user.username if row.user else None),
                     "livery": livery,
                     "ghost": runcheck.unpack_ghost(row.ghost)})
+
+
+@app.route("/api/swarm/<slug>")
+def api_swarm(slug):
+    """Every lap driven on a daily on its day, for the swarm reel
+    (`/solo/<slug>?swarm=1`). Only once that day is over: while it is live, the
+    lines are the thing people are racing for."""
+    laps = (DriveDailyLap.query.filter_by(track=slug)
+            .filter(DriveDailyLap.day < daily_date())
+            .order_by(DriveDailyLap.time_ms.asc()).all())
+    cars = []
+    for lap in laps:
+        livery = _livery_for(lap.user) if lap.user else None
+        cars.append({"name": lap.user.display if lap.user else "Guest",
+                     "ms": lap.time_ms, "livery": livery,
+                     "color": (livery or {}).get("body") or color_for("guest-%d" % lap.id),
+                     "hz": runcheck.ghost_hz(lap.ghost),
+                     "frames": runcheck.unpack_ghost(lap.ghost)})
+    # The runs that never got there. A couple of thousand replays is tens of
+    # megabytes of JSON, so only the machine filming the reel asks for them.
+    left = []
+    if os.environ.get("DRIVE_SWARM_ALL") == "1":
+        paint = {}
+        for lap in (DriveUnfinishedLap.query.filter_by(track=slug)
+                    .filter(DriveUnfinishedLap.day < daily_date())):
+            if lap.user_id not in paint:
+                paint[lap.user_id] = ((_livery_for(lap.user) or {}).get("body")
+                                      if lap.user else None)
+            left.append({"color": paint[lap.user_id] or color_for("guest-%d" % lap.id),
+                         "hz": runcheck.ghost_hz(lap.ghost),
+                         "frames": runcheck.unpack_ghost(lap.ghost)})
+    return jsonify({"ok": True, "cars": cars, "unfinished": left,
+                    "drivers": len({c["name"] for c in cars})})
 
 
 @app.route("/api/board/<slug>")
@@ -7636,6 +7715,11 @@ def _stale_cleanup():
                 _maybe_daily_report()
         except Exception:
             app.logger.exception("daily report failed")
+        try:
+            with app.app_context():
+                _drop_unfinished()
+        except Exception:
+            app.logger.exception("dropping old unfinished runs failed")
 
 
 # **Not spawned under test, because it is spawned at import and the tests import

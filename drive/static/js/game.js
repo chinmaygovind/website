@@ -570,6 +570,7 @@ async function openPanelParam() {
  */
 async function openRequestedLap() {
   const q = new URLSearchParams(location.search);
+  if (q.get('swarm')) { openSwarm(); return; }
   const race = q.get('ghost'), watch = q.get('watch');
   const id = race || watch;
   if (!id) return;
@@ -589,6 +590,138 @@ async function openRequestedLap() {
   S.ghostRun = { id: d.id, who: d.who, time_ms: d.time_ms };
   setGhostMode('run', { quiet: true });
   toast('Chasing ' + d.who + '  ' + fmt(d.time_ms));
+}
+
+/**
+ * Every lap driven on this daily on its day, all at once - the swarm reel.
+ * `/api/swarm` keeps them, guests included; the camera is `swarmCam`.
+ */
+async function openSwarm() {
+  const d = await fetch('/api/swarm/' + S.track.slug).then(r => r.json()).catch(() => null);
+  if (!d || !d.cars || !d.cars.length) { toast('No laps kept for this daily'); return; }
+  startReplay(d.cars, { swarm: true, title: d.cars.length + ' laps' });
+  if (!S.watch) return;
+  if (d.unfinished && d.unfinished.length) S.watch.left = new Unfinished(d.unfinished);
+  // The leaders: the best lap of each of the three fastest accounts. The laps
+  // arrive fastest first, so the first of a name is that driver's best.
+  const names = new Set();
+  S.watch.leaders = S.watch.cars.filter(c => c.name !== 'Guest' && names.size < 3
+                                             && !names.has(c.name) && names.add(c.name));
+  // Where they are on screen, 0..1 from the top left, for the reel to tag in the
+  // edit (`~/Scripts/Drive/swarm_reel.py`) rather than in the picture.
+  window.__swarm = () => S.watch.leaders.map(c => {
+    const p = c.view.group.position.clone();
+    p.y += 1.6;
+    p.project(S.renderer.camera);
+    return { name: c.name, ms: c.ms, x: (p.x + 1) / 2, y: (1 - p.y) / 2, on: p.z < 1 };
+  });
+}
+
+// The swarm camera: up and behind the front of the pack, on the road rather
+// than on any one car, so it swings with the corners the way the pack does.
+// SWARM_LEAD is how far from the middle of the pack (0) to the leaders (1).
+const SWARM_BACK = 34, SWARM_UP = 24, SWARM_LEAD = 0.7;
+// Where the road passes over itself the camera comes down under the upper deck,
+// which would otherwise be between it and the cars.
+const SWARM_UNDER = 14;
+
+/** Is there road overhead anywhere from the camera to just past the cars? */
+function roadOver(s) {
+  for (let d = -SWARM_BACK; d <= 60; d += 8) {
+    const a = linePoint(s + d);
+    if (S.built.line.some(e => e.p[1] > a.y + 6 && e.p[1] < a.y + 40
+                               && Math.hypot(e.p[0] - a.x, e.p[2] - a.z) < 14)) return true;
+  }
+  return false;
+}
+
+/** Distance along the ribbon for every frame of a recording, never going back. */
+function progressOf(g) {
+  const hint = S.course.hint;
+  S.course.resetHint(0);
+  const pos = new THREE.Vector3();
+  let best = 0;
+  // ponytail: one pass along the ribbon, so a closed lap stops at the line;
+  // dailies are point-to-point. Unwrap the way `replayGates` does if that changes.
+  const out = g.frames.map(f => {
+    pos.set(f[0], f[1], f[2]);
+    best = Math.max(best, S.course.locate(pos).s);
+    return best;
+  });
+  S.course.resetHint(hint);
+  return out;
+}
+
+/** The centreline point `s` along the ribbon. */
+function linePoint(s) {
+  const sArr = S.course.s, line = S.built.line;
+  s = Math.max(0, Math.min(sArr[sArr.length - 1], s));
+  let lo = 0, hi = sArr.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (sArr[m] <= s) lo = m; else hi = m; }
+  const k = (s - sArr[lo]) / ((sArr[hi] - sArr[lo]) || 1), a = line[lo].p, b = line[hi].p;
+  return new THREE.Vector3(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k,
+                           a[2] + (b[2] - a[2]) * k);
+}
+
+/**
+ * The runs that never finished: a couple of thousand plain two-box cars in their
+ * drivers' colours, in two draw calls. Each shrinks away where its run ended.
+ */
+class Unfinished {
+  constructor(runs) {
+    this.g = runs.filter(r => r.frames && r.frames.length > 1)
+      .map(r => Object.assign(new Ghost(r.frames, r.hz), { color: r.color }));
+    const n = this.g.length;
+    this.body = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.55, 3.4)
+      .translate(0, 0.28, 0),
+      new THREE.MeshLambertMaterial({ flatShading: true }), n);
+    this.cabin = new THREE.InstancedMesh(new THREE.BoxGeometry(1.55, 0.45, 1.7)
+      .translate(0, 0.78, 0.2), new THREE.MeshLambertMaterial({ color: 0x1c1f26 }), n);
+    const c = new THREE.Color();
+    this.g.forEach((g, i) => this.body.setColorAt(i, c.set(g.color)));
+    this.meshes = [this.body, this.cabin];
+    for (const m of this.meshes) { m.frustumCulled = false; S.renderer.scene.add(m); }
+  }
+  update(t) {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(),
+          k = new THREE.Vector3();
+    this.g.forEach((g, i) => {
+      const f = g.at(t);
+      const s = Math.max(0, Math.min(1, 1 - (t - g.duration) / 0.4));
+      m.compose(p.set(f[0], f[1], f[2]), q.set(f[3], f[4], f[5], f[6]).normalize(), k.setScalar(s));
+      for (const mesh of this.meshes) mesh.setMatrixAt(i, m);
+    });
+    for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() {
+    for (const m of this.meshes) {
+      S.renderer.scene.remove(m); m.geometry.dispose(); m.material.dispose(); m.dispose();
+    }
+  }
+}
+
+function swarmCam(dt) {
+  const w = S.watch, R = S.renderer;
+  if (w.left) w.left.update(w.t);
+  const at = c => c.sAt[Math.min(c.sAt.length - 1, Math.floor(w.t * c.g.hz))];
+  const ss = w.cars.map(at).sort((a, b) => a - b);
+  const mid = ss[Math.floor(ss.length / 2)], front = w.leaders || [];
+  const lead = front.length ? front.reduce((t, c) => t + at(c), 0) / front.length : mid;
+  const want = mid + (lead - mid) * SWARM_LEAD;
+  w.camS = w.camS == null ? want : w.camS + (want - w.camS) * (1 - Math.exp(-4 * dt));
+  const pos = linePoint(w.camS - SWARM_BACK).add(new THREE.Vector3(0, roadOver(w.camS) ? SWARM_UNDER : SWARM_UP, 0));
+  // Aimed at the leaders, or a hairpin puts them out of a tall frame.
+  const look = linePoint(lead);
+  if (!w.camPos) { w.camPos = pos; w.camLook = look; }
+  w.camPos.lerp(pos, 1 - Math.exp(-2 * dt));
+  w.camLook.lerp(look, 1 - Math.exp(-5 * dt));
+  R.camera.position.copy(w.camPos);
+  R.camera.up.set(0, 1, 0);
+  R.camera.lookAt(w.camLook);
+  if (R.sky) R.sky.position.copy(R.camera.position);
+  R.sun.position.copy(w.camLook).add(R.lightDir);
+  R.sun.target.position.copy(w.camLook);
+  R.sun.target.updateMatrixWorld();
 }
 
 function loadTrack(track, opts = {}) {
@@ -3622,7 +3755,7 @@ function startReplay(cars, opts = {}) {
     // that afternoon. A race recorded before the garage has none and falls back
     // to its colour, which is exactly the car it was driven in.
     const view = new CarView(S.renderer.scene, c.livery || color);
-    view.setLabel(c.name || 'Driver', view.plateColor);
+    view.setLabel(opts.swarm ? '' : c.name || 'Driver', view.plateColor);
     const g = new Ghost(c.frames, c.hz || GHOST_RATE);
     return { g, view, prev: null, name: c.name || 'Driver', color, ms: c.ms, pid: c.pid,
              // Its air, and the boosts to put in it. One `Draft` each, the way
@@ -3645,7 +3778,8 @@ function startReplay(cars, opts = {}) {
              // fresh from `/api/ghost` and say *recorded*, and every sample the
              // pad then reads is eight wide. Measuring the path that is
              // actually used means the label can be wrong about nothing.
-             recorded: (g.at(0) || []).length > 8 };
+             recorded: (g.at(0) || []).length > 8,
+             sAt: opts.swarm ? progressOf(g) : null };
   });
   if (!built.length) { toast('That replay is empty'); return; }
   S.watch = {
@@ -3659,6 +3793,7 @@ function startReplay(cars, opts = {}) {
                up: new THREE.Vector3(0, 1, 0), speed: 0, grounded: true,
                padBoost: 0, slipBoost: 0 },
     title: opts.title || null,
+    swarm: !!opts.swarm,
     share: opts.share || null,
     laps: opts.laps || null,
     items: opts.items || null,
@@ -3766,7 +3901,7 @@ function renderWatchBar() {
   const me = w.cars[w.at];
   $('watchWho').textContent = (w.title ? w.title + ' - ' : '') + me.name;
   // A second lap is a thing a lap off the board can have. A race already has
-  // its field.
+  // its field, and the swarm is everybody.
   $('btnWatchCompare').style.display = w.laps && CFG.mode !== 'replay' ? '' : 'none';
   $('watchTotal').textContent = fmt(w.dur * 1000);
   // A replay with no address is one nobody else can open - a ghost handed over
@@ -3782,7 +3917,7 @@ function renderWatchBar() {
   const bar = $('watchCars');
   if (!bar) return;
   // One car is not a choice of camera, so it is not offered as one.
-  const many = w.cars.length > 1;
+  const many = w.cars.length > 1 && !w.swarm;
   // A lap off the board always has its chip, so a second one arriving fills a
   // place rather than adding a row.
   const chips = many || !!w.laps;
@@ -3850,6 +3985,7 @@ function watchFrom(i) {
 function stopWatching() {
   if (!S.watch) return;
   for (const c of S.watch.cars) { c.view.dispose(); c.fx.dispose(); }
+  if (S.watch.left) S.watch.left.dispose();
   for (const m of S.watch.shotMeshes.values()) S.renderer.scene.remove(m);
   S.watch = null;
   S.car.frozen = false;
@@ -6314,8 +6450,9 @@ function frame(now) {
     // The watched car's own seat, not the Classic's: each body has its eye
     // somewhere else, and the default left a strip of road under the bonnet.
     const seen = S.watch.cars[S.watch.at];
-    S.renderer.follow(S.watch.subject, dt, { ...viewKeys(), hold: replayHitHold(S.watch),
-                                             eye: seen && seen.view ? seen.view.eye : null });
+    if (S.watch.swarm) swarmCam(dt);
+    else S.renderer.follow(S.watch.subject, dt, { ...viewKeys(), hold: replayHitHold(S.watch),
+                                                  eye: seen && seen.view ? seen.view.eye : null });
     // Watching is not driving, and it takes the field with it: the room is
     // still going round out there, but a camera on somebody else's lap is not
     // where any of it is happening, so hearing it from here would be noise.
@@ -7705,6 +7842,28 @@ function noteStart() {
   } catch (e) { /* no network, no counter, no interruption */ }
 }
 
+/**
+ * Hand over the replay of a daily run that is ending before the line, for the
+ * swarm reel. Guests and one-second runs too, which is why it goes ahead of both
+ * of `reportActivity`'s ways out. The server decides whether it is today's daily.
+ */
+function keepUnfinished(run, opts) {
+  if (!S.started || !run || run.state !== 'running' || run.tainted) return;
+  if (!countsForTheBoard() || !/^daily-/.test(S.track.slug)) return;
+  // `Run.start` makes a new array for every run, so the array is the run.
+  if (!run.ghost || run.ghost.length < 2 || S.keptGhost === run.ghost) return;
+  S.keptGhost = run.ghost;
+  // Rounded to what the server keeps: a beacon has 64KB, about 80 seconds of this.
+  const body = JSON.stringify({ track: S.track.slug, ghost: run.ghost.map(f =>
+    f.map((v, i) => i < 3 ? Math.round(v * 100) / 100
+                  : i < 7 ? Math.round(v * 1e4) / 1e4 : v)) });
+  try {
+    if (opts.beacon && navigator.sendBeacon) navigator.sendBeacon('/api/unfinished', body);
+    else fetch('/api/unfinished', { method: 'POST', body,
+      headers: { 'Content-Type': 'application/json' } }).catch(() => {});
+  } catch (e) { /* a car missing from a reel */ }
+}
+
 // Below this you rolled off the line and changed your mind. A POST per twitch is
 // noise, and half a second of driving is not a minute played.
 const MIN_REPORTED_MS = 500;
@@ -7725,6 +7884,7 @@ const MIN_REPORTED_MS = 500;
  */
 function reportActivity(why, opts = {}) {
   const run = S.run;
+  keepUnfinished(run, opts);
   if (!CFG.loggedIn || !S.started || !run || run.counted) return;
   // **A delta, not a total**, and that is what makes practice add up. `/api/activity`
   // is additive on the server, and a practice restore reports the same run again

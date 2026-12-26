@@ -234,6 +234,11 @@ the track cards, `/account`, `/leaderboard`, the nav, or the in-game board panel
   from another table. The cells keep mono, where it does the work - figures line
   up under each other. `.acct-tracks` had already undone this for itself; that
   override is gone, since the fix is now in the one rule.
+- **Every track name on `/leaderboard`, dailies included, opens `/track/<slug>`**,
+  its board, never the game. That page is full width and window-height too
+  (`body.track-page`): board on the left, picture, medal times and the picked lap
+  on the right. The lap panel is always there, on the leader's lap until a row is
+  clicked. No difficulty dots on it or on the share cards; Chinmay had them removed.
 - **`/leaderboard` is five boards laid out `| : :`** since Sep 2026: Track
   Records down the left (subtabs Sprints / Circuits / Dailies, where Dailies is
   each day's *winner* rather than the all-time record on that track), then Time

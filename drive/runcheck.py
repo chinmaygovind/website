@@ -120,6 +120,19 @@ def pack_ghost(frames):
     return base64.b64encode(zlib.compress(raw, 9)).decode()
 
 
+def drawable(frames):
+    """Whether an unfinished run's frames can be packed and drawn. Not whether it
+    was driven honestly: it is a car in a reel and never a time."""
+    if not isinstance(frames, list) or not 2 <= len(frames) <= MAX_GHOST_FRAMES:
+        return False
+    # `pack_ghost` takes its width from the first frame.
+    w = len(frames[0]) if isinstance(frames[0], list) else 0
+    return w in (7, 8, 9) and all(
+        isinstance(f, list) and len(f) == w
+        and all(type(v) in (int, float) and abs(v) < 1e6 for v in f)
+        for f in frames)
+
+
 def unpack_ghost(blob):
     """base64 string -> frames, or None if it is not a ghost we can read."""
     if not blob:

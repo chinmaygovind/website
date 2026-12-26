@@ -170,6 +170,9 @@ def test_the_page_has_all_five_boards_and_the_countdown(env):
     assert at == sorted(at)
     assert 'class="dday-clock" data-ends=' in html
     assert ">Projected<" in html and "+15" in html
+    # A track's name opens its board, not the track itself.
+    assert html.count('href="/track/%s"' % slug) == 2
+    assert "<h1>Daily #1</h1>" in A.app.test_client().get("/track/%s" % slug).get_data(as_text=True)
 
 
 def test_an_approved_daily_is_not_out_before_its_day(env):
@@ -270,12 +273,15 @@ def test_todays_daily_hides_other_ghosts_until_it_ends(env):
     assert lap["has_ghost"]                                    # her own
     assert ada.get("/api/ghost/%s?who=%d" % (slug, lap["id"])).get_json()["ghost"]
     assert not bob.get("/api/board/" + slug).get_json()["rows"][0]["has_ghost"]
+    page = lambda c: c.get("/track/" + slug).get_data(as_text=True)
+    assert '"has_ghost": false' in page(bob) and '"sealed": true' in page(bob)
     for who in (str(lap["id"]), "wr"):
         assert bob.get("/api/ghost/%s?who=%s" % (slug, who)).get_json()["ghost"] is None
     with A.app.app_context():                                  # the day is over
         A.DriveUserTrack.query.filter_by(slug=slug).first().daily_on -= timedelta(days=1)
         A.db.session.commit()
     assert bob.get("/api/ghost/%s?who=wr" % slug).get_json()["ghost"]
+    assert '"has_ghost": true' in page(bob) and '"sealed": false' in page(bob)
 
 
 def test_discord_hears_each_new_daily_record_and_one_report(env, monkeypatch):

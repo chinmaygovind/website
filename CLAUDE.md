@@ -185,7 +185,15 @@ finds it through `DATABASE_URL` in its own `.env` - seven of them: the root,
 code's fallbacks (`../ttr/instance/tickettoride.db`) are for a laptop only; on
 the box a service with no `DATABASE_URL` would silently create an empty
 database in its own directory, so a new service's `.env` must set it.
-The pre-move file is `/home/ubuntu/backups/tickettoride-20260929-pre-move.db`.
+The pre-move file is `archive/tickettoride-20260929T203657Z-pre-move.db.zst` in
+the backup bucket.
+
+**Backed up nightly to `s3://cgovind-backups-079826559448/db/`**, kept 30 days
+(`archive/` never expires), by `backup-db.timer` running `deploy/backup_db.py`,
+whose docstring has the restore. A failure runs `deploy/backup_alert.py`: an
+email and a chat DM from `chin_bot`. The units are installed by hand; the
+scripts run from the checkout, so a deploy updates them. **Do not leave copies
+of the database on the box**: twelve of them had its disk at 95%.
 
 Apply nginx/TLS/`.env` changes by hand over SSH (`ssh ubuntu@54.157.20.148`;
 config at `/etc/nginx/sites-available/website`). `deploy/setup.sh` is the

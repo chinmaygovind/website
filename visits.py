@@ -414,10 +414,13 @@ def _session_id(db, visitor, at):
 
 
 def _last_session(db, visitor):
+    # By `ts`, which is in the index beside `visitor_id`. By `id` it read and
+    # sorted every row the visitor ever made: 3s for a regular with 113,000,
+    # holding up everybody on a one-worker service.
     try:
         row = db.session.execute(text(
             "SELECT session_id, ts FROM site_visits WHERE visitor_id = :v"
-            " ORDER BY id DESC LIMIT 1"), {"v": visitor}).first()
+            " ORDER BY ts DESC LIMIT 1"), {"v": visitor}).first()
     except Exception:                                    # noqa: BLE001
         return None
     if not row or not row[0]:

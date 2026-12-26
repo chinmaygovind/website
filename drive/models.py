@@ -867,6 +867,28 @@ class DriveDailyLap(db.Model):
     ghost   = db.Column(db.Text, nullable=False)
     at      = db.Column(db.DateTime, default=datetime.utcnow)
 
+    user = db.relationship("User", lazy="select")
+
+
+class DriveUnfinishedLap(db.Model):
+    """A run at a daily, on its day, that was restarted or left before the line.
+
+    About nineteen in twenty of the day's runs end this way, and the swarm reel
+    draws them as cars that drop out. Kept for `UNFINISHED_DAYS` and then deleted
+    (`_drop_unfinished` in app.py). Never a time, a start or a result.
+    """
+    __tablename__ = "drive_unfinished_laps"
+
+    id      = db.Column(db.Integer, primary_key=True)
+    day     = db.Column(db.Date, nullable=False, index=True)
+    track   = db.Column(db.String(32), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    ghost   = db.Column(db.Text, nullable=False)
+    size    = db.Column(db.Integer, nullable=False)     # len(ghost), to sum cheaply
+    at      = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship("User", lazy="select")
+
 
 class DriveDailyReport(db.Model):
     """A finished daily whose report has gone to Discord, so a restart after

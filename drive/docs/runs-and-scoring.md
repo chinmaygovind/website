@@ -67,6 +67,16 @@ recording.
     *unfinished* run has no replay to check against - so without it the one
     number the whole "minutes played" figure is made of would be the only field
     with no ceiling.
+  - **`/api/unfinished` keeps the replay of a daily run that ended early**, for
+    the swarm reel (`/solo/<slug>?swarm=1`), which is otherwise only the one run
+    in twenty that reached the line. `keepUnfinished` runs first inside
+    `reportActivity`, before its ways out, so guests and one-second runs count. A
+    practice run (`tainted`) and a finished one are not sent. They land in
+    `drive_unfinished_laps`, are deleted after `UNFINISHED_DAYS` (7) and stop
+    being taken past `UNFINISHED_DAY_BYTES` in a day. A replay is ~310 bytes a
+    second and a daily gets 700-5,000 starts, so a week is ~60MB and at the very
+    worst ~350MB. `/api/swarm` only sends them where `DRIVE_SWARM_ALL=1`, which
+    is the machine filming and never the box: unpacked they are tens of MB.
   - **`reportActivity()` is the one funnel, and `run.counted` is the whole
     correctness of it.** A finished lap must not be counted twice, because
     `/api/run` already sends its time and distance and the two routes are

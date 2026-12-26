@@ -2,33 +2,34 @@
 {% import "_player.html" as p with context %}
 {% block title %}{{ track.name }} records | Drive{% endblock %}
 {% set active_page = 'leaderboard' %}
+{% block bodyclass %}track-page{% endblock %}
 {% block body %}
 {% include "_nav.html" %}
-<div class="wrap">
-  <h1>{{ track.name }}</h1>
-  <div class="row" style="margin-bottom:1.4rem">
-    <a class="btn" href="/solo/{{ track.slug }}">Drive it</a>
-    <a class="btn secondary" href="/leaderboard">All records</a>
+<div class="wrap lb-wrap">
+  <div class="track-head">
+    <a class="track-back" href="/leaderboard" title="All records" aria-label="All records">
+      <svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1>{{ track.name }}</h1>
+    <a class="btn" href="/solo/{{ track.slug }}">Play</a>
   </div>
 
-  <div style="display:grid;grid-template-columns:1fr 260px;gap:1.3rem" class="lobby-grid">
-    <div class="panel">
-      <h2 style="margin-top:0">Best times</h2>
+  <div class="track-cols">
+    <div class="panel track-board">
       {% if rows %}
       {# Every row opens: a time on a board is only interesting next to where it
          was won and lost, and the two things worth doing with somebody's lap -
          watching it and racing it - both need you back on the track. #}
       <table class="board rows-open">
         <tr><th>#</th><th>Driver</th><th class="num">Time</th><th>Medal</th>
-          <th class="num">Starts</th><th class="num">Finishes</th></tr>
+          <th class="num runs">Starts</th><th class="num runs">Finishes</th></tr>
         {% for r in rows %}
         <tr data-row="{{ loop.index0 }}" {% if user and r.user_id == user.id %}class="me"{% endif %}>
           <td>{{ loop.index }}</td>
           <td>{{ p.player(r.user) }}</td>
           <td class="num">{{ '%d:%06.3f'|format((r.time_ms // 60000), (r.time_ms % 60000) / 1000) }}</td>
           <td><span class="medal {{ r.medal_shown or 'none' }}"></span></td>
-          <td class="num">{{ starts.get(r.id, r.runs) }}</td>
-          <td class="num">{{ r.runs }}</td>
+          <td class="num runs">{{ starts.get(r.id, r.runs) }}</td>
+          <td class="num runs">{{ r.runs }}</td>
         </tr>
         {% endfor %}
       </table>
@@ -37,19 +38,18 @@
       {% endif %}
     </div>
 
-    <div class="panel">
-      <div id="lapDetail" style="display:none"></div>
-      <div id="trackFacts">
-        <h3 style="margin-top:0">Medal times</h3>
-        <table class="board">
-          {% for key, label in [('gold','Gold'),('silver','Silver'),('bronze','Bronze')] %}
-          <tr><td><span class="medal {{ key }}"></span> {{ label }}</td>
-            <td class="num">{{ '%d:%06.3f'|format(((track.medals[key]*1000)|int // 60000), ((track.medals[key]*1000)|int % 60000) / 1000) }}</td></tr>
+    <div class="track-side">
+      <div class="panel track-card">
+        <div class="track-shot" style="background-image:url('/static/img/tracks/{{ track.slug }}.png?v={{ asset_version }}')"></div>
+        <div class="track-medals">
+          {% for key in ('gold', 'silver', 'bronze') %}
+          <span title="{{ key|capitalize }}"><span class="medal {{ key }}"></span>{{ '%d:%06.3f'|format(((track.medals[key]*1000)|int // 60000), ((track.medals[key]*1000)|int % 60000) / 1000) }}</span>
           {% endfor %}
-        </table>
-        <p class="muted" style="font-size:.88rem">Checkpoints: {{ track.checkpoints }}<br/>
-        Difficulty: {{ track.difficulty }}/5</p>
+        </div>
       </div>
+      {# Always showing a lap, the leader's until another row is picked, so
+         nothing on the page appears or moves when one is. #}
+      {% if rows %}<div class="panel track-lap" id="lapDetail"></div>{% endif %}
     </div>
   </div>
 </div>
@@ -67,7 +67,6 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const detail = document.getElementById('lapDetail');
-  const facts = document.getElementById('trackFacts');
   // Compared against the leader's splits, since the question a public board
   // answers is "where does the fastest lap actually gain it".
   const best = (LAPS[0] || {}).splits || [];
@@ -84,13 +83,9 @@
         (d == null ? '' : (d >= 0 ? '+' : '') + (d / 1000).toFixed(3)) + '</i></div>';
     }).join('');
     detail.innerHTML =
-      '<div class="sheet-head"><div class="bd-who"><span class="medal ' +
+      '<div class="track-lap-main"><div class="bd-who"><span class="medal ' +
       (lap.medal || 'none') + '"></span>' + esc(lap.name) + '</div>' +
-      '<button class="sheet-x" id="lapBack" title="Close" aria-label="Close">' +
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>' +
-      '</button></div>' +
       '<div class="bd-time">' + fmt(lap.time_ms) + '</div>' +
-      '<div class="bd-splits">' + (rows || '<p class="muted">No splits recorded.</p>') + '</div>' +
       '<div class="bd-actions">' +
       (lap.has_ghost
         ? '<a class="btn" href="/solo/' + SLUG + '?ghost=' + lap.id + '">Race this ghost</a>' +
@@ -99,9 +94,8 @@
           '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2"/>' +
           '<path d="M15 5.6A2.6 2.6 0 0 0 12.4 3H6.6A2.6 2.6 0 0 0 4 5.6v5.8A2.6 2.6 0 0 0 6.6 14"/>' +
           '</svg><span>Share</span></button>'
-        : '<p class="muted">This lap has no replay.</p>') + '</div>';
-    detail.style.display = '';
-    facts.style.display = 'none';
+        : '<p class="muted">' + (lap.sealed ? 'Replays unlock at midnight ET' : 'This lap has no replay.') + '</p>') + '</div></div>' +
+      '<div class="bd-splits">' + (rows || '<p class="muted">No splits recorded.</p>') + '</div>';
     const share = document.getElementById('lapShare');
     // The same link the in-game board's Share copies. No toast on this page,
     // so the button says it did.
@@ -115,16 +109,16 @@
       }
       setTimeout(() => { label.textContent = 'Share'; }, 1600);
     };
-    document.getElementById('lapBack').onclick = () => {
-      detail.style.display = 'none';
-      facts.style.display = '';
-      document.querySelectorAll('tr[data-row]').forEach(tr => tr.classList.remove('open'));
-    };
   }
 
   document.querySelectorAll('tr[data-row]').forEach(tr => {
-    tr.onclick = () => open(parseInt(tr.dataset.row, 10));
+    tr.onclick = () => {
+      open(parseInt(tr.dataset.row, 10));
+      // Stacked on a phone, the lap is above the board and may be off screen.
+      detail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
   });
+  open(0);
 })();
 </script>
 {% endblock %}

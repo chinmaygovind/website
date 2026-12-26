@@ -88,7 +88,7 @@
               <tr><th>Day</th><th>Winner</th><th class="num">Time</th></tr>
               {% for d in days %}
               <tr>
-                <td><a href="/solo/{{ d.slug }}">{{ d.name }}</a>
+                <td><a href="/track/{{ d.slug }}">{{ d.name }}</a>
                   <small class="muted">{% if d.today %}today, so far{% else %}{{ d.day.strftime('%-d %b') }}{% endif %}</small></td>
                 <td>{{ p.player(d.rows[0].user) if d.rows else '—' }}</td>
                 <td class="num">{{ board_time(d.rows[0].time_ms) if d.rows else '—' }}</td>
@@ -164,7 +164,7 @@
             <button type="button" class="dday-nav" data-go="1" aria-label="Previous daily"
               {% if loop.last %}disabled{% endif %}>&#8249;</button>
             <div class="dday-title">
-              <a href="/solo/{{ d.slug }}"><b>{{ d.name }}</b></a>
+              <a href="/track/{{ d.slug }}"><b>{{ d.name }}</b></a>
               <small>
                 {% if d.today %}<span class="dday-clock" data-ends="{{ daily_ends.isoformat() }}">ends at midnight ET</span>
                 {% else %}{{ d.day.strftime('%a %-d %b %Y') }} &middot; final{% endif %}
