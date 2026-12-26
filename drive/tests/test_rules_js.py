@@ -912,6 +912,7 @@ def test_watching_one_lap_keeps_its_owners_whole_car():
     import json
     ctx = _ctx()
     ctx.eval("var got = null; function startReplay(cars) { got = cars; }")
+    ctx.eval(_fn("watchLaps"))
     ctx.eval(_fn("startWatching"))
     ctx.eval("""
       startWatching([1, 2], 15, {who: 'ghosty', color: '#f2c94c',
@@ -931,11 +932,28 @@ def test_a_lap_with_no_livery_still_gets_a_car():
     import json
     ctx = _ctx()
     ctx.eval("var got = null; function startReplay(cars) { got = cars; }")
+    ctx.eval(_fn("watchLaps"))
     ctx.eval(_fn("startWatching"))
     ctx.eval("startWatching([1, 2], 15, {who: '?', color: '#9aa7b8'});")
     car = json.loads(ctx.eval("JSON.stringify(got[0])"))
     assert "livery" not in car or car["livery"] is None
     assert car["color"] == "#9aa7b8"
+
+
+def test_two_laps_are_two_cars_and_the_link_names_both():
+    """Compare: a second lap off the board rides beside the first, and the
+    share link opens the pair."""
+    import json
+    ctx = _ctx()
+    ctx.eval("var got = null, opt = null;"
+             "function startReplay(cars, o) { got = cars; opt = o; }"
+             "function lapLink(id, ms) { return '?watch=' + id; }")
+    ctx.eval(_fn("watchLaps"))
+    ctx.eval("watchLaps([{id: 7, who: 'a', ghost: [1, 2], hz: 15},"
+             "           {id: 9, who: 'b', ghost: [3, 4], hz: 15}]);")
+    assert json.loads(ctx.eval("JSON.stringify(got.map(c => c.name))")) == ["a", "b"]
+    assert ctx.eval("opt.share") == "?watch=7&vs=9"
+    assert ctx.eval("opt.laps.length") == 2
 
 
 # The ghost *car*, which is not the ghost *switch* two sections up - that one owns
