@@ -1,6 +1,6 @@
 {
  "updated": "26 December 2026",
- "headline": "It passes a separate checking program on every hidden board it has been given, flops included. In the first clean flop race it was 3.6 times faster than postflop-solver. More races, and TexasSolver, are still running.",
+ "headline": "Faster than postflop-solver on all ten test spots and than TexasSolver on all seven it was run on. A separate checking program passed it on every hidden board, flops included.",
  "columns": [
   "What",
   "This solver",
@@ -27,16 +27,46 @@
    "not tested"
   ],
   [
-   "Wide-range flop, two bet sizes and no raises, solved to 0.3% (4 cores, same machine, one quiet run each)",
-   "15.5 seconds, 0.9 GB",
-   "54.9 seconds, 0.9 GB",
-   "not measured yet"
+   "Solve time to 0.3%: turn, wide ranges",
+   "1.2 seconds",
+   "3.7 seconds",
+   "7.7 seconds"
   ],
   [
-   "Wide-range one-suit flop with raises, solved to 0.3% (processor time, because other work slowed postflop-solver's run; to be rerun)",
-   "310 core-seconds, 2.1 GB",
-   "1,039 core-seconds, 2.3 GB",
-   "not measured yet"
+   "Solve time to 0.3%: flop, two bet sizes, no raises",
+   "15.5 seconds",
+   "54.9 seconds",
+   "125 seconds"
+  ],
+  [
+   "Solve time to 0.3%: flop after a 3-bet",
+   "21 seconds",
+   "72 seconds",
+   "189 seconds"
+  ],
+  [
+   "Solve time to 0.3%: one-suit flop, wide ranges, with raises",
+   "82 seconds, 2.1 GB",
+   "262 seconds, 2.3 GB",
+   "not there after 605 seconds"
+  ],
+  [
+   "Solve time to 0.3%: paired flop, wide ranges, with raises",
+   "176 seconds",
+   "617 seconds",
+   "not run"
+  ],
+  [
+   "Solve time to 0.3%: biggest flop, two suits, more bet sizes",
+   "314 seconds, 7.1 GB",
+   "not there after 636 seconds, 7.6 GB",
+   "not run"
+  ],
+  [
+   "How the races were run",
+   "4 cores of one shared machine, same game trees, quiet runs only, one to three runs each. Accuracy is each solver's own figure",
+   "fastest quiet mode; checks its accuracy only every 10 rounds, worth up to about 10%",
+   "checks its accuracy only every 10 rounds too"
   ],
   [
    "Trainer decisions priced against the five known bots (300 hands, not live yet)",
