@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claude vs the record</title>
+<meta name="claude:search" content="A playable results page for a low-poly 3D racing game. Pick a track, then drive it in the browser against two ghost cars, the automatic driver's lap and the saved human record, or watch both laps on one clock with a scrubber and three cameras. Below the game, a side-by-side table compares the two times on every track.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header class="top">
+  <h1>Claude vs the record</h1>
+  <p id="lede">Loading the times.</p>
+</header>
+
+<section class="stage" id="stage" tabindex="-1" aria-label="Game view">
+  <canvas id="gl"></canvas>
+  <div class="hud pick">
+    <button id="prev" type="button" aria-label="Previous track">&lsaquo;</button>
+    <select id="track" aria-label="Track"></select>
+    <button id="next" type="button" aria-label="Next track">&rsaquo;</button>
+  </div>
+  <div class="hud clock">
+    <strong id="time">0.000</strong>
+    <span id="gapC" class="c"></span>
+    <span id="gapR" class="r"></span>
+  </div>
+  <div class="hud keys" id="keys" aria-label="Keys Claude is pressing">
+    <span>Claude's keys</span>
+    <i data-k="up">&uarr;</i><i data-k="left">&larr;</i><i data-k="down">&darr;</i><i data-k="right">&rarr;</i><i data-k="drift">space</i>
+  </div>
+  <div class="hud speed" id="speedBox"><strong id="speed">0</strong> km/h</div>
+  <p class="toast" id="toast" role="status"></p>
+  <p class="note" id="note"></p>
+  <div class="result" id="result" hidden></div>
+  <div class="touch" id="touch">
+    <div><button type="button" data-k="left" aria-label="Steer left">&larr;</button><button type="button" data-k="right" aria-label="Steer right">&rarr;</button></div>
+    <div><button type="button" data-k="drift">Slide</button><button type="button" data-k="down">Brake</button><button type="button" data-k="up" class="go">Go</button></div>
+  </div>
+  <div class="load" id="load">Building the track</div>
+</section>
+
+<section class="dock" aria-label="Controls">
+  <div class="line">
+    <button id="drive" class="big" type="button">Drive against it</button>
+    <button id="watch" class="big alt" type="button">Watch</button>
+    <button id="restart" type="button">Restart (R)</button>
+    <button id="full" type="button" hidden>Full screen</button>
+    <div class="seg" id="cams" role="group" aria-label="Camera">
+      <span>Camera</span>
+      <button type="button" data-cam="claude">Claude</button><button type="button" data-cam="record">Record</button><button type="button" data-cam="top">Overhead</button>
+    </div>
+    <div class="seg" id="rates" role="group" aria-label="Speed">
+      <span>Speed</span>
+      <button type="button" data-rate="0.25">0.25x</button><button type="button" data-rate="0.5">0.5x</button><button type="button" data-rate="1">1x</button><button type="button" data-rate="2">2x</button>
+    </div>
+  </div>
+  <div class="line film" id="film">
+    <button id="play" type="button">Pause</button>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the lap">
+  </div>
+  <p class="help" id="help"></p>
+</section>
+
+<main>
+  <p class="safe">This page only loads its own files. It has no connection to the real game server, so nothing you do here can reach a leaderboard.</p>
+
+  <section>
+    <h2>Side-by-side records</h2>
+    <div class="score" id="score"></div>
+    <p id="fine"></p>
+    <div id="tables"></div>
+  </section>
+
+  <section class="two" id="status"></section>
+
+  <div id="extras"></div>
+
+  <section>
+    <h2>How to read this</h2>
+    <ul>
+      <li>Records are the ones saved in the game's repository (<code>hotlap.json</code> in each track's folder), on the date shown. They are not read live from the leaderboard, so somebody may have gone faster since.</li>
+      <li>"Passed" means the game's own anti-cheat, <code>drive/verify.py</code>, drove the lap again from its keys and accepted it.</li>
+      <li>Claude's laps are computer-generated. The keys can change up to 60 times a second.</li>
+      <li>A saved record holds where the car was, not which way it pointed. Its ghost is drawn facing along its path, so its slides do not show.</li>
+    </ul>
+  </section>
+</main>
+<script type="module" src="page.js"></script>
+</body>
+</html>

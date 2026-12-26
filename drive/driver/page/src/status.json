@@ -1,0 +1,24 @@
+{
+  "updated": "26 December 2026",
+  "featured": "dino",
+  "needs": [
+    {
+      "title": "Allow this session to read drive.cgovind.com",
+      "detail": "The records here are the ones saved in your repository, so they are weeks old, and for The Gauntlet, Jump City, Playground and Rickety Rails the saved lap was not the fastest on the board. With that one address allowed I can compare with today's true records. I would only read from it, never send a lap."
+    },
+    {
+      "title": "Say if you want laps a person could copy",
+      "detail": "These laps are computer-generated: a search picks the keys and can change them up to 60 times a second, which no person can do. The car, the physics and the anti-cheat are the game's own."
+    }
+  ],
+  "done": [
+    "A copy of the game's physics fast enough to search with, identical to the game to the last bit on the 36 tracks I am working on.",
+    "First laps faster than the saved record, each one driven again by the game's own code and passed by verify.py.",
+    "This page: drive against the laps, or watch them."
+  ],
+  "running": [
+    "Searching the remaining tracks, then going round again on the ones still behind.",
+    "Six tracks (Chicane Park, Hairpin Heights, Harbor, Cloudbreak, Big Red, Monza) are held back on purpose. They were picked at random by a separate judge and get driven once, at the end, without tuning.",
+    "Next: shortcuts, medal times, reels and 365 daily tracks."
+  ]
+}
