@@ -194,8 +194,10 @@ function resultLine(r) {
     return `<b>${escapeHtml(w[0].name)}</b> wins ${money(w[0].amount)}`
       + (w[0].hand ? ` with ${escapeHtml(w[0].hand)}` : "");
   }
-  return "Split &middot; " + w
-    .map(x => `<b>${escapeHtml(x.name)}</b> ${money(x.amount)}`).join(" &middot; ");
+  const each = w.map(x => `<b>${escapeHtml(x.name)}</b> `
+    + (r.split ? money(x.amount)
+      : `wins ${money(x.amount)}` + (x.hand ? ` with ${escapeHtml(x.hand)}` : "")));
+  return (r.split ? "Split: " : "") + each.join("<br>");
 }
 
 function drawMiddle() {

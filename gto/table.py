@@ -412,7 +412,9 @@ class Table:
 
         winners = sorted(h.payouts, key=lambda n: -h.payouts[n])
         top = h.payouts.get(winners[0], 0) if winners else 0
-        sole = [n for n in h.payouts if h.payouts[n] == top]
+        # Within a few cents, because the odd chip of a split goes to one player
+        # and must not make them the sole winner of a pot they shared.
+        sole = [n for n in h.payouts if top - h.payouts[n] < len(h.seats)]
 
         transfers = {}
         if self.bounty_on:
@@ -553,6 +555,9 @@ class Table:
                 if a > 0
             ],
             "hands": {n: category_name(v) for n, v in scores.items()},
+            #: The same players shared every pot. Two winners is not enough to
+            #: say so: a main pot and a side pot can go to different hands.
+            "split": len({tuple(sorted(p["winners"])) for p in h.pots}) == 1,
         }
 
     def state(self, reveal=False):
