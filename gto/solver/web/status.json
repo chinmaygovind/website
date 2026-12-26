@@ -1,6 +1,6 @@
 {
  "updated": "26 December 2026",
- "headline": "It passes a separate checking program on every hidden board it has been given, flops included. It has been 3.6 and 4.6 times faster than postflop-solver on the first two flops raced. More races, and TexasSolver, are still running.",
+ "headline": "It passes a separate checking program on every hidden board it has been given, flops included. In the first clean flop race it was 3.6 times faster than postflop-solver. More races, and TexasSolver, are still running.",
  "columns": [
   "What",
   "This solver",
@@ -33,9 +33,9 @@
    "not measured yet"
   ],
   [
-   "Wide-range one-suit flop with raises, solved to 0.3% (one run each, other work was using the machine during postflop-solver's)",
-   "81 seconds, 2.1 GB",
-   "374 seconds, 2.3 GB",
+   "Wide-range one-suit flop with raises, solved to 0.3% (processor time, because other work slowed postflop-solver's run; to be rerun)",
+   "310 core-seconds, 2.1 GB",
+   "1,039 core-seconds, 2.3 GB",
    "not measured yet"
   ],
   [
