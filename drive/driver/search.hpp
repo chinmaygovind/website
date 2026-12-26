@@ -126,7 +126,7 @@ struct Sim {
       if (n % 2 == 0) p0 = c.pos; else p1 = c.pos;
       step(w, C, c, n, cur); n++;
       if (c.fell) return fail();
-      if (n % 2 == 0) { int e = poll(w, pr, c.pos); if (e == 2) { steps += n - s0; if (rec) { for (int i = idx + 1; i < r.N; i++) rec->tl[i] = n; rec->n = n; } return finishMs(w, p0, p1, c.pos, n); } }
+      if (n % 2 == 0) { int e = poll(w, pr, c.pos, &c.vel, n); if (e == 2) { steps += n - s0; if (rec) { for (int i = idx + 1; i < r.N; i++) rec->tl[i] = n; rec->n = n; } return finishMs(w, p0, p1, c.pos, n); } }
     }
   }
   double full(const Params& p, int maxN, Lap& L) { prep(p); L = Lap(); L.tl.assign(r.N, 1 << 28); L.tl[0] = 0; L.ms = run(nullptr, maxN, &L); return L.ms; }

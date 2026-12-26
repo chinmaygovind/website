@@ -482,11 +482,18 @@ static inline bool within(const World& w, const Gate& g, const V3& p) {
   return lx >= -g.hw - l + .05 && lx <= g.hw + r - .05 && dy > -2.45 && dy < w.ceil_ - .05;
 }
 /// 1 when a checkpoint was credited, 2 at the flag.
-static inline int poll(const World& w, Prog& p, const V3& pos) {
+/// With `vel` and the step number `n` a checkpoint also has to satisfy `runcheck._crossings`, which
+/// only has the ghost: one frame every 8 steps, and the frames either side of the line must both be
+/// in the mouth. A lap that clips the edge of a gate between two frames is a lap the server refuses.
+static inline int poll(const World& w, Prog& p, const V3& pos, const V3* vel = nullptr, int n = 0) {
   const Gate& g = w.gates[p.ng]; double s = sideOf(g, pos);
   if (fabs(s) > 20 || !within(w, g, pos)) { p.has = false; return 0; }
   bool cross = p.has && p.side < 0 && s >= 0; p.has = true; p.side = s;
   if (!cross) return 0;
+  if (vel && p.ng + 1 < (int)w.gates.size()) {
+    double back = ((n + 7) % 8 + 1) / 120., fwd = (7 - (n + 7) % 8) / 120.; V3 a = pos, b = pos; addS(a, *vel, -back); addS(b, *vel, fwd);
+    if (!within(w, g, a) || !within(w, g, b)) return 0;
+  }
   p.ng++; p.has = false;
   return p.ng == (int)w.gates.size() ? 2 : 1;
 }

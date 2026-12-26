@@ -43,7 +43,7 @@ struct Beam {
                   double s = m.c.steer, a1 = fabs(s + (1 - s) * .16749 - want), b1 = fabs(s + (-1 - s) * .16749 - want), z1 = fabs(s - s * .2212 - want); b = (z1 <= a1 && z1 <= b1) ? 0 : a1 < b1 ? IN_R : IN_L;
                   double ov = v - r.V[std::min(r.N - 1, m.idx + 1)] - cap; b |= ov < 0 ? IN_T : ov > 2 ? IN_B : 0; if (hb) b |= IN_H; }
                 m.in[j >> 1] = b; p0 = m.c.pos; step(w, C, m.c, n, b); if (m.c.fell) { dead = true; break; } p1 = m.c.pos; int b2 = keep && n + 1 < (int)inc.size() ? inc[n + 1] : b; step(w, C, m.c, n + 1, b2); if (m.c.fell) { dead = true; break; }
-                if (poll(w, m.pr, m.c.pos) == 2) { fms = finishMs(w, p0, p1, m.c.pos, n + 2); for (int x = (j >> 1) + 1; x < 16; x++) m.in[x] = b; break; } }
+                if (poll(w, m.pr, m.c.pos, &m.c.vel, n + 2) == 2) { fms = finishMs(w, p0, p1, m.c.pos, n + 2); for (int x = (j >> 1) + 1; x < 16; x++) m.in[x] = b; break; } }
               if (fms > 0) { if (fms < fins[t].ms) { fins[t].ms = fms; fins[t].parent = q; memcpy(fins[t].in, m.in, 16); fins[t].layer = layer; } continue; }
               if (dead) continue; double d2; m.idx = locate(m.c.pos, m.idx, m.pr.ng, d2); if (d2 > O.tube * O.tube && !keep) continue; if (m.idx > r.G[m.pr.ng] + 5 && !keep) continue; if (n0 > 200 && m.c.speed < 4 && !keep && !nt) continue;
               int i = m.idx, a2 = std::max(0, i - 1), b2 = std::min(r.N - 1, i + 1); V3 t = unit(sub(r.P[b2], r.P[a2])); double al = dot(sub(m.c.pos, r.P[i]), t), dt = (r.HT[b2] - r.HT[a2]) / std::max(1, b2 - a2) / DS;
@@ -76,5 +76,5 @@ static double replay(World& w, const std::vector<uint8_t>& in, std::vector<RefPt
   Consts C(w.T); Car c; c.placeAt(w, w.spawn, w.spawnFwd); Prog pr; poll(w, pr, c.pos); V3 p0 = c.pos, p1 = c.pos;
   for (int n = 0;;) { int b = in[std::min((size_t)n, in.size() - 1)]; if (path && n % 4 == 0) { path->push_back({c.pos, c.speed, n / 120.}); hb->push_back((b & IN_H) ? 1 : 0); } if (lap) lap->in.push_back(b);
     if (n % 2 == 0) p0 = c.pos; else p1 = c.pos; step(w, C, c, n, b); n++; if (c.fell || n > (int)in.size() + 240) return 1e12;
-    if (n % 2 == 0 && poll(w, pr, c.pos) == 2) { if (path) { path->push_back({c.pos, c.speed, n / 120.}); hb->push_back(0); } return finishMs(w, p0, p1, c.pos, n); } }
+    if (n % 2 == 0 && poll(w, pr, c.pos, &c.vel, n) == 2) { if (path) { path->push_back({c.pos, c.speed, n / 120.}); hb->push_back(0); } return finishMs(w, p0, p1, c.pos, n); } }
 }

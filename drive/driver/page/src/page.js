@@ -462,15 +462,25 @@ function bind() {
   view.observe(stage);
 }
 
+/** Claude's lead on a track in seconds: under the record, or under gold where there is none. */
+const lead = (x) => ((x.record ? x.record.ms : x.medals.gold) - x.claude.ms) / 1000;
+
 function picker(tracks) {
-  const group = (label, list) => {
+  const label = (x) => {
+    if (!x.claude) return x.name;
+    const d = lead(x), n = (d >= 0 ? '\u2212' : '+') + Math.abs(d).toFixed(3) + ' s';
+    return `${n}  ${x.name}` + (x.claude.ok ? '' : ' (refused)');
+  };
+  const group = (name, list) => {
     if (!list.length) return null;
     const g = document.createElement('optgroup');
-    g.label = label;
-    for (const x of list) g.append(new Option(x.name, x.slug));
+    g.label = name;
+    for (const x of list) g.append(new Option(label(x), x.slug));
     return g;
   };
-  $('track').append(...[group('Driven by Claude', tracks.filter(x => x.claude)),
+  const done = tracks.filter(x => x.claude).sort((a, b) => lead(b) - lead(a));
+  $('track').append(...[group('Gap to the record, biggest first', done.filter(x => x.record)),
+                        group('No record yet, gap to gold', done.filter(x => !x.record)),
                         group('Not driven yet', tracks.filter(x => !x.claude))].filter(Boolean));
 }
 

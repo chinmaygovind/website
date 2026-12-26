@@ -92,8 +92,10 @@ def export(rt, track, path, hot=None):
     f64(list(track["spawn"]["p"]) + list(track["spawn"]["fwd"]))
     i32([len(gates)])
     for g in gates:
+        # Which kerbs are walled is the ribbon's to say, not the gate's (`runcheck._pads`).
+        e = track["line"][g["si"]] if 0 <= g.get("si", -1) < len(track["line"]) else {}
         f64(list(g["p"]) + list(g["f"]) + list(g["r"]) +
-            [g["hw"], 1 if g.get("wl") else 0, 1 if g.get("wr") else 0])
+            [g["hw"], 1 if e.get("wl") else 0, 1 if e.get("wr") else 0])
     i32([len(d["movers"])])
     for m in d["movers"]:
         if not m["geyser"] and not m["ghost"] and (m["period"] is None or m["phase"] is None):
