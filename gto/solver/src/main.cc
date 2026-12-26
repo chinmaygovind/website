@@ -10,7 +10,7 @@
 int main(int c, char** v) try {
   string cmd = c > 1 ? v[1] : ""; if (c < 3 || (cmd != "solve" && cmd != "size")) { fprintf(stderr, "usage: gtosolve solve|size SPOT [--target PCT] [--iters N] [--threads N] [--time S] [--check N] [--out FILE] [--quiet]\n"); return 2; }
   std::ifstream f(v[2]); if (!f) fail(string("cannot read ") + v[2]); std::stringstream ss; ss << f.rdbuf();
-  double target = 0.3, limit = 1e9; int iters = 100000, threads = (int)std::thread::hardware_concurrency(), check = 0; string out; bool quiet = false; double al = 1.5, be = 0, ga = 2;
+  double target = 0.3, limit = 1e9; int iters = 100000, threads = (int)std::thread::hardware_concurrency(), check = 0; string out; bool quiet = false; double al = 1.5, be = 0.5, ga = 3;
   for (int i = 3; i < c; i++) {
     string a = v[i]; if (a == "--quiet") { quiet = true; continue; } if (i + 1 >= c) fail("missing value: " + a); string x = v[++i];
     if (a == "--target") target = atof(x.c_str()); else if (a == "--iters") iters = atoi(x.c_str()); else if (a == "--threads") threads = std::max(1, atoi(x.c_str())); else if (a == "--time") limit = atof(x.c_str());

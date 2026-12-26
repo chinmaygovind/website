@@ -1,0 +1,22 @@
+# 3-bet pot, stack to pot 3.8
+board Ac9d4d
+pot 210
+stack 795
+oop TT+,99-66,AJs+,ATs-A2s:0.5,AQo+,AJo:0.5,KTs+,K9s-K6s:0.5,KQo,QTs+,JTs,T9s,98s,87s,76s,65s,54s
+ip JJ-22,QQ:0.5,AQs-ATs,A9s-A2s,AQo-AJo,ATo:0.5,KTs+,K9s:0.5,KJo+,QTs+,QJo:0.5,JTs,J9s,T9s,T8s,98s,97s,87s,86s,76s,65s,54s
+rake 0 0
+flop.oop.bet 33,75
+flop.ip.bet 33,75
+flop.oop.raise 60
+flop.ip.raise 60
+turn.oop.bet 33,75
+turn.ip.bet 33,75
+turn.oop.raise 60
+turn.ip.raise 60
+river.oop.bet 33,75
+river.ip.bet 33,75
+river.oop.raise 60
+river.ip.raise 60
+add_allin 0
+force_allin 0.15
+raise_cap 99

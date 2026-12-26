@@ -115,7 +115,7 @@ struct Solver {
   vector<Prog> P[3][2];
 
   float pd = 0, nd = 0, gd = 0; double norm = 0; int iter = 0;
-  double alpha = 1.5, beta = 0, gamma = 2;
+  double alpha = 1.5, beta = 0.5, gamma = 3;
   vector<std::unique_ptr<Arena>> mem; Arena scales; vector<std::unique_ptr<Arena>> scratch; size_t entries = 0, scratchBytes = 0;
   vector<int> order;  // boards on level 1, dearest first
   struct Capture { bool on = false; int lvl, board, node; vector<float> v, r; } cap;
@@ -345,6 +345,7 @@ struct Solver {
     const float* r = X + (size_t)o.slot * n; float* out = X + (size_t)o.first * n; vf s[NA ? NA : na];
     if (M != CFR) { const uint16_t* q = b.Q + off; for (int j = 0; j < n; j += W) { match<NA>(q, na, j, s); vf w = ld(r + j); for (int a = 0; a < na; a++) st(out + (size_t)a * n + j, w * s[a]); } return; }
     const int16_t* R = b.R + off; uint16_t* Q = b.Q + off; vf rm = vset(0); for (int j = 0; j < n; j += W) rm = vmax(rm, ld(r + j));
+    if (hmax(rm) == 0) { memset(out, 0, (size_t)na * n * 4); return; }  // nobody is here; the average only ever matters up to scale
     float top = gd * b.qm[k] + hmax(rm), dec = b.qs[k] * gd, enc = top > 0 ? 65535.f / top : 0; vf mx = vset(0); vf dv = vset(dec), en = vset(enc);
     for (int j = 0; j < n; j += W) {
       ahead(R + (size_t)(j + n) * na, na); ahead(Q + (size_t)(j + n) * na, na); uint16_t* z = Q + (size_t)j * na;

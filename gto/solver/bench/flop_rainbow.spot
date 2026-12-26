@@ -1,0 +1,22 @@
+# rainbow flop
+board Kd7s2c
+pot 55
+stack 975
+oop 77-22,ATs-A2s,ATo-A8o,A5o-A2o,KTs-K2s,KTo-K9o,Q2s+,QTo-Q9o,J5s+,J9o+,T6s+,T8o+,95s+,98o,84s+,74s+,63s+,53s+,43s,KJo:0.5,QJo:0.5,KJs:0.5,AJs:0.25
+ip 22+,A2s+,A2o+,K2s+,K8o+,Q4s+,Q9o+,J6s+,J9o+,T6s+,T9o,96s+,98o,85s+,75s+,64s+,54s
+rake 0 0
+flop.oop.bet 33,75
+flop.ip.bet 33,75
+flop.oop.raise 60
+flop.ip.raise 60
+turn.oop.bet 33,75
+turn.ip.bet 33,75
+turn.oop.raise 60
+turn.ip.raise 60
+river.oop.bet 33,75
+river.ip.bet 33,75
+river.oop.raise 60
+river.ip.raise 60
+add_allin 0
+force_allin 0.15
+raise_cap 2
