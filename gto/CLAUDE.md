@@ -142,6 +142,11 @@ Things that are not obvious about it:
   (`price.h`, `run`). Left in, each counted as an even chance and pulled every all-in
   price towards one: a 199bb shove came out 8bb too good.
   `test_calling_an_all_in_is_the_sum_you_can_do_by_hand` is the guard.
+- **The bounty goes to whoever takes the most, not to the best hand** (`price.h`,
+  `bonus`). With a side pot those are different people, as in `Table._settle`. A chop
+  against one player is still counted as half a win, which can be a blind or two out.
+- **Whoever folds during a deal still holds his cards**, so the last opponent cannot
+  (`run`), and boards the ranges make unlikely count for less in `steady` (`fits`).
 - **"More than the estimate can tell" is not Fine when the gap is wide** (`_loose`): a
   blind or more behind, by one to two errors, is `thin` with no cost.
 - **The page says equilibrium only for a solved street, or a published chart on a hand of
@@ -197,6 +202,8 @@ it waited, and fifteen waiting hands stopped every request for eight seconds. So
 - Pricing goes first, but after `PRICES_PER_SOLVE` prices a worker solves one, or
   somebody playing flat out would keep everyone unsolved. Players take turns, and
   a hand `SOLVE_BEHIND` hands old is not solved at all: its prices stand.
+- **Pricing is asked for once.** No answer is `hand=False` to `review_hand`, which marks
+  the older way at once. Asking again took the job past `REVIEW_STALE` for good.
 - `priced_json` carries the prices to the solving, so they do not move when the
   solution lands.
 

@@ -298,6 +298,29 @@ def test_the_solving_starts_from_the_prices_already_found(client, monkeypatch, e
         [(m["ev_bb"], m["best_bb"]) for m in first.marks]
 
 
+def test_a_pricing_that_hangs_is_waited_for_once_and_the_hand_is_still_marked(
+        client, monkeypatch, tmp_path, empty_queue):
+    """Asked for a second time it took as long again, the job went stale, somebody
+    else took it over, and after three of those the hand was closed unmarked."""
+    token, = queue_up(client, monkeypatch)
+    log = tmp_path / "asked"
+    stuck = tmp_path / "gtoprice"
+    stuck.write_text("#!/bin/sh\necho x >> %s\nexec sleep 30\n" % log)
+    stuck.chmod(0o755)
+    monkeypatch.setattr(native, "binary", lambda: str(stuck))
+    real = native.run
+    waits = []
+    monkeypatch.setattr(native, "run", lambda command, request, timeout: (
+        waits.append(timeout), real(command, request, 0.5))[1])
+    gto_app._mark_one()
+    assert log.read_text().split() == ["x"]
+    # And the one wait leaves room for the older marking before the job is stale.
+    assert waits[0] + 20 <= gto_app.REVIEW_STALE.total_seconds()
+    row = look(token)
+    assert row.status == "done" and row.marks
+    assert all(m["verdict"] != "pending" and m["headline"] for m in row.marks)
+
+
 @pytest.mark.parametrize("body", [
     {"action": []}, {"action": {}}, {"action": 3}, {"action": None}, "check", [1], 7,
 ])

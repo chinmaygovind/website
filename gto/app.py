@@ -1153,8 +1153,10 @@ def _price_job(job):
     """Mark one hand against this table."""
     t = table_module.Table.from_dict(json.loads(job.table_json))
     hand = price.price_hand(t)
+    # No price is an answer too. Asked for again in there it would take as long
+    # again to not come, by which time the job is somebody else's.
     marks = review_module.review_hand(
-        t, rng=random.Random(), hand=hand,
+        t, rng=random.Random(), hand=hand or False,
         iters=int(os.environ.get("GTO_REVIEW_ITERS", 2500)))
     more = price.solvable(t, hand)
     _write_marks(job, marks, "solving" if more else "done",
@@ -1166,7 +1168,7 @@ def _solve_job(job):
     t = table_module.Table.from_dict(json.loads(job.table_json))
     hand = price.unpack(t, job.priced_json) or price.price_hand(t)
     price.solve_hand(t, hand, held=True, beat=lambda: _touch(job))
-    _write_marks(job, review_module.review_hand(t, hand=hand), "done")
+    _write_marks(job, review_module.review_hand(t, hand=hand or False), "done")
 
 
 def _write_marks(job, marks, status, priced=""):

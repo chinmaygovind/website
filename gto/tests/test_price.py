@@ -299,6 +299,61 @@ def test_calling_an_all_in_is_the_sum_you_can_do_by_hand():
     assert abs(lean) < 0.04, lean
 
 
+def _side_pot_spot(seed):
+    """The river, somebody already all in for less, one more with chips, and the hero
+    may bet. ``(table, which decision)`` or ``None``."""
+    t = priced_share.new_table(random.Random(seed), seats=6)
+    for i, name in enumerate(x for x in t.names if x != t.hero):
+        if i % 2 == 0:
+            t.stacks[name] = 60
+    t.new_hand()
+    while not t.hand.complete:
+        legal = {a["action"]: a for a in t.hand.legal_actions()}
+        if t.hand.street == "flop" and "bet" in legal:
+            lo, hi = legal["bet"]["min"], legal["bet"]["max"]
+            t.hero_act({"action": "bet", "to": min(hi, max(lo, 400))})
+        elif (t.hand.street == "preflop" and "raise" in legal
+              and t.hand.current_bet < 100):
+            t.hero_act({"action": "raise", "to": max(100, legal["raise"]["min"])})
+        else:
+            t.hero_act({"action": "check" if "check" in legal else "call"})
+    for i, d in enumerate(x for x in t.decisions if x.action):
+        foes = [s for s in d.seats_at if s["in_hand"] and s["name"] != t.hero]
+        if (d.street == "river" and not d.to_call and len(foes) == 2
+                and sum(s["stack"] == 0 for s in foes) == 1):
+            return t, i
+    return None
+
+
+def test_the_bounty_goes_to_whoever_takes_the_most_and_not_to_the_best_hand():
+    """A hand that beats nobody, betting into a side pot bigger than the main one.
+    When the player with chips folds, the one all in wins the main pot and the hero
+    wins more than he does, so the streak is the hero's (`Table._settle`). It was
+    given to whoever won the showdown, and such a bet was told it won nothing."""
+    seen = 0
+    for seed in (125, 291, 425):
+        spot = _side_pot_spot(seed)
+        if spot is None:
+            continue
+        t, i = spot
+        lines = spots.table_request(t).splitlines()
+        share = {}
+        for worth in (0, 100000):
+            text = "\n".join("win %d" % worth if x.startswith("win ")
+                             else x.rsplit(" ", 1)[0] + " 0" if x.startswith("seat ")
+                             else x for x in lines)
+            one = native.run("table", text + "\nset best 0\n", 60)["decisions"][i]
+            share[worth] = {(m[0], m[1]): m[3] for m in one["moves"]}
+        if one["equity"] > 0.01:
+            continue
+        # What the streak adds, over what it is worth, is how often it is won.
+        best = max((share[100000][m] - share[0][m]) / 100000
+                   for m in share[0] if m[0] == "bet")
+        assert best > 0.5, (seed, best)
+        seen += 1
+    assert seen >= 2
+
+
 def _called_down(seed, streets=("preflop",)):
     """A dealt hand where the hero calls on ``streets`` and folds to a bet after."""
     t = priced_share.new_table(random.Random(seed), seats=6)

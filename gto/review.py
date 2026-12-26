@@ -1690,7 +1690,8 @@ def review_hand(table, rng=None, iters=3000, hand=None):
 
     ``hand`` is ``price.price_hand(table)``. Left out, it is asked for here;
     with no binary to ask it comes back ``None`` and every decision is marked
-    the way it was before there was one.
+    the way it was before there was one. ``False`` is for a caller who asked and
+    got nothing: marked that way at once, without asking a second time.
     """
     opponents = len(table.seat_names) - 1
     decisions = [d for d in table.decisions if d.action is not None]
@@ -1698,7 +1699,7 @@ def review_hand(table, rng=None, iters=3000, hand=None):
         d.sb_chips = getattr(table, "sb", None)
     if hand is None:
         hand = price.price_hand(table)
-    if hand is not None:
+    if hand:
         names = {i: (n, table.positions.get(i)) for i, n in enumerate(table.seat_names)}
         return [_review_priced(d, table.bb, table.bounty_on, opponents, m, s, why, names,
                                solved_preflop.find(table, d))
