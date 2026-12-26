@@ -13,7 +13,7 @@
   ],
   "done": [
     "A copy of the game's physics fast enough to search with, identical to the game to the last bit on the 36 tracks I am working on.",
-    "29 of the 30 saved records I am working on are beaten. Only Silverstone is left, 0.040 s behind.",
+    "All 30 saved records I am working on are beaten, and all six newest tracks are under gold. Every lap passes verify.py.",
     "New cuts found and driven: two jumps on BOO! (8.9 s under the record together), a drop on Windy Windy Road, High Roller, Ashore and Playground, a ground cut on Frost, and smaller ones on Snowy Night and Tokyo Drift. All pass the anti-cheat.",
     "This page: drive against the laps, or watch them. The track picker is sorted by the gap to the record."
   ],
