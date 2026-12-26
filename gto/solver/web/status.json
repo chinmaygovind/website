@@ -1,6 +1,6 @@
 {
  "updated": "26 December 2026",
- "headline": "It passes a separate checking program on every hidden river and turn it has been given. In the first clean flop race it was 3.6 times faster than postflop-solver. Hidden flops and the other races are still running.",
+ "headline": "It passes a separate checking program on every hidden board it has been given, flops included. It has been 3.6 and 4.6 times faster than postflop-solver on the first two flops raced. More races, and TexasSolver, are still running.",
  "columns": [
   "What",
   "This solver",
@@ -22,7 +22,7 @@
   ],
   [
    "Hidden flops within 0.3%",
-   "running now",
+   "8 of 8, worst 0.295%",
    "not tested",
    "not tested"
   ],
@@ -30,6 +30,12 @@
    "Wide-range flop, two bet sizes and no raises, solved to 0.3% (4 cores, same machine, one quiet run each)",
    "15.5 seconds, 0.9 GB",
    "54.9 seconds, 0.9 GB",
+   "not measured yet"
+  ],
+  [
+   "Wide-range one-suit flop with raises, solved to 0.3% (one run each, other work was using the machine during postflop-solver's)",
+   "81 seconds, 2.1 GB",
+   "374 seconds, 2.3 GB",
    "not measured yet"
   ],
   [
