@@ -325,6 +325,19 @@ def test_a_dealt_out_price_repeats_within_its_error(seed):
     assert seen
 
 
+def test_an_old_local_build_does_not_win(tmp_path, monkeypatch):
+    old, new = tmp_path / "old", tmp_path / "new"
+    for i, f in enumerate((old, new)):
+        f.write_text("#!/bin/sh\necho gtoprice\n")
+        f.chmod(0o755)
+        os.utime(f, (1000 + i, 1000 + i))
+    monkeypatch.delenv("GTO_SOLVER_BIN", raising=False)
+    monkeypatch.setattr(native, "PLACES", (str(old), str(new)))
+    assert native.binary() == str(new)
+    new.unlink()
+    assert native.binary() == str(old)
+
+
 def test_deals_that_all_collide_are_an_answer_and_not_a_crash():
     """``price.questions`` asks for one board, only to have the ranges."""
     req = spots.table_request(_called_down(72, ("preflop", "flop")))

@@ -27,8 +27,10 @@ log = logging.getLogger("gto.native")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-#: Looked for in this order. A build made on the machine wins over the one that
-#: came with the checkout, because it was made for this processor.
+#: One built on this machine, and the one that came with the checkout. **The newer
+#: file wins**: a local build is what somebody working on it wants to run, until a
+#: checkout brings a later one. It used to win at any age, and quietly priced hands
+#: with code that had since been fixed.
 PLACES = (
     os.path.join(HERE, "solver", "gtoprice"),
     os.path.join(HERE, "solver", "bin", "gtoprice-x86-64-v3"),
@@ -52,11 +54,13 @@ _checked = {}
 def binary():
     """The path of a binary that runs here, or ``None``."""
     forced = os.environ.get("GTO_SOLVER_BIN")
+    found = []
     for path in ((forced,) if forced else PLACES):
         try:
-            stamp = os.stat(path).st_mtime_ns
+            found.append((os.stat(path).st_mtime_ns, path))
         except OSError:
             continue
+    for stamp, path in sorted(found, reverse=True):
         key = (path, stamp)
         if key not in _checked:
             try:

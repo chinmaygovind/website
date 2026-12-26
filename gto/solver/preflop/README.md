@@ -67,4 +67,10 @@ A bounty state gets far less training than the base game and has far more at sta
 so its gain is larger (`state_gain_bb`). Doubling the training of CO:2 took the gain
 from 0.59 to 0.35 bb/hand; openings moved under 1%, defending ranges 5 to 15%.
 
+Most `unknown` hands are a measuring problem, not a training one. Redoing `even` with
+six times the training left the share as it was while its actions were priced on 300k
+deals (39 to 38% first in, 66 to 65% facing a raise); pricing the same strategy on
+2.5M deals after 120 epochs of learning brought it to 12% and 44%. For fewer unknowns
+raise DEALS and LEARN in `streaks.sh` first; raise EPOCHS to lower the gain.
+
 Results of the current run are in `charts.json` under `meta`.

@@ -41,9 +41,9 @@ SHIFT = 0.15
 
 #: Charts of a bounty state reached less often than this are left out: there are
 #: 25 states, and rare spots are the ones a short solve gets wrong anyway.
-STATE_FLOOR = 3e-3
+STATE_FLOOR = 2.5e-3
 #: The same for spots ranges.lookup has no node for (callers, limpers, 4-bets).
-EXTRA_FLOOR = 2e-2
+EXTRA_FLOOR = 1.8e-2
 
 
 def floor_of(state, key, base):
