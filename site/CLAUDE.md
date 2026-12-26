@@ -1030,9 +1030,9 @@ flicker. **The state each control sets is untouched** — only the animation.
 
 `html[data-theme="dark"]` and **nothing in that block is anything but `:root`** —
 it redefines tokens and no selectors, so a rule added anywhere below inherits
-the theme for free as long as it paints in a `var()`. First visit follows
-`prefers-color-scheme`; the moment the control is touched, the stored value wins
-and the OS is ignored.
+the theme for free as long as it paints in a `var()`. First visit is
+light whatever the OS says (`prefers-color-scheme` is not read anywhere); dark
+is only ever the stored value of the Appearance control.
 
 - **Every colour on the page is a token now**, including the semi-transparent
   ones: `rgba(0, 0, 0, 0.12)` is a hairline on white and invisible on #101114,

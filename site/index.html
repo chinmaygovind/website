@@ -1616,8 +1616,7 @@
         var d = document.documentElement;
         var s = {};
         try { s = JSON.parse(localStorage.getItem("cgovind:settings")) || {}; } catch (e) {}
-        var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        d.dataset.theme = s.theme || (dark ? "dark" : "light");
+        d.dataset.theme = s.theme || "light";
         d.dataset.crt = s.crt || "off";
         d.dataset.flipped = s.flipped || "off";
         d.dataset.gravity = s.gravity || "on";
@@ -2674,7 +2673,6 @@
         var rows = [].slice.call(document.querySelectorAll(".tilerow"));
         var header = document.querySelector(".top");
         var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-        var osDark = window.matchMedia("(prefers-color-scheme: dark)");
 
         function rand(a, b) { return a + Math.random() * (b - a); }
         function el(tag, cls) {
@@ -2690,7 +2688,7 @@
           {
             key: "theme", name: "Appearance", type: "seg",
             options: [["light", "light"], ["dark", "dark"]],
-            def: function () { return osDark.matches ? "dark" : "light"; },
+            def: "light",
             on: attr("theme")
           },
           {
@@ -3450,12 +3448,6 @@
             repaint();
           });
         });
-
-        if (osDark.addEventListener) {
-          osDark.addEventListener("change", function (e) {
-            if (store.theme == null) root.dataset.theme = e.matches ? "dark" : "light";
-          });
-        }
 
         SETTINGS.forEach(function (s) { set(s.key, get(s.key), true); });
         paintStorage();
