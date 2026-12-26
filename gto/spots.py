@@ -276,8 +276,19 @@ def heads_up_streets(table):
     return out
 
 
+#: How close to all in a size may come before the solver plays it as all in: what
+#: is left behind, as a share of the pot there would be if it were called.
+FORCE_ALLIN = 0.15
+
+
 def _sizes(st, oop):
-    """The percentages actually bet and raised, per player, as the solver counts them."""
+    """``(percentages bet and raised, force)``, per player, as the solver counts them.
+
+    ``force`` is ``FORCE_ALLIN``, or less where that would have swallowed a size
+    somebody used. With a stack short of the pot it swallows everything: a bet of
+    a hundredth of the pot came back valued, and praised, as a shove.
+    """
+    force = FORCE_ALLIN
     put, out = {st.foe: 0, "hero": 0}, {"oop": {"bet": [], "raise": []},
                                         "ip": {"bet": [], "raise": []}}
     who = lambda s: st.foe if s == st.foe else "hero"
@@ -294,8 +305,12 @@ def _sizes(st, oop):
             what = "raise" if put[other] > 0 else "bet"
             out["oop" if (me == "hero") == oop else "ip"][what].append(
                 100.0 * more / base)
+            behind = st.stack - put[other] - more
+            if behind > 0:
+                # The solver compares in millionths, so stop a little short.
+                force = min(force, int(1e6 * 0.999 * behind / (base + 2 * more)) / 1e6)
         put[me] = to
-    return out
+    return out, force
 
 
 #: What is offered on the street being asked about, and on the ones after it,
@@ -311,13 +326,14 @@ MENUS = (
 )
 
 
-def _pct(xs):
-    out = []
-    for x in xs:
+def _pct(xs, used=0):
+    """The sizes to offer. The first ``used`` are what was played and all stay."""
+    out = [x for i, x in enumerate(xs[:used]) if x not in xs[:i]]
+    for x in xs[used:]:
         if x != "a" and any(y != "a" and abs(x - y) < 6 for y in out):
             continue
         out.append(x)
-    return ",".join(x if x == "a" else "%.6g" % x for x in out)
+    return ",".join(x if x == "a" else "%.8g" % x for x in out)
 
 
 def spot_texts(table, st, ranges_text):
@@ -334,14 +350,14 @@ def spot_texts(table, st, ranges_text):
         bonus = tuple((b, a) for a, b in bonus)
     r = ranges_text if oop else ranges_text[::-1]
     board = "".join(card_str(c) for c in h.board[:BOARD[st.street]])
-    used = _sizes(st, oop)
+    used, force = _sizes(st, oop)
     first = STREETS.index(st.street)
     out = []
     for bet, up, later, later_up, cap in MENUS:
         lines = ["board " + board, "pot %d" % st.pot, "stack %d" % st.stack,
                  "oop " + r[0], "ip " + r[1],
                  "winbonus %.3f %.3f" % bonus[0], "losebonus %.3f %.3f" % bonus[1],
-                 "add_allin 1.5", "force_allin 0.15"]
+                 "add_allin 1.5", "force_allin %.6f" % force]
         most = max(cap, sum(1 for a in st.actions if a[1] in ("bet", "raise")))
         lines.append("raise_cap %d" % most)
         for s in STREETS[first:]:
@@ -349,10 +365,10 @@ def spot_texts(table, st, ranges_text):
                 now = s == st.street
                 b = used[who]["bet"] + bet if now else later
                 u = used[who]["raise"] + up if now else later_up
-                if _pct(b):
-                    lines.append("%s.%s.bet %s" % (s, who, _pct(b)))
-                if _pct(u):
-                    lines.append("%s.%s.raise %s" % (s, who, _pct(u)))
+                for what, xs in (("bet", b), ("raise", u)):
+                    said = _pct(xs, len(used[who][what]) if now else 0)
+                    if said:
+                        lines.append("%s.%s.%s %s" % (s, who, what, said))
         out.append("\n".join(lines) + "\n")
     return out, (0 if oop else 1)
 
@@ -364,6 +380,17 @@ def stakes_of(table, name):
     return bounty.streak_value(table.opened["streaks"].get(name, 0),
                                len(table.seat_names) - 1,
                                bb_dollars=table.bb / 100.0) * table.bb
+
+
+def strayed(off, to, bb):
+    """Whether the size the solver had is another bet and not the one made.
+
+    ``off`` is how far the nearest was from ``to``, in chips. The size used is
+    always put in the tree, so this should never happen; when it does there is no
+    answer to give, because the value of a different bet is not an estimate of
+    the value of this one. ``solve.js`` has the same rule.
+    """
+    return off > 0.10 * to and off > 0.5 * bb
 
 
 def solve_request(table, st, ranges_text, seconds, mb, threads=1, target=0.5):

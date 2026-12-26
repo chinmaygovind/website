@@ -32,10 +32,17 @@ window.GTO_SOLVE = (() => {
       const d = raise ? Math.abs(a.to - to) : a.name === kind ? 0 : Infinity;
       if (d < off) { off = d; best = i; }
     });
-    // A shove for less than a raise is a call as far as the tree is concerned.
-    if (best < 0 && raise) best = node.actions.findIndex(a => a.name === "call");
+    // All in for no more than the bet is a call as far as the tree is concerned.
+    if (best < 0 && raise) {
+      best = node.actions.findIndex(a => a.name === "call" || a.name === "check");
+      off = best < 0 ? 0 : Math.max(0, to - node.actions[best].to);
+    }
     return [best, off === Infinity ? 0 : off];
   }
+
+  /** The nearest size is another bet, not the one made: the same rule as
+   *  `strayed` in spots.py. Nothing from here on may be read off the tree. */
+  const strayed = (off, to, bb) => off > 0.10 * to && off > 0.5 * bb;
 
   /** The richest spot that fits what this browser can give. */
   async function open(texts, pot, mine) {
@@ -77,6 +84,7 @@ window.GTO_SOLVE = (() => {
         if (node.kind !== "act") break;
         const [took, off] = match(node, ...q.line[k]);
         if (took < 0) return null;
+        if (strayed(off, q.line[k][1], q.bb)) { carried = null; break; }
         const r = await s.look(id), p = node.player, H = s.hands[p], n = H.length / 3;
         const share = Array(r.na).fill(0);
         let all = 0;
@@ -180,5 +188,5 @@ window.GTO_SOLVE = (() => {
     }
   }
 
-  return { run, phone, can: () => typeof WebAssembly === "object" && typeof Worker === "function" };
+  return { run, phone, match, strayed, can: () => typeof WebAssembly === "object" && typeof Worker === "function" };
 })();

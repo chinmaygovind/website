@@ -9,6 +9,8 @@ holding one, a decision counted before it has a verdict.
 
 import os
 import tempfile
+import threading
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -55,7 +57,7 @@ def play_one(client):
 
 
 def test_the_answer_carries_the_events_and_not_the_marks(client, monkeypatch):
-    monkeypatch.setattr(gto_app, "start_review", lambda job: None)
+    monkeypatch.setattr(gto_app, "start_review", lambda: None)
     data = play_one(client)
     assert "review" not in data
     got = client.get("/api/review/" + data["review_token"]).get_json()
@@ -67,7 +69,7 @@ def test_the_answer_carries_the_events_and_not_the_marks(client, monkeypatch):
 
 
 def test_unmarked_decisions_are_in_no_statistic(client, monkeypatch):
-    monkeypatch.setattr(gto_app, "start_review", lambda job: None)
+    monkeypatch.setattr(gto_app, "start_review", lambda: None)
     play_one(client)
     s = client.get("/api/state").get_json()["session"]
     assert s["hands"] >= 1 and s["decisions"] == 0
@@ -87,60 +89,226 @@ def test_the_marks_arrive_and_are_what_the_rows_say(client):
                 assert m["ev_bb"] is not None
 
 
-def test_dealing_quickly_loses_nothing(client, monkeypatch):
-    waiting = []
-    real = gto_app.start_review
-    monkeypatch.setattr(gto_app, "start_review", lambda job: waiting.append(job.id))
-    tokens = [play_one(client)["review_token"] for _ in range(3)]
+def queue_up(client, monkeypatch, n=1):
+    """``n`` finished hands that nothing has started on, oldest first."""
+    with monkeypatch.context() as m:
+        m.setattr(gto_app, "start_review", lambda: None)
+        return [play_one(client)["review_token"] for _ in range(n)]
+
+
+@pytest.fixture
+def empty_queue(client):
     with gto_app.app.app_context():
-        for i in waiting:
-            real(db.session.get(GtoReview, i))
+        GtoReview.query.delete()
+        db.session.commit()
+    gto_app._served.clear()
+
+
+def look(token):
+    """The row as it is on disk now, detached."""
+    with gto_app.app.app_context():
+        row = GtoReview.query.filter_by(token=token).one()
+        db.session.expunge(row)
+        return row
+
+
+def change(token, **values):
+    with gto_app.app.app_context():
+        GtoReview.query.filter_by(token=token).update(values)
+        db.session.commit()
+
+
+LONG_AGO = datetime(2026, 1, 1)
+
+
+def test_dealing_quickly_loses_nothing(client, monkeypatch, empty_queue):
+    tokens = queue_up(client, monkeypatch, 3)
+    gto_app.start_review()
     for t in tokens:
         got = client.get("/api/review/" + t).get_json()
         assert got["status"] == "done" and got["marks"]
 
 
-def test_a_job_whose_worker_died_is_picked_up_by_whoever_asks(client, monkeypatch):
-    real = gto_app.start_review
-    monkeypatch.setattr(gto_app, "start_review", lambda job: None)
-    token = play_one(client)["review_token"]
-    monkeypatch.setattr(gto_app, "start_review", real)
-    assert client.get("/api/review/" + token).get_json()["status"] == "pending"
-    with gto_app.app.app_context():
-        job = GtoReview.query.filter_by(token=token).one()
-        job.touched_at = datetime.utcnow() - timedelta(minutes=10)
-        db.session.commit()
+def test_a_hand_waiting_its_turn_is_never_taken_for_abandoned(client, monkeypatch,
+                                                              empty_queue):
+    """However long the queue. It used to be started again every ninety seconds,
+    which is how a queue that was behind got further behind."""
+    token, = queue_up(client, monkeypatch)
+    change(token, touched_at=LONG_AGO)
+    job = gto_app._claim("pending")
+    assert job is not None and look(token).tries == 1
+    assert gto_app._claim("pending") is None, "two threads had the same hand"
+
+
+def test_a_worker_killed_halfway_is_replaced_and_not_before_time(client, monkeypatch,
+                                                                 empty_queue):
+    token, = queue_up(client, monkeypatch)
+    assert gto_app._claim("pending") is not None        # and then it is killed
+    gto_app.start_review()
+    assert look(token).status == "pending", "taken from a thread that was alive"
+    change(token, touched_at=datetime.utcnow() - gto_app.REVIEW_STALE
+           - timedelta(seconds=1))
     assert client.get("/api/review/" + token).get_json()["status"] == "done"
-
-
-def test_a_job_nobody_asks_about_is_picked_up_by_the_next_hand(client, monkeypatch):
-    real = gto_app.start_review
-    monkeypatch.setattr(gto_app, "start_review", lambda job: None)
-    token = play_one(client)["review_token"]
-    monkeypatch.setattr(gto_app, "start_review", real)
     with gto_app.app.app_context():
-        GtoReview.query.filter(GtoReview.token != token).delete()
-        job = GtoReview.query.filter_by(token=token).one()
-        job.touched_at = datetime.utcnow() - timedelta(minutes=10)
-        db.session.commit()
-    play_one(client)
-    with gto_app.app.app_context():
-        job = GtoReview.query.filter_by(token=token).one()
-        assert job.status == "done"
         assert all(r.verdict != "pending" for r in
-                   GtoDecision.query.filter_by(hand_id=job.hand_id))
+                   GtoDecision.query.filter_by(hand_id=look(token).hand_id))
 
 
-def test_a_marking_that_keeps_failing_is_given_up_on(client, monkeypatch):
-    real = gto_app.start_review
-    monkeypatch.setattr(gto_app, "start_review", lambda job: None)
-    token = play_one(client)["review_token"]
+def test_a_late_duplicate_cannot_undo_what_replaced_it(client, monkeypatch,
+                                                       empty_queue):
+    """Done stays done, and the marks stay whoever finished it's."""
+    token, = queue_up(client, monkeypatch)
+    slow = gto_app._claim("pending")
+    change(token, touched_at=LONG_AGO)
+    gto_app.start_review()
+    before = look(token)
+    assert before.status == "done" and before.marks
+    monkeypatch.setattr(price, "solvable", lambda t, hand: True)
+    with pytest.raises(gto_app._Lost):
+        gto_app._price_job(slow)
+    with pytest.raises(gto_app._Lost):
+        gto_app._touch(slow)
+    after = look(token)
+    assert (after.status, after.marks_json) == ("done", before.marks_json)
+
+
+def test_one_hand_goes_to_one_thread(client, monkeypatch, empty_queue):
+    tokens = queue_up(client, monkeypatch, 4)
+    got, together = [], threading.Barrier(8)
+
+    def take():
+        together.wait()
+        for _ in range(3):
+            got.append(gto_app._claim("pending"))
+    threads = [threading.Thread(target=take) for _ in range(8)]
+    [x.start() for x in threads]
+    [x.join() for x in threads]
+    ids = [j.id for j in got if j]
+    assert len(ids) == len(set(ids)) == len(tokens)
+
+
+def test_a_marking_that_keeps_failing_is_given_up_on(client, monkeypatch, empty_queue):
+    token, = queue_up(client, monkeypatch)
+    went = []
+
+    def broken(t, **kw):
+        went.append(1)
+        raise RuntimeError("no")
+    monkeypatch.setattr(price, "price_hand", broken)
+    gto_app.start_review()
+    assert look(token).status == "done" and len(went) == gto_app.REVIEW_TRIES
+
+
+def test_nothing_is_held_while_a_hand_is_worked_out(client, monkeypatch, empty_queue):
+    """A thread per hand, each with a connection, took all fifteen the pool has
+    and every request behind them stood still. One thread now, and none."""
+    tokens = queue_up(client, monkeypatch, 6)
+    monkeypatch.delenv("GTO_REVIEW_INLINE")
     with gto_app.app.app_context():
-        job = GtoReview.query.filter_by(token=token).one()
-        job.tries = gto_app.REVIEW_TRIES
-        db.session.commit()
-        real(job)
-        assert job.status == "done"
+        pool = db.engine.pool
+    held, threads, real = [], set(), price.price_hand
+
+    def watched(t, **kw):
+        held.append(pool.checkedout())
+        threads.update(x.name for x in threading.enumerate())
+        return real(t, **kw)
+    monkeypatch.setattr(price, "price_hand", watched)
+    for _ in range(3):
+        gto_app.start_review()
+    until = time.monotonic() + 60
+    while (any(look(t).status != "done" for t in tokens)
+           and time.monotonic() < until):
+        time.sleep(0.05)
+    assert all(look(t).status == "done" for t in tokens)
+    assert held and max(held) == 0
+    assert "review" not in threads
+    assert sum(x.name == "marker" for x in threading.enumerate()) == 1
+    marker, gto_app._marker = gto_app._marker, None
+    gto_app._wake.set()
+    marker.join(10)
+    assert not marker.is_alive()
+
+
+def test_one_fast_player_does_not_hold_everybody_up(client, monkeypatch, empty_queue):
+    fast = queue_up(client, monkeypatch, 5)
+    other = queue_up(gto_app.app.test_client(), monkeypatch, 1)[0]
+    order = [gto_app._claim("pending").id for _ in range(3)]
+    assert look(fast[0]).id == order[0] and look(other).id == order[1]
+    assert look(fast[1]).id == order[2], "his own hands go in the order he played them"
+
+
+def test_everything_is_priced_before_anything_is_solved(client, monkeypatch, empty_queue):
+    queue_up(client, monkeypatch, 3)
+    did = []
+    monkeypatch.setattr(price, "solvable", lambda t, hand: True)
+    monkeypatch.setattr(price, "solve_hand", lambda t, hand, **kw: did.append("solve"))
+    real = gto_app._price_job
+    monkeypatch.setattr(gto_app, "_price_job", lambda job: (did.append("price"), real(job)))
+    gto_app.start_review()
+    assert did == ["price"] * 3 + ["solve"] * 3
+
+
+def test_a_player_who_has_moved_on_keeps_the_price_and_loses_the_solve(
+        client, monkeypatch, empty_queue):
+    tokens = queue_up(client, monkeypatch, gto_app.SOLVE_BEHIND + 2)
+    solved = []
+    monkeypatch.setattr(price, "solvable", lambda t, hand: True)
+    monkeypatch.setattr(price, "solve_hand", lambda t, hand, **kw: solved.append(1))
+    gto_app.start_review()
+    assert len(solved) == gto_app.SOLVE_BEHIND
+    for t in tokens:
+        row = look(t)
+        assert row.status == "done" and row.marks and row.priced_json == ""
+
+
+@pytest.mark.skipif(not native.available(), reason="no gtoprice for this machine")
+def test_the_solving_starts_from_the_prices_already_found(client, monkeypatch, empty_queue):
+    """Priced twice, a hand's numbers would move under the person reading them."""
+    token, = queue_up(client, monkeypatch)
+    monkeypatch.setattr(price, "solvable", lambda t, hand: True)
+    monkeypatch.setattr(price, "solve_hand", lambda t, hand, **kw: None)
+    gto_app._mark_one()
+    first = look(token)
+    assert first.status == "solving" and first.owner is None
+    monkeypatch.setattr(price, "price_hand", lambda t, **kw: pytest.fail("priced again"))
+    gto_app._mark_one()
+    last = look(token)
+    assert last.status == "done" and last.tries == 0
+    assert [(m["ev_bb"], m["best_bb"]) for m in last.marks] == \
+        [(m["ev_bb"], m["best_bb"]) for m in first.marks]
+
+
+@pytest.mark.parametrize("body", [
+    {"action": []}, {"action": {}}, {"action": 3}, {"action": None}, "check", [1], 7,
+])
+def test_nonsense_is_a_400(client, body):
+    client.post("/api/leave")
+    state = {}
+    for _ in range(30):
+        r = client.post("/api/hand")
+        state = r.get_json()["state"]
+        if state.get("legal"):
+            break
+    assert state.get("legal")
+    assert client.post("/api/act", json=body).status_code == 400
+    assert client.post("/api/rebuy", json={"amount": "lots"}).status_code == 400
+    # and it is still his turn
+    assert client.get("/api/state").get_json()["legal"] == state["legal"]
+
+
+@pytest.mark.parametrize("to", ["abc", [], {}, True, float("inf"), float("nan"), "1e999"])
+def test_a_raise_to_nonsense_is_a_400(client, to):
+    client.post("/api/leave")
+    for _ in range(60):
+        state = client.post("/api/hand").get_json()["state"]
+        kinds = {a["action"] for a in state.get("legal") or []}
+        kind = next((k for k in ("raise", "bet") if k in kinds), None)
+        if kind:
+            break
+        while state.get("legal"):
+            state = client.post("/api/act", json={"action": "fold"}).get_json()["state"]
+    r = client.post("/api/act", json={"action": kind, "to": to})
+    assert r.status_code == 400 and r.get_json()["error"]
 
 
 def test_a_token_nobody_was_given_is_a_404(client):

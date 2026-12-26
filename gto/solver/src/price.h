@@ -20,9 +20,8 @@ struct Game {
   // The hero's share against every holding from this board: exact with `most` runouts or fewer left, else that many drawn.
   Vec equity(const int* b, int n, int most) {
     Vec w(1326), t(1326); bool dead[52] = {0}; for (int i = 0; i < n; i++) dead[b[i]] = true; dead[hc[0]] = dead[hc[1]] = true; vector<int> dk; for (int c = 0; c < 52; c++) if (!dead[c]) dk.push_back(c);
-    vector<int> id; for (int i = 0; i < 1326; i++) if (!dead[PT.a[i]] && !dead[PT.b[i]]) id.push_back(i);
     int bd[7]; for (int i = 0; i < n; i++) bd[i] = b[i];
-    auto one = [&] { int h = heroScore(bd); unsigned long long k = key(bd, 5); for (int i : id) { if (k >> PT.a[i] & 1 || k >> PT.b[i] & 1) continue; bd[5] = PT.a[i]; bd[6] = PT.b[i]; int v = EV7(bd); w[i] += h > v ? 1 : h == v ? .5f : 0; t[i]++; } };
+    auto one = [&] { int h = heroScore(bd); static thread_local Scores S; S.make(bd, 5, 1ull << hc[0] | 1ull << hc[1]); float y[1326]; for (int j = 0; j < S.k; j++) y[j] = h > S.sc[j] ? 1 : h == S.sc[j] ? .5f : 0; for (int j = 0; j < S.m; j++) { int i = S.id[j]; w[i] += y[S.ent[j]]; t[i]++; } };
     int need = 5 - n, u = (int)dk.size(); long all = need == 0 ? 1 : need == 1 ? u : need == 2 ? u * (u - 1) / 2 : 1 << 30;
     if (all <= most) { if (!need) one(); else if (need == 1) for (int c : dk) { bd[4] = c; one(); } else for (int i = 0; i < u; i++) for (int j = 0; j < i; j++) { bd[3] = dk[i]; bd[4] = dk[j]; one(); } }
     else for (int k = 0; k < most; k++) { for (int i = 0; i < need; i++) std::swap(dk[i], dk[i + rng() % (u - i)]); for (int i = 0; i < need; i++) bd[n + i] = dk[i]; one(); }
@@ -217,7 +216,7 @@ struct Game {
         int hs = heroScore(x.bd), c[7] = {x.bd[0], x.bd[1], x.bd[2], x.bd[3], x.bd[4]}, tie = 1; bool lost = false; for (int i = 0; i < t.n && !lost; i++) if (!ids[i].empty()) { c[5] = PT.a[x.hole[i]]; c[6] = PT.b[x.hole[i]]; int z = EV7(c); if (z > hs) lost = true; else if (z == hs) tie++; } if (!lost) eqs_ += 1. / tie;
       }
       if (known < 5) { xs.push_back(luck(t, x.bd, cum)); for (int n = std::max(3, known + 1); n <= 5; n++) { reads.erase(key(x.bd, n)); eqs.erase(key(x.bd, n)); } }
-      S.push_back(s); cnt.push_back(k); N += k; used++; if (clock_() - t0 > limit && q >= 15) break;
+      S.push_back(s); cnt.push_back(k); N += k; used++; if ((clock_() - t0 > limit && q >= 15) || (used >= 60 && used % 20 == 0 && settled(v, S, cnt, N))) break;
     }
     if (!N) return 0; equityOut = eqs_ / N; if (known < 5) steady(t, b0, known, dk, cum, S, cnt, xs); vector<double> m(M); for (int a = 0; a < M; a++) { for (auto& s : S) m[a] += s[a]; m[a] /= N; }
     for (int a = 0; a < M; a++) { double z = 0; for (int q = 0; q < used; q++) { double y = (S[q][a] - S[q][fold]) - cnt[q] * (m[a] - m[fold]); z += y * y; } v[a].ev = m[a] - m[fold]; v[a].se = sqrt(z * used / std::max(1, used - 1)) / N; }
@@ -226,9 +225,15 @@ struct Game {
     gapse.assign(M, 0); for (int a = 0; a < M; a++) { double z = 0; for (int q = 0; q < used; q++) { double y = (S[q][a] - S[q][bst]) - cnt[q] * (m[a] - m[bst]); z += y * y; } gapse[a] = sqrt(z * used / std::max(1, used - 1)) / N; }
     return N;
   }
+  // More dealing cannot change the mark: what was done leads every other option by four times its error.
+  bool settled(const vector<Move>& v, const vector<vector<double>>& S, const vector<int>& cnt, int N) {
+    size_t a = 0, Q = S.size(); while (a < v.size() && !v[a].yours) a++; if (a == v.size() || !N) return false;
+    for (size_t o = 0; o < v.size(); o++) if (o != a) { double m = 0, z = 0; for (size_t q = 0; q < Q; q++) m += S[q][a] - S[q][o]; m /= N; for (size_t q = 0; q < Q; q++) z += pow(S[q][a] - S[q][o] - cnt[q] * m, 2); if (m * N <= 4 * sqrt(z * Q / (Q - 1))) return false; }
+    return true;
+  }
   void steady(const Table& t, const int* b0, int known, vector<int>& dk, const vector<vector<double>>& cum, vector<vector<double>>& S, const vector<int>& cnt, const vector<std::array<double, NX>>& xs) {
     int Q = (int)S.size(), M = (int)S[0].size(); if (Q < 60) return; std::array<double, NX> mean{}; int bd[5]; for (int i = 0; i < known; i++) bd[i] = b0[i];
-    int many = known == 4 ? (int)dk.size() : 4000, left = 0; if (known == 4) for (int c : dk) { bd[4] = c; auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) mean[a] += x[a]; }
+    int many = known == 4 ? (int)dk.size() : std::min(4000, 8 * Q), left = 0; if (known == 4) for (int c : dk) { bd[4] = c; auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) mean[a] += x[a]; }
     else for (int k = 0; k < many; k++) { for (int i = known; i < 5; i++) { std::swap(dk[i - known], dk[i - known + rng() % (dk.size() - (i - known))]); bd[i] = dk[i - known]; } auto x = luck(t, bd, cum); eqs.erase(key(bd, 5)); left++; for (int a = 0; a < NX; a++) mean[a] += x[a]; }
     for (auto& m : mean) m /= left; double A[NX][NX] = {{0}}; vector<vector<double>> y(Q, vector<double>(NX)); double nn = 0, sn = 0; for (int q = 0; q < Q; q++) nn += cnt[q]; (void)sn;
     for (int q = 0; q < Q; q++) for (int a = 0; a < NX; a++) y[q][a] = cnt[q] * (xs[q][a] - mean[a]);

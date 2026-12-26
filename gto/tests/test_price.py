@@ -12,8 +12,10 @@ itself (``gtoprice deal``) through ``engine.Hand``.
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -349,3 +351,209 @@ def test_the_hero_is_never_told_who_is_who():
     # Everything but the opening width, which goes by seat, is the same man.
     assert len({tuple(x.split()[:9]) for x in typ.values()}) == 1
     assert len(set(bot.values())) == 5
+
+
+# --------------------------------------------- the size that was really bet
+
+
+def _river(to, stack=600, pot=5000, bb=25):
+    """A river with ``pot`` in it where the first of two players bet ``to``."""
+    class T:
+        hero, seat_names, bounty_on = "you", ["you", "him"], False
+        opened = {"streaks": {}}
+    T.bb = bb
+    T.hand = engine.Hand()
+    T.hand.board, T.hand.button = parse("KdQd7h4s2c"), 1
+    T.hand.seats = [engine.Seat("you", stack, 0), engine.Seat("him", stack, 1)]
+    T.hand.seats[0].hole = parse("7s7d")
+    st = spots.Street("river", 1, pot, stack, [0, 0],
+                      [(0, "bet", to), (1, "call", to)], [0])
+    return T, st
+
+
+@pytest.mark.parametrize("to", [25, 50, 130, 420, 560, 599, 600])
+def test_the_size_that_was_bet_is_the_size_that_is_valued(to):
+    """A bet of a hundredth of the pot used to come back as all in, with all in's
+    value, because anything that left less than a sixth of the pot behind was
+    taken for a shove. With a short stack that is every bet there is."""
+    t, st = _river(to)
+    request, _ = spots.solve_request(t, st, ("77,AK,QJ,65", "KQ,KJ,AQ,T9,88"), 0.5, 100)
+    got = native.run("solve", request, 30)
+    step = got["steps"][0]
+    kind, there, _f = step["actions"][step["took"]]
+    assert step["off"] == 0 and there == to
+    assert kind == ("allin" if to == st.stack else "bet")
+
+
+def test_no_size_anybody_uses_is_missing_from_the_tree():
+    """Odd sizes from both sides, short stacks and deep, as they come up."""
+    rng, steps = random.Random(5), 0
+    for buyin in (400, 1200, 5000):
+        t = priced_share.new_table(rng, buyin)
+        for _ in range(40):
+            if t.needs_rebuy():
+                t = priced_share.new_table(rng, buyin)
+            t.new_hand()
+            while not t.hand.complete:
+                can = {a["action"]: a for a in t.hand.legal_actions()}
+                kind = next((k for k in ("bet", "raise") if k in can), None)
+                if kind and t.hand.street != "preflop" and rng.random() < .6:
+                    lo, hi = can[kind]["min"], can[kind]["max"]
+                    t.hero_act({"action": kind, "to": rng.choice(
+                        [lo, hi, rng.randint(lo, hi), max(lo, hi - 30)])})
+                else:
+                    t.hero_act({"action": next(k for k in ("check", "call", "fold")
+                                               if k in can)})
+            for st in spots.heads_up_streets(t):
+                if st.street != "river":
+                    continue
+                request, _ = spots.solve_request(t, st, ("22+,A2+,KT+", "22+,A2+,K9+"),
+                                                 0.05, 150)
+                got = native.run("solve", request, 30)
+                for s, (_seat, _kind, _to) in zip(got["steps"], st.actions):
+                    assert s["off"] == 0, (st.actions, st.pot, st.stack, s)
+                    steps += 1
+    assert steps > 40
+
+
+def _answer(st, off_at, bb):
+    """What the solver prints, with step ``off_at`` twenty big blinds adrift."""
+    step = lambda k, seat, kind, to: dict(
+        {"player": seat, "took": 0, "off": 20 * bb if k == off_at else 0,
+         "actions": [[kind, to, 1.0]]}, **({"hand": [[1.0, 0.0]]} if seat == 0 else {}))
+    return {"tree": 0, "exploit_pct": 0.1, "iters": 9, "mb": 5, "seconds": 0.1,
+            "ranges": ["AA", "KK"],
+            "steps": [step(k, *a) for k, a in enumerate(st.actions)]}
+
+
+@pytest.mark.parametrize("off_at, kept", [(None, [0, 1, 2]), (0, []), (1, [0]), (2, [0])])
+def test_a_different_bet_ends_the_solution_there(monkeypatch, off_at, kept):
+    """His size or yours. What the solver says about a hand that went another way
+    is not an estimate of this one, and neither is any street after it."""
+    t, _ = _river(100)
+    flop = spots.Street("flop", 1, 500, 4000, [0, 0],
+                        [(0, "check", 0), (1, "bet", 300), (0, "call", 300)], [0, 2])
+    turn = spots.Street("turn", 1, 1100, 3700, [0, 0], [(0, "check", 0), (1, "check", 0)],
+                        [0])
+    asked_for = []
+    t.decisions = [type("D", (), {"street": s, "action": "x"}) for s in
+                   ("flop", "flop", "turn")]
+    hand = price.Hand([None] * 3, {"streets": [
+        {"street": 1, "ranges": {"1": "KK"}}, {"street": 2, "ranges": {"1": "KK"}}]})
+    monkeypatch.setattr(spots, "hero_range", lambda table: ("AA", "yours"))
+    monkeypatch.setattr(spots, "solve_request", lambda table, st, *a, **k: (
+        asked_for.append(st) or "", ["flop.oop.bet 50\n"]))
+    monkeypatch.setattr(native, "run", lambda *a, **k: _answer(
+        asked_for[-1], off_at if asked_for[-1] is flop else None, t.bb))
+    any_ = price._solve_streets(t, hand, [flop, turn], 1, 100, lambda: None)
+    assert [i for i, s in enumerate(hand.solved) if s] == kept
+    assert any_ == bool(kept)
+    for i in range(3):
+        assert (hand.refused[i] is None) == (i in kept)
+    assert (turn in asked_for) == (off_at is None)
+
+
+def test_how_far_is_too_far():
+    assert spots.strayed(60, 500, 25)
+    assert not spots.strayed(49, 500, 25)       # within a tenth of the size
+    assert not spots.strayed(12, 50, 25)        # within half a big blind
+    assert not spots.strayed(0, 0, 25)
+
+
+JS = r"""
+const fs = require("fs");
+global.window = global; global.matchMedia = () => ({ matches: false });
+Object.defineProperty(global, "navigator", { value: { hardwareConcurrency: 2, deviceMemory: 4 }, configurable: true });
+const up = (n, to, child) => ({ name: n, to, child });
+// check, he bets, hero acts; then the turn
+const TREE = [
+  { kind: "act", player: 0, actions: [up("check", 0, 1)] },
+  { kind: "act", player: 1, actions: [up("check", 0, 3), up("bet", 200, 2)] },
+  { kind: "act", player: 0, actions: [up("fold", 0, 4), up("call", 200, 3)] },
+  { kind: "chance", runout: false }, { kind: "fold" }];
+let opened = 0;
+global.Solve = class {
+  constructor() { this.hands = [Int32Array.from([51, 50, 0]), Int32Array.from([47, 46, 0])]; }
+  async open() { opened++; return { info: this.info = { bytes: 1000 } }; }
+  async hold() {} close() {} node(i) { return TREE[i]; }
+  solve() { this.on.point({ pct: 0.1, secs: 1 }); setTimeout(() => this.on.done({}), 5); }
+  async look(id) { const na = TREE[id].actions.length; return { na, reach: [[1], [1]], freq: Array(na).fill(1 / na), aev: Array(na).fill(1), ev: [[1], [1]] }; }
+};
+eval(fs.readFileSync(process.argv[2], "utf8") + ";global.G = window.GTO_SOLVE");
+const HIS = +process.argv[3];
+const q = (street, line, decisions) => ({ street, spots: ["x"], hero: 0, line, decisions, assumed: "", menus: [""], hole: "AsAh", fold: 0, pot: 100, bb: 25 });
+global.fetch = async () => ({ ok: true, json: async () => ({ streets: [
+  q("flop", [["check", 0], ["bet", HIS], ["call", HIS]], [0, 1]), q("turn", [["check", 0]], [2])] }) });
+const drawn = [];
+G.run("t", [{}, {}, {}], () => true, () => {}, i => drawn.push(i)).then(() => console.log(JSON.stringify({ drawn, opened })));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="no node to run the page's script")
+@pytest.mark.parametrize("his, drawn, solves", [(200, [0, 1, 2], 2), (210, [0, 1, 2], 2),
+                                                (800, [0], 1)])
+def test_the_browser_stops_at_the_same_place(tmp_path, his, drawn, solves):
+    script = tmp_path / "run.js"
+    script.write_text(JS)
+    page = os.path.join(os.path.dirname(__file__), "..", "static", "js", "solve.js")
+    done = subprocess.run(["node", str(script), page, str(his)], capture_output=True,
+                          text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == {"drawn": drawn, "opened": solves}
+
+
+# --------------------------------------------------------------- memory
+
+
+def _peak_mb(request):
+    """``(answer, the most memory the process ever had, in MB)``.
+
+    Read from ``VmHWM`` as it runs. ``ru_maxrss`` will not do: across an exec it
+    keeps the peak of whoever forked, which here is pytest.
+    """
+    p = subprocess.Popen([native.binary(), "solve"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True)
+    p.stdin.write(request)
+    p.stdin.close()
+    peak = 0
+    while p.poll() is None:
+        with open("/proc/%d/status" % p.pid) as f:
+            peak = max([peak] + [int(x.split()[1]) * 1024 / 1e6
+                                 for x in f if x.startswith("VmHWM")])
+        time.sleep(0.002)
+    assert p.returncode == 0 and peak
+    return json.loads(p.stdout.read()), peak
+
+
+@pytest.mark.parametrize("mb", [40, 90, 150])
+def test_the_memory_limit_is_on_the_process(mb):
+    """300 was the limit and 354 was the peak, because only the solver's tables
+    were counted and each of fifty boards rounded its share up to a huge page."""
+    lines = ["pot 300", "stack 4000", "add_allin 1.5", "force_allin 0.15",
+             "oop 22+,A2+,K9+,QT+,JT,T9s,98s", "ip 22+,A2+,K8+,Q9+,J9+,T8+,98,87s"]
+    spots_ = []
+    for board, menu, cap in (("Kd9s4h", "33,75", 3), ("Kd9s4h", "75", 1),
+                             ("Kd9s4h7c", "33,75", 3), ("Kd9s4h7c", "75", 1)):
+        spots_.append("\n".join(["board " + board] + lines + ["raise_cap %d" % cap] + [
+            "%s.%s.bet %s" % (s, p, menu) for s in ("flop", "turn", "river")
+            for p in ("oop", "ip")]) + "\n---\n")
+    got, peak = _peak_mb("".join(spots_) + "ask\nhero 0 AsAh\ndo check 0\ntime 30\n"
+                         "target 50\nmb %d\n" % mb)
+    assert peak <= mb, (got, peak)
+    assert not got.get("too_big")
+
+
+def test_too_little_memory_is_an_answer_and_not_a_crash():
+    t, st = _river(130)
+    request, _ = spots.solve_request(t, st, ("77,AK", "KQ,KJ"), 0.5, 3)
+    got = native.run("solve", request, 30)
+    assert got["too_big"] and not got["slow"]
+
+
+def test_a_solver_killed_for_memory_does_not_stop_the_site():
+    """systemd's default is to stop every process of a service when one is."""
+    unit = os.path.join(os.path.dirname(__file__), "..", "..", "deploy", "gto.service")
+    if not os.path.exists(unit):
+        pytest.skip("this checkout has only gto/ in it")
+    with open(unit) as f:
+        assert "\nOOMPolicy=continue\n" in f.read()

@@ -82,7 +82,7 @@ decision; the second is a minority. Quote them separately, always.
 | covers | everything, every street, any number of players | streets that began with you and one other, when the tree fits |
 | how | one opponent after the flop: walks every response the bots' functions can give and takes your best line. Otherwise: deals the hand out, you following a stated policy that takes all five for one ordinary player (`spots.typical`) | CFR in `solver/`, coarser menus as the spot gets bigger (`spots.MENUS`) |
 | error | exact on turn and river; standard error printed elsewhere | exploitability printed |
-| cost | about a second of work a hand | up to `GTO_SOLVE_SECONDS` for a flop, half that for a turn or river |
+| cost | about half a second of work a hand, 2s at most | up to `GTO_SOLVE_SECONDS` for a flop, half that for a turn or river |
 
 Things that are not obvious about it:
 
@@ -125,14 +125,27 @@ this table pays for something else it is `exploit`. Otherwise the table model.
 **Acting does not wait for any of it.** `/api/act` writes the hand and its
 decisions as `pending`, with the table whole in `gto_reviews`, and answers. A
 thread marks it (model first, then again with solutions), and the page polls
-`/api/review/<token>`. Dealing the next hand loses nothing. A worker that dies
-mid-mark is covered by the next poll for that hand, or by the next hand anybody
-finishes (`rescue_one`), up to `REVIEW_TRIES`. Until then its rows say `pending`,
-which no statistic counts.
+`/api/review/<token>`. Until it is marked its rows say `pending`, which no
+statistic counts.
+
+**`gto_reviews` is the queue, and each worker has one thread taking from it**
+(`_mark_one`). It was a thread per hand, each holding a database connection while
+it waited, and fifteen waiting hands stopped every request for eight seconds. So:
+
+- **No connection is held while anything is computed.** Every database step is
+  its own `app_context`.
+- A job is taken by one conditional UPDATE that writes a fresh `owner`. **No
+  owner is waiting its turn and is never stale**; an owner that has not touched
+  the row for `REVIEW_STALE` is dead, and any worker takes it over, `REVIEW_TRIES`
+  times. Only the owner may write, and never to a job that is `done`.
+- Everything waiting is priced before anything is solved. Players take turns, and
+  a hand `SOLVE_BEHIND` hands old is not solved at all: its prices stand.
+- `priced_json` carries the prices to the solving, so they do not move when the
+  solution lands.
 
 **Flops usually go to the player's own browser.** A 200bb flop between wide
-ranges needs 150 to 460MB even with one bet size, which is more than the server
-may take. `/api/review/<token>/spots` sends the question, `static/js/solve.js`
+ranges needs 100 to 400MB even with one bet size, which is mostly more than the
+server may take. `/api/review/<token>/spots` sends the question, `static/js/solve.js`
 answers it with the WebAssembly solver and draws the line, marked as solved in
 your browser. It starts by itself on a computer and by a button on a phone. **The
 answer has no way back**: there is no route to send it to, because a number a
@@ -144,9 +157,19 @@ restarts. After touching `query.cc`, `price.h`, `model.h` or the solver's
 headers run `solver/build.sh release`; a test fails if the committed file was
 built from other sources. `solver/build.sh` alone builds one for this machine,
 which wins if present. `GTO_SOLVE_SECONDS=0` turns solving off and keeps the
-prices; `GTO_SOLVER_BIN=/nonexistent` turns all of it off. `GTO_SOLVE_MB` (300),
+prices; `GTO_SOLVER_BIN=/nonexistent` turns all of it off. `GTO_SOLVE_MB` (150),
 `GTO_SOLVE_THREADS` (1) and a lock file bound it: one solve at a time across all
-three workers, at nice 10.
+three workers, at nice 10. **`GTO_SOLVE_MB` is the whole process**, held by
+`RLIMIT_AS`: at 300 it used to peak at 354, because only the tables were counted.
+Pricing is not under the lock, so up to three of those (about 25MB each) can run
+beside it.
+
+**The size used is always in the tree, or there is no solution.** `force_allin`
+turned a bet of 1% of the pot into a shove, with a shove's value, whenever the
+stack was short of the pot. `spots._sizes` now lowers it to spare every size
+used, his and yours. If a size is still more than a tenth and half a big blind
+out (`spots.strayed`, and the same in `solve.js`), that decision and everything
+after it in the hand keep only their price.
 
 ## The seven things that are not obvious
 

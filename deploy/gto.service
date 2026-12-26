@@ -14,6 +14,15 @@
 # GTO_SOLVE_SECONDS=0 to stop solving. With no working binary the marking is
 # what it was before there was one.
 #
+# GTO_SOLVE_MB (150) is a ceiling on that whole process, held by the kernel. If
+# the box runs short anyway the solver is the one to lose, and OOMPolicy=continue
+# below is what keeps that to one unsolved hand: the default for a service is to
+# stop all of it when any child is killed for memory.
+#
+# **This file is installed by hand.** The deploy does not touch systemd, so a
+# change here does nothing until it is copied to /etc/systemd/system/ with the
+# {{...}} filled in, followed by `systemctl daemon-reload` and a restart.
+#
 # It needs its own virtualenv at {{APP_DIR}}/gto/venv and its own .env at
 # {{APP_DIR}}/gto/.env - share TTR's SECRET_KEY and point DATABASE_URL at the
 # shared SQLite file, so one cgovind.com account sits down at all five services.
@@ -34,6 +43,7 @@ EnvironmentFile={{APP_DIR}}/gto/.env
 ExecStart={{APP_DIR}}/gto/venv/bin/gunicorn -w 3 --timeout 60 --bind 127.0.0.1:5006 app:app
 Restart=always
 RestartSec=3
+OOMPolicy=continue
 StandardOutput=journal
 StandardError=journal
 

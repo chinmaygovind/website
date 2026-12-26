@@ -36,8 +36,10 @@ PLACES = (
 
 #: What one solve may spend. ``GTO_SOLVE_SECONDS=0`` switches solving off and
 #: leaves the pricing against the bots, which costs a fraction of a second.
+#: ``SOLVE_MB`` is a ceiling on the whole process, not on the solver's tables:
+#: ``gtoprice`` counts everything first and has the kernel hold it to the number.
 SOLVE_SECONDS = float(os.environ.get("GTO_SOLVE_SECONDS", 5))
-SOLVE_MB = float(os.environ.get("GTO_SOLVE_MB", 300))
+SOLVE_MB = float(os.environ.get("GTO_SOLVE_MB", 150))
 SOLVE_THREADS = int(os.environ.get("GTO_SOLVE_THREADS", 1))
 #: How long a hand waits for somebody else's solve before going without.
 LOCK_SECONDS = float(os.environ.get("GTO_SOLVE_WAIT", 40))

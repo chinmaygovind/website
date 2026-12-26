@@ -819,7 +819,7 @@ def _table_note(m, street):
         if street == "preflop":
             how += ("None of them looks at how big a raise before the flop is, so "
                     "the rollout cannot tell a good size there from a bad one. ")
-    return (how + "Folding is zero. The bounty is counted on both sides: yours "
+    return (how.rstrip() + " Folding is zero. The bounty is counted on both sides: yours "
             "if you win the pot, and your share of theirs if somebody else does.")
 
 
@@ -1034,7 +1034,8 @@ def _model_verdict(d, m, call_bb=None):
                                "folding by enough to matter.", None)
         return ("correct", f"Fine. {did.capitalize()} was worth {about}"
                            f"{mine.ev:+.2f}bb{if_so}, and nothing beats it by "
-                           f"enough to matter.", None)
+                           + ("enough to matter." if gap < SIZING_FLOOR else
+                              "more than the estimate can tell."), None)
     if mine.kind == "fold":
         return _fold_verdict(d, m, call_bb)
     if d.street == "preflop":
@@ -1069,7 +1070,7 @@ def _solved_verdict(d, s, m):
             return ("exploit",
                     f"Equilibrium has nothing against {did}. Against this table "
                     f"{won} was worth {m.loss:.2f}bb more, so there was a read to "
-                    f"take: it is only there while they play like this.", m.loss)
+                    f"take: it is only there while they play like this.", None)
         often = s.mine["hand"]
         if MIXED_FLOOR <= often < CORRECT_FLOOR:
             return ("mixed", f"Fine - equilibrium plays this hand more than one way "
@@ -1081,7 +1082,7 @@ def _solved_verdict(d, s, m):
     if m.loss <= max(SIZING_FLOOR, 2 * m.error) and m.mine.ev > 0:
         return ("exploit",
                 f"Equilibrium gives up {s.loss:.2f}bb by {did}. Against this table "
-                f"nothing was worth more, so it is a read rather than a mistake, "
+                f"nothing was worth much more, so it is a read rather than a mistake, "
                 f"and it is only as good as the read.", None)
     b = s.best
     return ("thin" if s.loss < SIZING_ERROR else "error",

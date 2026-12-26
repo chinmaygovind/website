@@ -27,8 +27,10 @@ tendencies are the interesting part and they are not private; the people are.
 
 import json
 import os
+import math
 import random
 import threading
+import time
 import uuid
 from datetime import datetime, timedelta
 
@@ -40,6 +42,7 @@ from flask import (
 
 import bots
 import coach as coach_module
+import native
 import price
 import profiles
 import review as review_module
@@ -161,9 +164,9 @@ def save_prefs(user, incoming):
         if isinstance(default, bool):
             settings[key] = bool(value)
         elif isinstance(default, int):
-            settings[key] = max(0, int(value))
+            settings[key] = max(0, chips(value))
         elif isinstance(default, float):
-            settings[key] = float(value)
+            settings[key] = number(value)
         elif isinstance(default, dict) and isinstance(value, dict):
             settings[key] = value
     settings["sb"] = max(1, min(100_000, settings["sb"]))
@@ -346,6 +349,41 @@ def healthz():
 # ------------------------------------------------------------------ api
 
 
+def asked():
+    """The JSON object in the request. Nothing is ``{}``; anything else is a 400."""
+    body = request.get_json(silent=True)
+    if body is None:
+        return {}
+    if not isinstance(body, dict):
+        abort(refuse("the body should be an object"))
+    return body
+
+
+def chips(value):
+    """A whole number out of the request, 0 if it was left out, or a 400."""
+    return int(number(value))
+
+
+def number(value):
+    if value is None or value == "":
+        return 0.0
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        abort(refuse("that is not a number"))
+    try:
+        value = float(value)
+        if not math.isfinite(value) or abs(value) > 1e12:
+            raise ValueError(value)
+    except (ValueError, OverflowError):
+        abort(refuse("that is not a number"))
+    return value
+
+
+def refuse(why):
+    out = jsonify({"error": why})
+    out.status_code = 400
+    return out
+
+
 @app.route("/api/state")
 def api_state():
     user = current_user()
@@ -371,15 +409,15 @@ def api_act():
     if not t.hand or t.hand.complete:
         return jsonify({"error": "no hand in progress"}), 409
 
-    body = request.get_json(silent=True) or {}
+    body = asked()
     action = {"action": body.get("action")}
     legal = {a["action"]: a for a in t.hand.legal_actions()}
-    if action["action"] not in legal:
+    if not isinstance(action["action"], str) or action["action"] not in legal:
         return jsonify({"error": "not a legal action"}), 400
     if action["action"] == "call":
         action["amount"] = legal["call"]["amount"]
     if action["action"] in ("bet", "raise"):
-        want = int(body.get("to") or 0)
+        want = chips(body.get("to"))
         action["to"] = max(legal[action["action"]]["min"],
                            min(legal[action["action"]]["max"], want))
 
@@ -391,8 +429,7 @@ def api_act():
     job = record_hand(user, row, t) if finished else None
     store(row, t)
     if job:
-        start_review(job)
-        rescue_one(job)
+        start_review()
     return jsonify({
         "events": events,
         "state": view(t, prefs, user, reveal=finished, row=row),
@@ -405,17 +442,16 @@ def api_act():
 def api_review(token):
     """The marks for a hand, as far as they have got.
 
-    Asking is also what rescues a job whose worker was restarted halfway: a row
-    nobody has moved for ``REVIEW_STALE`` is taken over by whoever is asked.
+    Asking also makes sure this worker's marking thread is up. After a restart
+    nobody else might, and it is what finds a hand its last owner died with.
     The numbers beside the table come along, because the marks just changed them.
     """
     job = GtoReview.query.filter_by(token=token).first()
     if not job:
         abort(404)
-    if job.status != "done" and (
-            datetime.utcnow() - (job.touched_at or datetime.utcnow())
-            > REVIEW_STALE):
-        start_review(job)
+    if job.status != "done":
+        start_review()
+        db.session.refresh(job)
     user = current_user()
     row = table_row(user)
     out = {"status": job.status, "marks": job.marks}
@@ -455,8 +491,7 @@ def solver_file(name):
 def api_rebuy():
     user = current_user()
     row, t, prefs = load_table(user)
-    body = request.get_json(silent=True) or {}
-    amount = int(body.get("amount") or t.buyin)
+    amount = chips(asked().get("amount")) or t.buyin
     t.rebuy(max(t.bb * 10, min(t.buyin * 5, amount)))
     store(row, t)
     return jsonify(view(t, prefs, user, row=row))
@@ -508,7 +543,7 @@ def api_prefs():
         return jsonify(load_prefs(user))
     if not user:
         return jsonify({"error": "sign in to keep settings"}), 401
-    settings = save_prefs(user, request.get_json(silent=True) or {})
+    settings = save_prefs(user, asked())
     # Stakes and seat count only take effect at a fresh sit-down, so the table
     # is torn down rather than mutated underneath a hand in progress.
     row = table_row(user)
@@ -550,7 +585,7 @@ def api_presence():
     user = current_user()
     if not user:
         return jsonify({"ok": True})
-    where = str((request.get_json(silent=True) or {}).get("where", ""))[:20]
+    where = str(asked().get("where", ""))[:20]
     visits.seen(db, user.id, "gto", PRESENCE_WHERE.get(where))
     return jsonify({"ok": True})
 
@@ -728,8 +763,7 @@ def api_coach():
     if request.method == "GET":
         want = request.args.get("hand", type=int)
     else:
-        want = (request.get_json(silent=True) or {}).get("hand")
-        want = int(want) if want else None
+        want = chips(asked().get("hand"))
     if not want:
         return jsonify({"error": "which hand?"}), 400
 
@@ -828,13 +862,18 @@ def api_coach_usage():
 
 # --------------------------------------------------------- the record
 
-#: How long a marking may go without moving before somebody else picks it up.
-#: Longer than the longest thing it does between two touches, which is waiting
-#: for the solving slot and then solving three streets.
+#: How long a marking somebody has **taken** may go without moving before it is
+#: given to somebody else. Longer than the longest thing done between two
+#: touches, which is solving one street. A hand that is only waiting its turn is
+#: never stale, however long the queue.
 REVIEW_STALE = timedelta(seconds=float(os.environ.get("GTO_REVIEW_STALE", 90)))
 
-#: A hand that has defeated this many workers is left marked as far as it got.
+#: A hand that has defeated this many attempts is left marked as far as it got.
 REVIEW_TRIES = 3
+
+#: How many hands a player may have finished since before a hand of his is not
+#: worth solving any more. Its marks against the table stand.
+SOLVE_BEHIND = int(os.environ.get("GTO_SOLVE_BEHIND", 3))
 
 
 def record_hand(user, row, t):
@@ -900,90 +939,227 @@ def record_hand(user, row, t):
     return job
 
 
-def start_review(job):
-    """Hand the job to a thread. Safe to call twice: the second finds it taken."""
-    job.touched_at = datetime.utcnow()
-    job.tries = (job.tries or 0) + 1
-    if job.tries > REVIEW_TRIES:
-        job.status = "done"
-        db.session.commit()
-        return
-    db.session.commit()
+# ---- the queue
+#
+# ``gto_reviews`` is a queue, and each worker has **one** thread that takes from
+# it. It used to be a thread per hand, each holding a database connection while
+# it waited for a lock: fifteen hands in, every connection there was belonged to
+# a queue and ordinary requests stood still for eight seconds. So here nothing
+# is held while anything is computed. A job is read out, the connection goes
+# back, and the answer is written in a transaction of its own.
+
+_wake = threading.Event()
+_marker = None
+_marker_lock = threading.Lock()
+#: ``session_id -> when`` this worker last served it, for taking turns.
+_served = {}
+
+
+def start_review():
+    """There is something in the queue. The thread is made on first use."""
+    global _marker
     if os.environ.get("GTO_REVIEW_INLINE"):
-        _review_work(job.id)
+        while _mark_one():
+            pass
         return
-    threading.Thread(target=_review_run, args=(job.id,), name="review",
-                     daemon=True).start()
+    with _marker_lock:
+        if _marker is None or not _marker.is_alive():
+            _marker = threading.Thread(target=_mark_forever, name="marker",
+                                       daemon=True)
+            _marker.start()
+    _wake.set()
 
 
-def rescue_one(job):
-    """Pick up one marking a restart left behind, whoever it belongs to.
+def _mark_forever():
+    """Take jobs until there are none, then look again now and then.
 
-    A deploy kills the threads, and the player it happened to has usually dealt
-    on by then, so nobody would ever ask for that hand again.
+    Looking again is what finds the hands another worker is too busy for, and the
+    ones a worker had when it was killed. It stops once it is not ``_marker``,
+    which is how a test puts it away.
     """
-    left = (GtoReview.query.filter(GtoReview.status != "done",
-                                   GtoReview.id != job.id,
-                                   GtoReview.touched_at
-                                   < datetime.utcnow() - REVIEW_STALE)
-            .order_by(GtoReview.id).first())
-    if left:
-        start_review(left)
-
-
-#: One pricing at a time in each worker, so folding fast queues work rather than
-#: running all of it at once. Solving has its own lock, across every worker.
-_pricing = threading.Lock()
-
-
-def _review_run(job_id):
-    with app.app_context():
+    while _marker is threading.current_thread():
+        wait = 5.0
         try:
-            _review_work(job_id)
+            if _mark_one():
+                continue
+            with app.app_context():
+                if (db.session.query(GtoReview.id)
+                        .filter(GtoReview.status.in_(("pending", "solving")))
+                        .first()):
+                    wait = 0.5
         except Exception:                                   # pragma: no cover
-            db.session.rollback()
-            app.logger.exception("marking a hand failed")
-        finally:
-            db.session.remove()
+            app.logger.exception("the marking queue stumbled")
+        _wake.wait(wait)
+        _wake.clear()
 
 
-def _review_work(job_id):
-    """Mark one hand: against this table first, then with whatever solves."""
-    job = db.session.get(GtoReview, job_id)
-    if not job or job.status == "done" or not job.table_json:
-        return
+def _mark_one():
+    """One step for one hand. ``False`` if there was nothing to do.
+
+    Every waiting hand is priced against the table before any is solved: a price
+    is half a second and is most of what the player is waiting for, a solution is
+    ten seconds of it. One worker solves at a time, so the others keep pricing.
+    """
+    job = _claim("pending")
+    if job:
+        _attempt(job, _price_job)
+        return True
+    with native.one_at_a_time(0) as mine:
+        job = _claim("solving") if mine else None
+        if job:
+            _attempt(job, _solve_job)
+            return True
+    return False
+
+
+class _Job:
+    """A claimed row, copied out so that no connection is held for it."""
+
+    def __init__(self, row, owner):
+        self.id, self.owner = row.id, owner
+        self.session_id = row.session_id
+        self.table_json, self.priced_json = row.table_json, row.priced_json
+
+
+class _Lost(Exception):
+    """Somebody else has the job now."""
+
+
+def _claim(status):
+    """Take one job that is in ``status``, or ``None``.
+
+    The taking is a single conditional UPDATE, so however many workers want a row
+    one of them gets it. **Players take turns**: each one's next job is a
+    candidate, and the one this worker served longest ago goes first, so somebody
+    folding twenty hands a minute waits behind himself and not in front of
+    everybody else.
+    """
+    with app.app_context():
+        free = db.or_(GtoReview.owner.is_(None),
+                      GtoReview.touched_at < datetime.utcnow() - REVIEW_STALE)
+        waiting = (db.session.query(GtoReview.id, GtoReview.session_id,
+                                    GtoReview.tries)
+                   .filter(GtoReview.status == status, free)
+                   .order_by(GtoReview.id).all())
+        if status == "solving":
+            waiting.reverse()       # the hand he is looking at, not the one before
+        first = {}
+        for row in waiting:
+            if status == "solving" and _moved_on(row):
+                _settle(row.id, status, free)
+            elif (row.tries or 0) >= REVIEW_TRIES:
+                _settle(row.id, status, free)
+            else:
+                first.setdefault(row.session_id, row)
+        for row in sorted(first.values(),
+                          key=lambda r: (_served.get(r.session_id, 0.0), r.id)):
+            owner = uuid.uuid4().hex
+            got = (GtoReview.query.filter(GtoReview.id == row.id,
+                                          GtoReview.status == status, free)
+                   .update({"owner": owner, "touched_at": datetime.utcnow(),
+                            "tries": (row.tries or 0) + 1},
+                           synchronize_session=False))
+            db.session.commit()
+            if got:
+                if len(_served) > 2000:
+                    _served.clear()
+                _served[row.session_id] = time.monotonic()
+                return _Job(db.session.get(GtoReview, row.id), owner)
+    return None
+
+
+def _moved_on(row):
+    """Whether this player has finished several hands since this one."""
+    return (GtoReview.query.filter(GtoReview.session_id == row.session_id,
+                                   GtoReview.id > row.id)
+            .count() >= SOLVE_BEHIND)
+
+
+def _settle(job_id, status, free):
+    """Leave a job as it stands: solved is not coming, or it keeps failing."""
+    (GtoReview.query.filter(GtoReview.id == job_id, GtoReview.status == status, free)
+     .update({"status": "done", "owner": None, "priced_json": ""},
+             synchronize_session=False))
+    db.session.commit()
+
+
+def _still_mine(job, values):
+    """Write to the row, if this is still the thread that has it."""
+    return (GtoReview.query.filter(GtoReview.id == job.id,
+                                   GtoReview.owner == job.owner,
+                                   GtoReview.status != "done")
+            .update(dict(values, touched_at=datetime.utcnow()),
+                    synchronize_session=False))
+
+
+def _touch(job):
+    with app.app_context():
+        mine = _still_mine(job, {})
+        db.session.commit()
+    if not mine:
+        raise _Lost()
+
+
+def _attempt(job, work):
+    try:
+        work(job)
+    except _Lost:
+        app.logger.warning("review %s was taken over", job.id)
+    except Exception:
+        app.logger.exception("marking a hand failed")
+        with app.app_context():
+            _still_mine(job, {"owner": None})       # for another go, up to a point
+            db.session.commit()
+
+
+def _price_job(job):
+    """Mark one hand against this table."""
     t = table_module.Table.from_dict(json.loads(job.table_json))
-    with _pricing:
-        hand = price.price_hand(t)
-        marks = review_module.review_hand(
-            t, rng=random.Random(), hand=hand,
-            iters=int(os.environ.get("GTO_REVIEW_ITERS", 2500)))
+    hand = price.price_hand(t)
+    marks = review_module.review_hand(
+        t, rng=random.Random(), hand=hand,
+        iters=int(os.environ.get("GTO_REVIEW_ITERS", 2500)))
     more = price.solvable(t, hand)
-    _write_marks(job, marks, "solving" if more else "done")
-    if more:
-        price.solve_hand(t, hand)
-        _write_marks(job, review_module.review_hand(t, hand=hand), "done")
+    _write_marks(job, marks, "solving" if more else "done",
+                 price.pack(t, hand) if more else "")
 
 
-def _write_marks(job, marks, status):
+def _solve_job(job):
+    """Mark it again with whatever solves. Runs with the solving slot held."""
+    t = table_module.Table.from_dict(json.loads(job.table_json))
+    hand = price.unpack(t, job.priced_json) or price.price_hand(t)
+    price.solve_hand(t, hand, held=True, beat=lambda: _touch(job))
+    _write_marks(job, review_module.review_hand(t, hand=hand), "done")
+
+
+def _write_marks(job, marks, status, priced=""):
     """Fill in the rows ``record_hand`` left open, in the order it wrote them.
 
     The ids go to the page so that "ask Claude" on a mark can name the decision
     it is about, and ``n`` is the number the coach judges that spot by: the
     drawer shows the marks in this order and the answer comes back keyed on it,
     so the two line up without either end having to guess.
+
+    **Only the owner writes, and never to a job that is done**, which is what
+    keeps a job from going backwards and a late duplicate from undoing better
+    marks. The row goes first, so that everything after it is in the same
+    transaction as having been allowed to.
     """
-    rows = (GtoDecision.query.filter_by(hand_id=job.hand_id)
-            .order_by(GtoDecision.id).all())
-    out = []
-    for i, (m, r) in enumerate(zip(marks, rows), 1):
-        r.verdict, r.loss_bb, r.headline = m.verdict, m.loss_bb, m.headline
-        r.lines_json = json.dumps([x.to_dict() for x in m.lines])
-        out.append(dict(m.to_dict(), decision_id=r.id, hand_id=job.hand_id, n=i))
-    job.marks_json = json.dumps(out)
-    job.status = status
-    job.touched_at = datetime.utcnow()
-    db.session.commit()
+    with app.app_context():
+        if not _still_mine(job, {"status": status, "owner": None, "tries": 0,
+                                 "priced_json": priced}):
+            db.session.rollback()
+            raise _Lost()
+        row = db.session.get(GtoReview, job.id)
+        rows = (GtoDecision.query.filter_by(hand_id=row.hand_id)
+                .order_by(GtoDecision.id).all())
+        out = []
+        for i, (m, r) in enumerate(zip(marks, rows), 1):
+            r.verdict, r.loss_bb, r.headline = m.verdict, m.loss_bb, m.headline
+            r.lines_json = json.dumps([x.to_dict() for x in m.lines])
+            out.append(dict(m.to_dict(), decision_id=r.id, hand_id=row.hand_id, n=i))
+        row.marks_json = json.dumps(out)
+        db.session.commit()
 
 
 def _sole_opponent(d):

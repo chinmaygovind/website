@@ -31,12 +31,18 @@ The first takes a fraction of a second and the second several, so they are asked
 for separately: ``price_hand`` and then ``solve_hand``.
 """
 
+import contextlib
+import json
+
 import native
 import spots
 from cards import card_str
 
 #: Past this share of the pot a solve has not settled enough to mark anybody by.
 WORST_EXPLOIT = 4.0
+
+#: Why there is no solution once the hand has left the solver's tree.
+STRAYED = "a bet in it was not a size the solver had, nor close to one"
 
 
 class Move:
@@ -135,6 +141,12 @@ def price_hand(table, **settings):
         native.log.exception("could not write the hand down")
         return None
     raw = native.run("table", request, timeout=30) if request else None
+    return _hand(table, raw)
+
+
+def _hand(table, raw):
+    """``Hand`` out of what ``gtoprice table`` printed."""
+    decisions = [d for d in table.decisions if d.action is not None]
     if raw is None or len(raw["decisions"]) != len(decisions):
         return None
     models = []
@@ -146,22 +158,44 @@ def price_hand(table, **settings):
     return Hand(models, raw)
 
 
-def solve_hand(table, hand, seconds=None, mb=None, wait=None):
+def pack(table, hand):
+    """The pricing as text, for ``unpack`` to pick up in another process.
+
+    Solving is a second job and may be somebody else's. Pricing the hand again
+    there would cost as much as it did here, and come out a little different.
+    """
+    foes = {s.street: str(s.foe) for s in spots.heads_up_streets(table)}
+    raw = dict(hand.raw, streets=[
+        dict(x, ranges={k: v for k, v in x["ranges"].items()
+                        if k == foes.get(spots.STREETS[x["street"]])})
+        for x in hand.raw["streets"]])
+    return json.dumps(raw)
+
+
+def unpack(table, text):
+    return _hand(table, json.loads(text)) if text else None
+
+
+def solve_hand(table, hand, seconds=None, mb=None, wait=None, beat=None, held=False):
     """Fill in ``hand.solved`` wherever a street can be solved. ``True`` if any was.
 
     Holds the one solving slot for the whole hand, so two people finishing at
-    once are answered one after the other rather than both slowly.
+    once are answered one after the other rather than both slowly. ``beat`` is
+    called before each street, for whoever is watching that this is still alive.
+    ``held`` says the caller has the solving slot already.
     """
     if not solvable(table, hand):
         return False
     streets = [s for s in spots.heads_up_streets(table) if s.decisions]
-    with native.one_at_a_time(wait) as mine:
+    with (contextlib.nullcontext(True) if held
+          else native.one_at_a_time(wait)) as mine:
         if not mine:
             for s in streets:
                 _refuse(table, hand, s, "the solver was busy with somebody else's hand")
             return False
         return _solve_streets(table, hand, spots.heads_up_streets(table),
-                              seconds or native.SOLVE_SECONDS, mb or native.SOLVE_MB)
+                              seconds or native.SOLVE_SECONDS, mb or native.SOLVE_MB,
+                              beat or (lambda: None))
 
 
 def solvable(table, hand):
@@ -219,12 +253,13 @@ def _positions(table, st):
     return [i for i, d in enumerate(decisions) if d.street == st.street]
 
 
-def _solve_streets(table, hand, streets, seconds, mb):
+def _solve_streets(table, hand, streets, seconds, mb, beat):
     at = {spots.STREETS[x["street"]]: x["ranges"] for x in hand.raw["streets"]}
     mine, assumed = spots.hero_range(table)
     ours, carried, surprise, any_ = None, None, None, False
     name = {s.foe: table.seat_names[s.foe] for s in streets}
     for st in streets:
+        beat()
         if carried is None:
             theirs = at.get(st.street, {}).get(str(st.foe))
             if not theirs:
@@ -250,16 +285,26 @@ def _solve_streets(table, hand, streets, seconds, mb):
             _refuse(table, hand, st, "the solver could not answer for it")
             continue
         if answer.get("too_big"):
-            _refuse(table, hand, st, "it needs %dMB even with the fewest bet sizes, "
-                    "and %dMB is what this server can spare"
-                    % (answer["mb"], answer["cap"]))
+            _refuse(table, hand, st,
+                    "even with the fewest bet sizes it is too much to work out in "
+                    "the time" if answer.get("slow") else
+                    "it needs %dMB even with the fewest bet sizes, and %dMB is what "
+                    "this server can spare" % (answer["mb"], answer["cap"]))
             continue
+        lost = next((k for k, (s, (_seat, _kind, to))
+                     in enumerate(zip(answer["steps"], st.actions))
+                     if spots.strayed(s["off"], min(to, st.stack), table.bb)), None)
         if answer["exploit_pct"] <= WORST_EXPLOIT:
-            _read(table, hand, st, answer, texts, said, surprise)
-            any_ = True
+            any_ = _read(table, hand, st, answer, texts, said, surprise, lost) or any_
         else:
             _refuse(table, hand, st, "%.0f seconds only got it to %.1f%% of the pot"
                     % (answer["seconds"], answer["exploit_pct"]))
+        if lost is not None:
+            # From here on the solver was in another hand, so nothing after it
+            # may be read off it, nor any later street started from it.
+            for after in streets[streets.index(st) + 1:]:
+                _refuse(table, hand, after, STRAYED)
+            break
         if answer.get("ranges"):
             a, b = answer["ranges"]
             hero = table.seat_names.index(table.hero)
@@ -280,13 +325,19 @@ def _hero_first(table, hero, foe):
     return (hero - b - 1) % n < (foe - b - 1) % n
 
 
-def _read(table, hand, st, answer, texts, said, surprise):
+def _read(table, hand, st, answer, texts, said, surprise, lost=None):
+    """Fill in what the solution says, up to step ``lost``. ``True`` if anything."""
     plan = _Plan(st.pot, menu_words(texts[answer["tree"]], st.street), said, surprise)
     where = _positions(table, st)
+    any_ = False
     for i, k in zip(where, st.decisions):
-        if k < len(answer["steps"]) and "hand" in answer["steps"][k]:
+        if lost is not None and k >= lost:
+            hand.refused[i] = STRAYED
+        elif k < len(answer["steps"]) and "hand" in answer["steps"][k]:
             hand.solved[i] = Solved(answer["steps"][k], answer, plan, table.bb,
                                     st.actions[k])
+            any_ = True
+    return any_
 
 
 def menu_words(text, street):

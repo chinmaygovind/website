@@ -100,6 +100,19 @@ struct Table {
   }
 };
 
+// Every holding's score on a board, dead ones left out. With no flush in reach only the two ranks matter, so a hundred
+// or so looks do for a thousand hands: `ent` says which look each hand shares, `sc` what it came to.
+struct Scores {
+  int m = 0, k = 0, sc[1326]; uint16_t id[1326], ent[1326];
+  void make(const int* b, int n, unsigned long long dead) {
+    int su[4] = {0}, c[7]; for (int i = 0; i < n; i++) dead |= 1ull << b[i], su[b[i] & 3]++, c[i] = b[i]; int16_t memo[169]; memset(memo, -1, sizeof memo); m = k = 0;
+    for (int i = 0; i < 1326; i++) {
+      int x = PT.a[i], y = PT.b[i]; if (dead >> x & 1 || dead >> y & 1) continue; int s = x & 3, z = y & 3; bool fl = s == z ? su[s] >= 3 : su[s] >= 4 || su[z] >= 4; int16_t& q = memo[(x >> 2) * 13 + (y >> 2)]; int e;
+      if (fl || q < 0) { c[n] = x; c[n + 1] = y; e = k++; sc[e] = EV7(c, n + 2); if (!fl) q = (int16_t)e; } else e = q;
+      id[m] = (uint16_t)i; ent[m++] = (uint16_t)e;
+    }
+  }
+};
 // ---- a board, read for every holding at once (texture.py) --------------------
 struct Read {
   int len = 0; int bd[5]; float lg[1326]; uint8_t outs[1326]; float wet = 0;  // lg: log of the share of other holdings beaten
@@ -107,9 +120,10 @@ struct Read {
   void make(const int* board, int n) {
     len = n; bool dead[52] = {0}; int su[4] = {0}, bm = 0, cnt[13] = {0};
     for (int i = 0; i < n; i++) { bd[i] = board[i]; dead[bd[i]] = true; su[bd[i] & 3]++; bm |= 1 << (bd[i] >> 2); cnt[bd[i] >> 2]++; }
-    static thread_local std::pair<int, int> v[1326]; int m = 0; int c[7]; for (int i = 0; i < n; i++) c[i] = bd[i];
-    for (int i = 0; i < 1326; i++) { lg[i] = -70; outs[i] = 0; if (dead[PT.a[i]] || dead[PT.b[i]]) continue; c[n] = PT.a[i]; c[n + 1] = PT.b[i]; v[m++] = {EV7(c, n + 2), i}; }
-    std::sort(v, v + m); int C[52] = {0}, E[52], u = 52 - n, tot = u * (u - 1) / 2 - (2 * u - 3);
+    static thread_local std::pair<int, int> v[1326]; static thread_local Scores S; S.make(bd, n, 0); int m = S.m, by[1326], at[1327] = {0}; for (int i = 0; i < 1326; i++) lg[i] = -70, outs[i] = 0;
+    for (int i = 0; i < S.k; i++) by[i] = i;
+    std::sort(by, by + S.k, [&](int x, int y) { return S.sc[x] < S.sc[y]; }); int cl[1326], g = -1, was = -1; for (int i = 0; i < S.k; i++) { if (S.sc[by[i]] != was) g++, was = S.sc[by[i]]; cl[by[i]] = g; }  // equal hands, one class
+    for (int i = 0; i < m; i++) at[cl[S.ent[i]] + 1]++; for (int i = 0; i <= g; i++) at[i + 1] += at[i]; for (int i = 0; i < m; i++) v[at[cl[S.ent[i]]]++] = {S.sc[S.ent[i]], S.id[i]}; int C[52] = {0}, E[52], u = 52 - n, tot = u * (u - 1) / 2 - (2 * u - 3);
     for (int i = 0; i < m;) {
       int j = i; memset(E, 0, sizeof E); while (j < m && v[j].first == v[i].first) { E[PT.a[v[j].second]]++; E[PT.b[v[j].second]]++; j++; }
       for (int k = i; k < j; k++) { int h = v[k].second, a = PT.a[h], b = PT.b[h]; double below = i - C[a] - C[b], eq = (j - i) - E[a] - E[b] + 1, s = (below + eq / 2) / tot; lg[h] = s > 0 ? (float)log(s) : -70.f; }

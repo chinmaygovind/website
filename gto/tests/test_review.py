@@ -594,3 +594,39 @@ def test_exact_is_said_of_nothing_that_was_dealt_out():
             exact = method == "best" and street != "flop"
             assert ("exact" in said) == exact, (street, method)
             assert ("stimate" in said) != exact, (street, method)
+
+
+def test_what_the_marks_say_is_true():
+    """Three sentences that were not: "nothing was worth more" beside something
+    worth more, a read with a cost in red, and two sentences run together."""
+    import price
+    d = decision("KsQh", street="turn", node=None, board=parse("Kd7c2s9h"),
+                 action="call", to_call=25, pot=50)
+    d.bb_chips = 25
+    step = {"off": 0, "took": 0, "actions": [["call", 25, 0.5], ["fold", 0, 0.5]],
+            "hand": [[0.0, -25.0], [1.0, 0.0]]}
+    answer = {"exploit_pct": 0.1, "seconds": 1}
+    s = price.Solved(step, answer, price._Plan(50, "", "", None), 25, None)
+    m = _Priced([("fold", 0, 0), ("call", 0, 2.0), ("raise", 75, 2.2)], "call",
+                method="best", se=0.0)
+    verdict, headline, loss = review._solved_verdict(d, s, m)
+    assert verdict == "exploit" and loss is None
+    assert "nothing was worth much more" in headline
+    # Fine in equilibrium, and this table paid three big blinds for another line.
+    step = dict(step, hand=[[1.0, 25.0], [0.0, 0.0]])
+    s = price.Solved(step, answer, price._Plan(50, "", "", None), 25, None)
+    m = _Priced([("fold", 0, 0), ("call", 0, 2.0), ("raise", 75, 5.0)], "call",
+                method="best", se=0.0)
+    verdict, headline, loss = review._solved_verdict(d, s, m)
+    assert verdict == "exploit" and loss is None and "3.00bb more" in headline
+    for method in ("best", "play"):
+        for street in ("preflop", "flop", "turn"):
+            note = review._table_note(_Priced([("fold", 0, 0)], "fold", method=method),
+                                      street)
+            assert " Folding is zero" in note and "  " not in note
+    # A gap the dealing cannot resolve is not the same as a gap too small to mind.
+    d = decision("4c2h", node=None, action="call", to_call=50, pot=200)
+    d.bb_chips = 25
+    m = _Priced([("fold", 0, 0), ("call", 0, -2.6)], "call", method="play", se=1.4)
+    verdict, headline, _ = review._model_verdict(d, m)
+    assert verdict == "correct" and "more than the estimate can tell" in headline

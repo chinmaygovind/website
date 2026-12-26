@@ -9,6 +9,10 @@
 #include <iostream>
 #include <sstream>
 #include <array>
+#include <malloc.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <unistd.h>
 #include "solver.h"
 #include "price.h"
 using price::Game; using price::Move; using price::Vec;
@@ -37,7 +41,7 @@ static string holding(int i) { return cardStr(PT.a[i]) + cardStr(PT.b[i]); }
 static void rangeText(const Vec& w) { float m = 0; for (float x : w) m = std::max(m, x); bool first = true; putchar('"'); for (int i = 0; i < 1326; i++) if (w[i] > m * 1e-4f) { printf("%s%s:%.4g", first ? "" : ",", holding(i).c_str(), w[i] / m); first = false; } putchar('"'); }
 
 static int cmdTable() {
-  Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 1500}, {"each", 8}, {"time", .8}, {"walk", 1}, {"turns", 47}, {"rivers", 10}, {"best", 1}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
+  Game g; vector<std::array<int, 3>> acts; std::map<string, double> opt{{"boards", 1500}, {"each", 8}, {"time", .5}, {"walk", .7}, {"turns", 47}, {"rivers", 10}, {"best", 1}, {"seed", 1}}; readTable(std::cin, g, acts, opt); g.rng.seed((unsigned long long)opt["seed"]);
   Table t = g.start; vector<Vec> r(6), think; int full[5] = {-1, -1, -1, -1, -1}; for (int i = 0; i < 5; i++) full[i] = i < (int)g.board.size() ? g.board[i] : -1;
   uint16_t all[1326]; for (int i = 0; i < 1326; i++) all[i] = i;
   for (int i = 0; i < t.n; i++) if (g.bot[i].on) { r[i].assign(1326, 1); for (int j = 0; j < 1326; j++) for (int c : g.hc) if (PT.a[j] == c || PT.b[j] == c) r[i][j] = 0; }
@@ -95,26 +99,43 @@ static void strategyAt(Solver& s, int node, vector<vector<float>>& q) {
   const auto& N = s.T.n[node]; const Solver::Board& b = s.B[0][0]; int p = N.pl, na = (int)N.ch.size(), n = b.pm[p]; q.assign(na, vector<float>(n)); vector<vf> x(na); const uint16_t* Q = b.Q + s.offset(0, b, p, s.at[node]);
   for (int j = 0; j < n; j += W) { Solver::match(Q, na, j, x.data()); for (int a = 0; a < na; a++) for (int k = 0; k < W; k++) q[a][j + k] = x[a][k]; }
 }
+// The memory limit is on the whole process and is kept twice over. A spot is taken only if everything it will touch fits,
+// counted before it is allocated; and then the kernel is told the same number, so that if the count is ever wrong the
+// allocation fails here, and the next smaller menu is tried, rather than the box running out.
+static double statm(int field) { long v[2] = {0, 0}; if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", v, v + 1) != 2) v[0] = v[1] = 0; fclose(f); } return (double)v[field] * (double)sysconf(_SC_PAGESIZE) / 1e6; }
+static void ceiling(double mb) { rlimit r; if (getrlimit(RLIMIT_AS, &r)) return; rlim_t want = (rlim_t)(mb * 1e6); r.rlim_cur = r.rlim_max == RLIM_INFINITY ? want : std::min(want, r.rlim_max); setrlimit(RLIMIT_AS, &r); }
+struct Footprint { double touch = 0, idle = 0; };  // what the solver's own blocks will use, and address space it reserves around them and never touches
+static Footprint footprint(const Solver& z, int threads) {
+  Footprint f; auto block = [&](double bytes) { double whole = ceil((bytes + 64) / (2 << 20)) * (2 << 20) + (2 << 20); f.touch += bytes / 1e6; f.idle += (whole - bytes) / 1e6; };
+  block(z.blockEntries(0, z.B[0][0]) * 4. + 128); if (z.D) for (auto& b : z.B[1]) { double e = (double)z.blockEntries(1, b); for (int k = 0; k < b.nkid; k++) e += (double)z.blockEntries(2, z.B[2][b.kid0 + k]); block(e * 4 + 128); }
+  for (int i = 0; i < threads; i++) block((double)z.scratchBytes); f.idle += 80. * (threads - 1); return f;  // a thread's stack and heap are reserved whole
+}
 static int cmdSolve() {
-  string text, line; vector<string> spots; double target = .5, limit = 6, mb = 300, rate = 22, last = 45; int threads = 1, hero = 0, hc[2] = {-1, -1}; vector<std::pair<string, int>> steps; bool head = true;
+  prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0);  // whole huge pages for each of fifty boards came to 100MB that held nothing
+  string text, line; vector<string> spots; double target = .5, limit = 6, mb = 150, rate = 22, last = 45; int threads = 1, hero = 0, hc[2] = {-1, -1}; vector<std::pair<string, int>> steps; bool head = true;
   while (std::getline(std::cin, line)) {  // several spots, richest first, each ended by a line of ---; then the question
     if (line == "---") { spots.push_back(text); text.clear(); continue; } In in(line); string k; if (!(in >> k)) continue;
     if (k == "ask") { head = false; continue; } if (head) { text += line + "\n"; continue; }
     if (k == "hero") { string c; in >> hero >> c; auto v = parseCards(c); hc[0] = std::max(v[0], v[1]); hc[1] = std::min(v[0], v[1]); }
     else if (k == "do") { string a; int to = 0; in >> a >> to; steps.push_back({a, to}); } else if (k == "target") in >> target; else if (k == "time") in >> limit; else if (k == "mb") in >> mb; else if (k == "rate") in >> rate; else if (k == "threads") in >> threads; else fail("unknown question: " + line);
   }
-  double t0 = now(); std::unique_ptr<Solver> S; int pick = -1; double small = 1e18, cap = std::min(mb, last * limit * threads);
-  for (size_t i = 0; i < spots.size() && pick < 0; i++) { Solver z(spots[i], 1, false); double m = z.bytes() / 1e6; small = std::min(small, m); if (m <= (i + 1 < spots.size() ? std::min(mb, rate * limit * threads) : cap)) pick = (int)i; }
-  if (pick < 0) { printf("{\"too_big\":true,\"mb\":%.0f,\"cap\":%.0f}\n", small, cap); return 0; }
-  S.reset(new Solver(spots[pick], threads)); Solver& s = *S; double ex = 1e9; int next = 10; double t1 = now(); auto work = [&] { timespec c; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); return (c.tv_sec + c.tv_nsec * 1e-9) / threads; };  // seconds of work, with a stop on the wall so a busy box still answers
+  double t0 = now(); std::unique_ptr<Solver> S; int pick = -1; double small = 1e18; bool slow = false;
+  double room = mb + 80. * (threads - 1); ceiling(mb);  // measuring a tree is under the limit too: one that cannot even be laid out does not fit
+  for (size_t i = 0; i < spots.size() && pick < 0; i++) try {
+    double all; Footprint f; { malloc_trim(0); Solver z(spots[i], 1, false); double m = z.bytes() / 1e6; f = footprint(z, threads); all = statm(1) + f.touch + 4; small = std::min(small, all); if (all > mb) continue; if (m > (i + 1 < spots.size() ? rate : last) * limit * threads) { slow = true; continue; } }
+    malloc_trim(0); ceiling(mb + f.idle); S.reset(new Solver(spots[i], threads)); S->step(); pick = (int)i;
+  } catch (std::bad_alloc&) { S.reset(); ceiling(room); } catch (std::runtime_error& e) { if (string(e.what()) != "out of memory") throw; S.reset(); ceiling(room); }
+  if (pick < 0) { printf("{\"too_big\":true,\"slow\":%s,\"mb\":%.0f,\"cap\":%.0f}\n", slow && small <= mb ? "true" : "false", small, mb); return 0; }
+  Solver& s = *S; double ex = 1e9; int next = 10; double t1 = now(); auto work = [&] { timespec c; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c); return (c.tv_sec + c.tv_nsec * 1e-9) / threads; };  // seconds of work, with a stop on the wall so a busy box still answers
   while (true) { s.step(); bool end = work() > limit || now() - t1 > 4 * limit; if (s.iter < next && !end) continue; ex = s.exploit(); if (ex <= target || end) break; next = (int)(s.iter * 1.5) + 1; }
-  printf("{\"tree\":%d,\"exploit_pct\":%.3f,\"iters\":%d,\"mb\":%.0f,\"steps\":[", pick, ex, s.iter, s.bytes() / 1e6);
+  printf("{\"tree\":%d,\"exploit_pct\":%.3f,\"iters\":%d,\"mb\":%.0f,\"steps\":[", pick, ex, s.iter, statm(1));
   const Solver::Board& b = s.B[0][0]; vector<float> r[2]; for (int p = 0; p < 2; p++) { r[p].assign(b.pm[p], 0); for (int j = 0; j < b.m[p]; j++) r[p][j] = s.H[p][b.ord[p][j]].w; }
   int node = 0; bool ended = false;
   for (size_t k = 0; k < steps.size() && !ended; k++) {
     const auto& N = s.T.n[node]; if (N.kind != ACT) fail("the line goes on after the street has ended"); int p = N.pl, na = (int)N.ch.size(), pick2 = -1; bool up = steps[k].first == "bet" || steps[k].first == "raise"; double off = 1e18;
     for (int a = 0; a < na; a++) { bool u = N.name[a] != "fold" && N.name[a] != "check" && N.name[a] != "call"; if (up != u) continue; double d = up ? std::abs(N.to[a] - steps[k].second) : N.name[a] == steps[k].first ? 0 : 1e18; if (d < off) off = d, pick2 = a; }
-    if (pick2 < 0) { if (up) for (int a = 0; a < na; a++) if (N.name[a] == "call" || N.name[a] == "check") pick2 = a; if (pick2 < 0) fail("no such action in the tree: " + steps[k].first); }
+    if (pick2 < 0) { if (up) for (int a = 0; a < na; a++) if (N.name[a] == "call" || N.name[a] == "check") pick2 = a, off = std::max(0, steps[k].second - N.to[a]);  // all in for no more than the bet is a call
+      if (pick2 < 0) fail("no such action in the tree: " + steps[k].first); }
     vector<vector<float>> q; strategyAt(s, node, q); vector<double> f(na); double tot = 0; for (int j = 0; j < b.m[p]; j++) { tot += r[p][j]; for (int a = 0; a < na; a++) f[a] += r[p][j] * q[a][j]; }
     printf("%s{\"player\":%d,\"took\":%d,\"off\":%.0f,\"actions\":[", k ? "," : "", p, pick2, off > 1e17 ? -1 : off); for (int a = 0; a < na; a++) printf("%s[\"%s\",%d,%.4f]", a ? "," : "", N.name[a].c_str(), N.to[a], tot > 0 ? f[a] / tot : 0); printf("]");
     if (p == hero) {
@@ -150,6 +171,6 @@ static int cmdDeal() {  // whole hands from the deal, hero included, for the rea
   return 0;
 }
 int main(int c, char** v) try {
-  string k = c > 1 ? v[1] : ""; if (k == "table") return cmdTable(); if (k == "solve") return cmdSolve(); if (k == "probe") return cmdProbe(); if (k == "deal") return cmdDeal(); if (k == "version") { printf("gtoprice 1\n"); return 0; }
+  string k = c > 1 ? v[1] : ""; if (k == "table") { ceiling(150); return cmdTable(); } if (k == "solve") return cmdSolve(); if (k == "probe") return cmdProbe(); if (k == "deal") return cmdDeal(); if (k == "version") { printf("gtoprice 1\n"); return 0; }
   fprintf(stderr, "usage: gtoprice table|solve|probe|deal|version < request\n"); return 2;
 } catch (std::exception& e) { fprintf(stderr, "gtoprice: %s\n", e.what()); return 1; }

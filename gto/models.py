@@ -262,6 +262,10 @@ class GtoReview(db.Model):
     street that could be solved has been. The browser asks for them by
     ``token``, which is a random string because half the people playing have no
     account to check it against.
+
+    **This table is the queue.** ``pending`` waits to be priced, ``solving``
+    waits to be solved, and a row with an ``owner`` is being worked on by the one
+    thread that knows that string. See ``app._claim``.
     """
     __tablename__ = "gto_reviews"
 
@@ -270,7 +274,7 @@ class GtoReview(db.Model):
     hand_id = db.Column(db.Integer, db.ForeignKey("gto_hands.id"), index=True,
                         nullable=True)
     user_id = db.Column(db.Integer, nullable=True)
-    session_id = db.Column(db.Integer, nullable=True)
+    session_id = db.Column(db.Integer, index=True, nullable=True)
     #: ``pending`` nothing yet, ``solving`` marked and being solved, ``done``.
     status = db.Column(db.String(10), index=True, default="pending")
     #: The table as it stood when the hand ended. Emptied when the next hand is
@@ -278,9 +282,16 @@ class GtoReview(db.Model):
     #: in the marks.
     table_json = db.Column(db.Text, default="")
     marks_json = db.Column(db.Text, default="[]")
-    #: Bumped whenever a thread takes the job or moves it on. A row that has not
-    #: moved for a while belongs to a worker that has gone away.
+    #: Who is working on it: a string made up afresh for each claim, so that a
+    #: thread that was given up on and came back cannot write over whoever
+    #: replaced it. ``None`` is waiting its turn, however long that has been.
+    owner = db.Column(db.String(40), nullable=True)
+    #: Bumped by the owner as it goes. An **owned** row that has not moved for a
+    #: while belongs to a worker that has gone away.
     touched_at = db.Column(db.DateTime, default=datetime.utcnow)
+    #: What the pricing found, kept from the first go for the second. Emptied
+    #: when the job is done.
+    priced_json = db.Column(db.Text, default="")
     tries = db.Column(db.Integer, default=0)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -459,6 +470,10 @@ _ADDED = {
     "gto_coach": [
         ("hand_id", "INTEGER"),
         ("spots_json", "TEXT"),
+    ],
+    "gto_reviews": [
+        ("owner", "VARCHAR(40)"),
+        ("priced_json", "TEXT"),
     ],
 }
 
