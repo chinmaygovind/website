@@ -2,5 +2,16 @@
   "daily": [],
   "medals": [],
   "shortcuts": [],
-  "reels": []
+  "reels": [
+    {
+      "slug": "boo",
+      "title": "BOO! (filmed on an earlier lap, 58.067)",
+      "src": "media/boo.mp4"
+    },
+    {
+      "slug": "dino",
+      "title": "Dino Park (filmed on an earlier lap, 53.412)",
+      "src": "media/dino.mp4"
+    }
+  ]
 }

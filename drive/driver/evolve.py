@@ -12,12 +12,17 @@ of a new line is always rough.
 import argparse
 import concurrent.futures as cf
 import json
+import math
 import os
 import random
 import shutil
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import tracks                                                  # noqa: E402
+
 ROUGH = 700                    # ms a freshly found line may be behind and still be worth polishing
 
 
@@ -31,6 +36,16 @@ def ms_of(path):
 
 def run(*cmd):
     return subprocess.run(["nice", "-n", "3", *map(str, cmd)], capture_output=True, text=True).stdout
+
+
+def stretches(trk, size):
+    """Launch windows along the road. A trick that starts from one particular place is one
+    drive in a million when launches are spread over a whole lap."""
+    slug = os.path.basename(trk)[:-4]
+    p = [e["p"] for e in tracks.get(slug)["line"]] if size else []
+    total = sum(math.dist(a, b) for a, b in zip(p, p[1:]))
+    n = max(1, round(total / size)) if size else 1
+    return [(total * i / n, total * (i + 1) / n if i + 1 < n else 1e9) for i in range(n)]
 
 
 def track(a, slug):
@@ -51,18 +66,22 @@ def track(a, slug):
     for r in range(a.rounds):
         old, base = ms_of(best), os.path.join(work, "base")
         shutil.copy(best, base)
-        run(cuts, "find", trk, base, os.path.join(work, "f"), "--steps", a.steps, "--seed", random.randrange(1 << 30))
-        try:
-            with open(os.path.join(work, "f.json")) as f:
-                found = json.load(f)["cuts"]
-        except (OSError, ValueError):
-            found = []
+        found = []
+        for k, (u0, u1) in enumerate(stretches(trk, a.stretch)):
+            name = os.path.join(work, "f%d" % k)
+            run(cuts, "find", trk, base, name, "--steps", a.steps, "--seed", random.randrange(1 << 30), "--from", u0, "--to", u1)
+            try:
+                with open(name + ".json") as f:
+                    found += [dict(c, stream="%s.%d.in" % (name, i)) for i, c in enumerate(json.load(f)["cuts"])]
+            except (OSError, ValueError):
+                pass
+        found.sort(key=lambda c: -c["gain_ms"])
         lines = []
         for i, c in enumerate(found[:a.top]):
             lap = os.path.join(work, "c%d" % i)
             if os.path.exists(lap):
                 os.remove(lap)
-            run(cuts, "done", trk, os.path.join(work, "f.%d.in" % i), base, lap, "--steps", 20000000)
+            run(cuts, "done", trk, c["stream"], base, lap, "--steps", 20000000)
             if ms_of(lap) < old + ROUGH:
                 lines.append((ms_of(lap), lap, c))
         for ms, lap, c in sorted(lines, key=lambda x: x[0])[:2]:
@@ -88,6 +107,7 @@ def main():
     p.add_argument("--rounds", type=int, default=1)
     p.add_argument("--secs", type=int, default=60)
     p.add_argument("--steps", type=int, default=60000000)
+    p.add_argument("--stretch", type=float, default=0, help="search the lap in windows of this many units")
     p.add_argument("--top", type=int, default=4)
     p.add_argument("--W", type=int, default=2500)
     p.add_argument("--bin", default=os.path.join(HERE, "build"))

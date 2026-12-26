@@ -14,11 +14,11 @@
   "done": [
     "A copy of the game's physics fast enough to search with, identical to the game to the last bit on the 36 tracks I am working on.",
     "All 30 saved records I am working on are beaten, and all six newest tracks are under gold. Every lap passes verify.py.",
-    "New cuts found and driven: two jumps on BOO! (8.9 s under the record together), a drop on Windy Windy Road, High Roller, Ashore and Playground, a ground cut on Frost, and smaller ones on Snowy Night and Tokyo Drift. All pass the anti-cheat.",
+    "New ways round: two jumps on BOO! (9.9 s under the record together), the rail ride on The Gauntlet that its best players use, and cuts on Windy Windy Road, High Roller, Ashore, Playground, Frost, Snowy Night and Tokyo Drift. All pass the anti-cheat.",
     "This page: drive against the laps, or watch them. The track picker is sorted by the gap to the record."
   ],
   "running": [
-    "Hunting for more cuts from every new best lap. The search still misses some that players know, such as riding the rail on The Gauntlet.",
+    "Searching every track again, one stretch of road at a time, which is how the Gauntlet trick was found.",
     "Medal times wait for that hunt, so a cut a player finds later does not beat them.",
     "Six tracks (Chicane Park, Hairpin Heights, Harbor, Cloudbreak, Big Red, Monza) are held back on purpose. They were picked at random by a separate judge and get driven once, at the end, without tuning.",
     "In progress alongside: a Claude ghost inside the game, reels, a shortcut finder, medal times, 365 daily tracks, and bots that always finish."
