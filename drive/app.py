@@ -32,7 +32,7 @@ from models import (db, User, DriveStats, DriveTime, DriveStart, DriveRunCheck,
                     DriveGarage, DrivePrefs,
                     DriveCheatFlag, DriveUserTrack, DriveSave,
                     DriveDailyTime, DriveDailyReport, DriveDailyLap,
-                    DriveUnfinishedLap)
+                    DriveUnfinishedLap, DriveRefusedLap)
 import portal as portal_mod
 import tracks as tracks_mod
 import tuning
@@ -2782,8 +2782,42 @@ def _drop_unfinished():
     n = (DriveUnfinishedLap.query
          .filter(DriveUnfinishedLap.day < daily_date() - timedelta(days=UNFINISHED_DAYS))
          .delete(synchronize_session=False))
+    (DriveRefusedLap.query
+     .filter(DriveRefusedLap.at < datetime.utcnow() - timedelta(days=REFUSED_DAYS))
+     .delete(synchronize_session=False))
     db.session.commit()
     return n
+
+
+# How long a refused lap is kept, and the most one day of them may take up. A
+# refusal is a few tens of kilobytes and there were about seven a day.
+REFUSED_DAYS = 90
+REFUSED_DAY_BYTES = 20 * 1000 * 1000
+
+
+def _refuse_lap(track, data, why):
+    """Log a lap the board will not take and keep it, guests' too. Commits."""
+    user, time_ms, splits, frames = (get_current_user(), data.get("time_ms"),
+                                     data.get("splits") or [], data.get("ghost"))
+    app.logger.warning("lap refused: %s %r by %s: %s", track["slug"], time_ms,
+                       user.id if user else "a guest", why)
+    if (visits.is_crawler(request.headers.get("User-Agent")) or type(time_ms) is not int
+            or not 0 < time_ms <= 3600 * 1000 or not runcheck.drawable(frames)
+            or not isinstance(splits, list) or len(splits) > 100
+            or not all(type(s) is int for s in splits)):
+        return
+    used = (db.session.query(db.func.sum(DriveRefusedLap.size))
+            .filter(DriveRefusedLap.at > datetime.utcnow() - timedelta(days=1)).scalar() or 0)
+    if used > REFUSED_DAY_BYTES:
+        return
+    ev = _verify_payload(data)
+    ghost, evidence = runcheck.pack_ghost(frames), runcheck.pack_verify(*ev) if ev else None
+    db.session.add(DriveRefusedLap(
+        user_id=user.id if user else None, track=track["slug"], time_ms=time_ms,
+        splits_json=json_mod.dumps(splits), ghost=ghost, evidence=evidence, reason=why[:200],
+        livery_json=json_mod.dumps(_livery_for(user)) if user else None,
+        size=len(ghost) + len(evidence or "")))
+    db.session.commit()
 
 
 @app.route("/api/unfinished", methods=["POST"])
@@ -3038,6 +3072,7 @@ def api_run():
     ghost_frames = data.get("ghost")
     ok, why = runcheck.validate(track, time_ms, splits, ghost_frames)
     if not ok:
+        _refuse_lap(track, data, why)
         return jsonify({"ok": False, "error": why}), 400
 
     medal = runcheck.medal_for(track, time_ms)
@@ -3101,6 +3136,7 @@ def api_run():
             # two get the same answer. `pending.js` drops a 4xx, which is right:
             # a lap kept from before this existed can never grow an input stream.
             db.session.commit()          # the attempt still counted
+            _refuse_lap(track, data, "no evidence sent for a lap near the top")
             return jsonify({"ok": False, "error": "This lap is quick enough to be "
                             "checked, and your game did not send what it is checked "
                             "from. Reload the page and it will."}), 400

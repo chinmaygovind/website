@@ -708,3 +708,22 @@ def test_a_gate_stops_at_its_wall():
     assert runcheck._crossings(gate, past(8.0), 14, wide) == [1]
     assert tracks_mod.get("gauntlet")["wide_gates"]
     assert not tracks_mod.get("sunrise")["wide_gates"]
+
+
+def test_a_gate_is_judged_where_the_car_crosses_it():
+    """The game looks every rendered frame and a ghost holds fifteen a second:
+    judged on whole frames, honest laps that clipped a kerb were refused."""
+    gate = {"kind": "cp", "gi": 1, "p": [0.0, 0.0, 0.0], "f": [0.0, 0.0, 1.0],
+            "r": [1.0, 0.0, 0.0], "hw": 6.0, "si": 0}
+    pads = (2.5, 2.5)
+    assert runcheck._crossings(gate, [[7.0, 0.5, -1.0], [9.5, 0.5, 1.0]], 5, pads) == [1]
+    assert runcheck._crossings(gate, [[0.0, 6.0, -1.5], [0.0, 3.0, 1.5]], 5, pads) == [1]
+    assert runcheck._crossings(gate, [[8.0, 0.5, -1.0], [10.5, 0.5, 1.0]], 5, pads) == []
+    down = [[0.0, 9.0, -6.0], [0.0, 6.0, -3.0]]          # drops in at the flag
+    assert runcheck._ends_at(gate, down, 5, pads)
+    assert not runcheck._ends_at(gate, [[0.0, 9.0, -9.0], [0.0, 9.0, -6.0]], 5, pads)
+
+
+def test_one_frame_may_hold_an_extra_step():
+    """A frame is stamped by the clock and the car moves by the step."""
+    assert runcheck.FRAME_CEIL > runcheck.T.MAX_SPEED * 1.7 * 9 / 8

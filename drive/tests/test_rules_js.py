@@ -1853,3 +1853,21 @@ def test_todays_daily_keeps_its_own_ghost_setting():
     ctx.eval("rememberPref(ghostKey('daily-9'), 'off');")
     assert ctx.eval("storedGhostMode('daily-9')") == "off"
     assert ctx.eval("storedGhostMode('sunrise')") == "wr"
+
+
+def test_a_ghost_never_blends_across_a_respawn():
+    """A sample landing on the frame a fall puts the car back was a pose halfway
+    to the gate, and the server refused the lap as a teleport."""
+    import json
+    import quickjs
+    src = open(os.path.join(os.path.dirname(GAME_JS), "course.js")).read()
+    at = src.index("  _recordGhost(")
+    body = src[at:src.index("\n  }\n", at) + 4]
+    ctx = quickjs.Context()
+    ctx.eval("const GHOST_HZ = 15, RESPAWN_BIT = 4; class R { %s }" % body)
+    out = json.loads(ctx.eval("""
+      const r = new R(), q = {x: 0, y: 0, z: 0, w: 1};
+      Object.assign(r, {ghost: [], _ghostN: 1, time: 60, _prevPose: null});
+      r._recordGhost({x: 0, y: -40, z: 0}, q, 4, 0); r.time = 76;
+      r._recordGhost({x: 90, y: 0, z: 0}, q, 0, 0); JSON.stringify(r.ghost)"""))
+    assert [f[:3] + [f[7]] for f in out] == [[0, -40, 0, 4]]

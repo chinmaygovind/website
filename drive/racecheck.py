@@ -417,7 +417,7 @@ def scan_race(track, frames, hz):
         median = speeds[len(speeds) // 2]
         if median > runcheck.MEDIAN_SPEED_CEIL:
             out.append("median speed %.0f over a whole race" % median)
-        if speeds[-1] > runcheck.SPEED_CEIL:
+        if speeds[-1] > runcheck.FRAME_CEIL:
             out.append("touched %.0f units/s" % speeds[-1])
     if track and runcheck.leaves_course(track, [f for f in frames
                                                 if not (len(f) > 7 and int(f[7]) & FLAG_RESPAWN)]):

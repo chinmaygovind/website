@@ -61,6 +61,12 @@ MAX_GHOST_FRAMES = GHOST_HZ * 60 * 6      # six minutes is beyond any track
 # is 15Hz with positions on a 1cm grid, so a frame pair can read slightly high.
 SPEED_CEIL = T.MAX_SPEED * 1.75
 
+# What one frame alone may read. A frame is stamped by the clock and the car
+# moves by the step, so a frame can hold nine steps and not eight. Without this
+# the fastest honest laps sat at 87.3 of 87.5 and others were refused as
+# teleports. A car that keeps this speed up fails the median below.
+FRAME_CEIL = SPEED_CEIL * 9 / 8
+
 # And a ceiling on the speed a *whole lap* can average.
 #
 # The one above is a single-frame test, which a cheat can simply sit underneath.
@@ -492,7 +498,7 @@ def validate(track, time_ms, splits, frames):
             continue
         d = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2) ** 0.5
         v = d / dt
-        if v > SPEED_CEIL:
+        if v > FRAME_CEIL:
             return False, "replay contains a teleport"
         speeds.append(v)
     # A chord across a corner understates the distance travelled and never
@@ -610,26 +616,47 @@ def _within_gate(gate, f, ceil, pads=(GATE_SIDE_PAD, GATE_SIDE_PAD)):
             and GATE_FLOOR < dy < ceil)
 
 
+GATE_SLACK = 0.15       # a chord between two frames cuts inside the real arc
+
+
+def _at_gate(gate, a, b, ceil, pads):
+    """Is the car in the gate's mouth where the line a-b meets its plane?
+
+    The game asks this every rendered frame. Asked of whole ghost frames, a
+    fifteenth of a second either side, it refused honest laps that clipped the
+    kerb or dropped into the gate from above.
+    """
+    sa, sb = _side(gate, a), _side(gate, b)
+    u = sa / (sa - sb)
+    p = [a[i] + (b[i] - a[i]) * u for i in range(3)]
+    return _within_gate(gate, p, ceil + GATE_SLACK,
+                        [q + GATE_SLACK for q in pads])
+
+
 def _crossings(gate, frames, ceil, pads=(GATE_SIDE_PAD, GATE_SIDE_PAD)):
     """Frame indices where the replay passes through `gate`, front to back.
 
-    The side is only tracked while the car is in the gate's mouth and within
-    `GATE_NEAR` of its plane - the same restriction `Run.update` needs, and for
-    the same reason: a gate's plane is infinite, so a car crossing it somewhere
-    else on the track would flip the remembered side and the real pass later
-    would produce no sign change at all.
+    Both frames must be within `GATE_NEAR` of the plane: it is infinite, and a
+    respawn's jump across it is not a pass.
     """
     out = []
-    prev = None
-    for i, f in enumerate(frames):
-        s = _side(gate, f)
-        if abs(s) > GATE_NEAR or not _within_gate(gate, f, ceil, pads):
-            prev = None
-            continue
-        if prev is not None and prev < 0 <= s:
+    for i in range(1, len(frames)):
+        a, b = frames[i - 1], frames[i]
+        if (-GATE_NEAR <= _side(gate, a) < 0 <= _side(gate, b) <= GATE_NEAR
+                and not _respawning(a) and _at_gate(gate, a, b, ceil, pads)):
             out.append(i)
-        prev = s
     return out
+
+
+def _ends_at(fin, frames, ceil, pads):
+    """The last frame is on the approach, so carry it on to the line."""
+    a, b = frames[-2], frames[-1]
+    if abs(_side(fin, b)) > GATE_NEAR:
+        return False
+    if _within_gate(fin, b, ceil, pads):
+        return True
+    on = [b[i] + (b[i] - a[i]) * 1.5 for i in range(3)]     # a frame and a half
+    return _side(fin, b) < 0 <= _side(fin, on) and _at_gate(fin, b, on, ceil, pads)
 
 
 def follows_the_track(track, time_ms, splits, frames):
@@ -667,9 +694,7 @@ def follows_the_track(track, time_ms, splits, frames):
     # there is never a frame on the far side to make a sign change out of.
     # Requiring a crossing here rejected 76 of the 82 honest laps on the board.
     if fin is not None:
-        last = frames[-1]
-        if (not _within_gate(fin, last, ceil, _pads(track, fin))
-                or abs(_side(fin, last)) > GATE_NEAR):
+        if not _ends_at(fin, frames, ceil, _pads(track, fin)):
             return False, "the replay does not end at the finish"
 
     # --- and it stayed on the course ---------------------------------------

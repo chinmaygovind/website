@@ -196,6 +196,7 @@ export class Course {
 // server sorts and the gap this car measures are about different laps.
 const LAP_WRAP = 0.75;
 const GATE_SIDE_PAD = 2.5;
+const RESPAWN_BIT = 4;      // `FLAG.RESPAWN` in physics.js
 
 export class Run {
   /**
@@ -531,8 +532,12 @@ export class Run {
       if (!prev || want >= t || t <= prev.t) {
         this.ghost.push(cur.slice());
       } else {
-        const u = Math.max(0, Math.min(1, (want - prev.t) / (t - prev.t)));
         const p = prev.f;
+        // A respawn is a jump, so nothing is blended across it: a pose halfway
+        // between the fall and the gate is a place the car never was, and
+        // `runcheck` refused the lap for it.
+        const back = (p[7] & RESPAWN_BIT) && !(cur[7] & RESPAWN_BIT);
+        const u = back ? 0 : Math.max(0, Math.min(1, (want - prev.t) / (t - prev.t)));
         // Quaternions are lerped, not slerped: 1/15s of yaw is a few degrees,
         // and playback normalises anyway. The sign fix matters more than the
         // arc does - without it a quaternion that flipped sign between samples

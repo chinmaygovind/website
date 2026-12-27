@@ -890,6 +890,31 @@ class DriveUnfinishedLap(db.Model):
     user = db.relationship("User", lazy="select")
 
 
+class DriveRefusedLap(db.Model):
+    """A finished lap `/api/run` refused, whole: to see why, and to put it back if
+    the check was the thing that was wrong. `tools/refused_laps.py` reads these.
+
+    Kept for `REFUSED_DAYS`. A lap the verifier failed is not here: it is already
+    a `drive_run_checks` row.
+    """
+    __tablename__ = "drive_refused_laps"
+
+    id          = db.Column(db.Integer, primary_key=True)
+    user_id     = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    track       = db.Column(db.String(32), nullable=False)
+    time_ms     = db.Column(db.Integer, nullable=False)
+    splits_json = db.Column(db.Text, default="[]")
+    ghost       = db.Column(db.Text, nullable=False)
+    evidence    = db.Column(db.Text, nullable=True)     # runcheck.pack_verify
+    livery_json = db.Column(db.Text, nullable=True)
+    reason      = db.Column(db.String(200))
+    size        = db.Column(db.Integer, nullable=False)
+    at          = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    restored_at = db.Column(db.DateTime, nullable=True)
+
+    user = db.relationship("User", lazy="select")
+
+
 class DriveDailyReport(db.Model):
     """A finished daily whose report has gone to Discord, so a restart after
     midnight does not post it twice. Written by `_maybe_daily_report`."""

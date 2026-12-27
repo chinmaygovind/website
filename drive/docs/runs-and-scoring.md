@@ -277,6 +277,25 @@ verifier was the only thing refusing these laps, and only by accident: its
 input stream carries no T, so its replay drifts. That still protects the top 3
 against a modified client.
 
+**A refused lap is kept** in `drive_refused_laps` for 90 days, guests' too, with its replay, its evidence and the
+reason. `tools/refused_laps.py` lists them with what today's check says, and `--restore ID` queues one as if it had
+just been driven, dated the day it was.
+
+**Three ways honest laps were refused with a 400, all fixed in Dec 2026.** nginx
+logged about 90 in two weeks, and nothing said why, so `/api/run` now logs
+`lap refused:` with the reason (`journalctl -u drive | grep "lap refused"`).
+
+- *Checkpoints and the finish were judged on whole ghost frames.* The game looks
+  every rendered frame, so a car that clipped the kerb on Daily 81's first
+  checkpoint, or dropped onto Daily 83's flag, was in the gate for the game and
+  outside it a frame either side. `_at_gate` judges the point where the car
+  meets the plane, and `_ends_at` carries the last frame on to the line.
+- *A ghost sample that landed on the frame a fall ends* was blended halfway
+  between the fall and the gate, which reads as a teleport. `_recordGhost` does
+  not blend across a respawn.
+- *`SPEED_CEIL` is 2.5 over the car's own cap*, and one frame can hold nine steps
+  and not eight. `FRAME_CEIL` is what one frame may read.
+
 ## The lap is re-driven on the server
 
 *(This section replaces `drive/VERIFICATION-PLAN.md`, which was the working plan
