@@ -423,10 +423,7 @@ def env():
 
 def _pose(A, code, pid, sid="s1", **fields):
     A._sid_room[sid] = (code, pid)
-    with A.app.test_request_context():
-        from flask import request
-        request.sid = sid
-        A.on_pose(dict({"p": [0.0, 0.0, 0.0], "q": [0, 0, 0, 1], "v": [0, 0, 0],
+    A.on_pose(sid, dict({"p": [0.0, 0.0, 0.0], "q": [0, 0, 0, 1], "v": [0, 0, 0],
                         "prog": 0.0, "cp": 0, "flags": 0}, **fields))
 
 

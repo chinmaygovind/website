@@ -5587,8 +5587,13 @@ def on_clock(data=None):
         _note_upstream(_car(r, ent[1]), (data or {}).get("rtt"))
 
 
-@socketio.on("pose")
-def on_pose(data=None):
+# **Registered on the server underneath, not with `@socketio.on`.** That wrapper
+# builds a Flask request and re-verifies the session cookie for every event, and
+# at thirty poses a second per car that was 45% of the worker against 5% spent in
+# here. So there is no `request` or `session` in this handler, and an app context
+# only where it touches the database.
+@socketio.server.on("pose", namespace="/")
+def on_pose(sid, data=None):
     """A car's own report of where it is. Client-authoritative, but not unquestioned.
 
     Client-authoritative is right for a car in a race ticking at 30Hz - there is
@@ -5608,7 +5613,7 @@ def on_pose(data=None):
     frame on a bad connection costs nothing, which it must, because this runs
     while somebody is mid-corner.
     """
-    ent = _sid_room.get(request.sid)
+    ent = _sid_room.get(sid)
     if not ent or not data:
         return
     code, pid = ent
@@ -5617,6 +5622,9 @@ def on_pose(data=None):
         return
     c = _car(r, pid)
     w = _watch(r, pid)
+    if r.get("trk") is None:            # the one query, and only on a miss
+        with app.app_context():
+            _hot_track(r)
     track = _hot_track(r)
     now = _now_ms()
 

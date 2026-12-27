@@ -371,11 +371,24 @@ def test_a_reset_forgets_the_cars_that_left_but_keeps_the_ones_here(env):
 def _pose(A, code, pid, sid="sid1", **fields):
     """Drive the real handler, which reads its player off the socket id."""
     A._sid_room[sid] = (code, pid)
-    with A.app.test_request_context():
-        from flask import request
-        request.sid = sid
-        A.on_pose(dict({"p": [1.0, 2.0, 3.0], "q": [0, 0, 0, 1], "v": [0, 0, -40],
+    A.on_pose(sid, dict({"p": [1.0, 2.0, 3.0], "q": [0, 0, 0, 1], "v": [0, 0, -40],
                         "prog": 12.5, "cp": 2, "flags": 0}, **fields))
+
+
+def test_a_pose_off_the_wire_reaches_the_car_without_a_flask_request(env, monkeypatch):
+    """Thirty a second per car, and building a request for each one was 45% of
+    the worker. Back on `@socketio.on` this still works, only half as many
+    people can race - so the wrapper is what is refused here."""
+    A = env
+    r = _room(A)
+    _add_car(A, r, "a")
+    ws = A.socketio.test_client(A.app)
+    sid = A.socketio.server.manager.sid_from_eio_sid(ws.eio_sid, "/")
+    A._sid_room[sid] = ("TEST", "a")
+    monkeypatch.setattr(A.socketio, "_handle_event", lambda *a, **k: pytest.fail("built a request"))
+    ws.emit("pose", {"p": [1.0, 2.0, 3.0], "q": [0, 0, 0, 1], "v": [0, 0, -40],
+                     "prog": 0.0, "cp": 0, "flags": 0})
+    assert r["cars"]["a"]["p"] == [1.0, 2.0, 3.0]
 
 
 def test_the_snapshot_carries_how_full_a_cars_tow_is(env):
