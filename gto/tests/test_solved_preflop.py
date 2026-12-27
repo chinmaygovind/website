@@ -158,28 +158,64 @@ def test_each_file_is_held_once():
     assert sp._data.cache_info().currsize == 1
 
 
+@needs_charts
+@pytest.mark.parametrize("seats, solved", [(6, 200.0), (5, 200.0), (5, 100.0)])
+def test_no_two_actions_share_a_name(seats, solved):
+    """A call of 15.1312 was once a raise over a bet written as 15.13: the chart lost
+    its call, and folding and calling hands were judged by what a raise was worth."""
+    if not sp.available(seats, solved):
+        pytest.skip("no such charts")
+    for state, charts in sp._data(seats, solved)["states"].items():
+        for key, raw in charts.items():
+            assert len(set(raw["a"])) == len(raw["a"]), (state, key)
+            if key.startswith("vs_"):
+                assert "call" in raw["a"], (state, key)
+
+
+def test_every_depth_belongs_to_one_solve_or_none():
+    got = {x: sp.solved_for(x) for x in (0, 69.9, 70, 100, 139.9, 140, 200, 300, 300.1)}
+    assert got == {0: None, 69.9: None, 70: 100.0, 100: 100.0, 139.9: 100.0,
+                   140: 200.0, 200: 200.0, 300: 200.0, 300.1: None}
+
+
+@needs_charts
+def test_a_missing_depth_is_not_answered_by_the_other_one(monkeypatch):
+    for seats in (5, 6):
+        monkeypatch.setattr(sp, "PATH5_100", "/nonexistent")
+        sp._data.cache_clear(), sp._decoded.cache_clear()
+        try:
+            assert sp.lookup(("rfi",), "CO", seats=seats, depth_bb=100) is None
+            assert sp.lookup(("rfi",), "CO", seats=seats, depth_bb=200) is not None
+        finally:
+            monkeypatch.undo()
+            sp._data.cache_clear(), sp._decoded.cache_clear()
+
+
 # ------------------------------------------------------------- five seats
 
 FIVE = ranges.POSITIONS[5]
 needs_five = pytest.mark.skipif(not sp.available(5), reason="charts5.json is missing or still a draft")
 
 
-def five_charted(state):
+def five_charted(state, depth=200):
     out = [(("rfi",), s) for s in FIVE]
     for i, a in enumerate(FIVE):
         for b in FIVE[i + 1:]:
             out += [(("vs_rfi", a), b), (("vs_3bet", b), a)]
     kw = {} if state == "base" else {"bounty": True, "streaker": state[:-2], "streak": 1}
-    return [(node, hero, sp.lookup(node, hero, seats=5, **kw)) for node, hero in out]
+    return [(node, hero, sp.lookup(node, hero, seats=5, depth_bb=depth, **kw))
+            for node, hero in out]
 
 
-@needs_five
+@pytest.mark.parametrize("depth", [200, 100])
 @pytest.mark.parametrize("state", ["base"] + [f"{s}:1" for s in FIVE])
-def test_the_five_seat_charts_have_the_shape_poker_forces(state):
-    found = [(n, h, c) for n, h, c in five_charted(state) if c is not None]
+def test_the_five_seat_charts_have_the_shape_poker_forces(state, depth):
+    if state not in sp.states(5, float(depth)):
+        pytest.skip("no such charts")
+    found = [(n, h, c) for n, h, c in five_charted(state, depth) if c is not None]
     assert len(found) >= (25 if state == "base" else 20)
     for node, hero, chart in found:
-        assert chart.confidence == "heuristic" and "five" in chart.notes[0]
+        assert chart.confidence == "heuristic" and f"five seats, {depth}bb" in chart.notes[0]
         for cls in ranges.CLASSES:
             f = chart.freqs(cls)
             assert sum(f.values()) == pytest.approx(1.0) and min(f.values()) >= 0

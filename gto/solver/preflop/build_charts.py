@@ -111,8 +111,11 @@ def invested(path, hero, sb):
 def pack(node, key, sb):
     inv, top = invested(node["path"], node["seat"], sb)
     up = UP[key.split("|")[0]]
-    acts = ["fold" if t < 0 else up if t > top + 1e-3 else "call" if top > inv + 1e-3 else "check"
+    # Paths are written to two decimals and sizes are not: a call of 15.1312 is no
+    # raise over "r15.13". No real raise is this small.
+    acts = ["fold" if t < 0 else up if t > top + 0.02 else "call" if top > inv + 1e-3 else "check"
             for t in node["to"]]
+    assert len(set(acts)) == len(acts), (node["path"], acts, node["to"])
     out = {
         "a": acts,
         "to": [None if t < 0 else round(t, 2) for t in node["to"]],
@@ -158,7 +161,12 @@ def main(argv):
             if checking:
                 checks.setdefault((of, key), []).append((node["to"], node["freq"]))
                 continue
-            charts[key] = pack(node, key, sb)
+            packed = pack(node, key, sb)
+            # The solver lets no more callers in than its cap. At a table they may
+            # call, so what is best without calling says nothing about them.
+            if key.startswith("vs_") and "call" not in packed["a"]:
+                continue
+            charts[key] = packed
             charts[key]["_f"] = node["freq"], node["to"], node["own"], too_close(node)
         if not checking:
             out["meta"].setdefault("runs", {}).setdefault(state, []).append(

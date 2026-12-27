@@ -159,9 +159,11 @@ Things that are not obvious about it:
   `bots.py` and that file has to follow.
 
 **Preflop marks come from the computed charts when the hand is theirs**
-(`solved_preflop.find`): five or six seats, equal blinds, 140 to 300bb that can go in,
-the exact seats and actions, and the streak as it was dealt. Each number of seats is
-its own solve in its own file (`charts.json`, `charts5.json`), and five is at the sizes
+(`solved_preflop.find`): five or six seats, equal blinds, 140 to 300bb that can go in
+(five seats: 70 to 300), the exact seats and actions, and the streak as it was dealt. Each number of seats is
+its own solve in its own file (`charts.json`, `charts5.json`), five seats under 140bb has
+another (`charts5_100bb.json`, solved at 100bb; `DEPTHS` says which file answers for
+which depth, and a pot with players from both gets neither), and five is at the sizes
 the bots raise to (2.2bb, 4.7bb, 10bb) where six is still at 2.5bb and 8 to 11bb. Otherwise `ranges.py`
 marks as it always did. Never the nearest chart. The bots, and the price of
 playing them, still read `ranges.py`.
@@ -182,7 +184,7 @@ playing them, still read `ranges.py`.
   hand. One win is 78% of decisions, two or more 18%, nobody 3%. Work on the state with
   nobody on one (`even`) helps almost no hand; it reads as if it were the usual case.
 - Five seats has no charts for two wins or more, so those hands are marked as before.
-- Costs about 16MB a worker with both files read, and under 20ms on the first lookup of each.
+- Costs about 17MB a worker with every file read, and under 20ms on the first lookup of each.
 
 **The mark comes from one place and says which.** Preflop, the chart. Then the
 solution, if there is one: inside its own accuracy is `correct` or `mixed`. If

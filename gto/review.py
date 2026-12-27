@@ -306,7 +306,7 @@ class _Computed:
         """The least an action has to give up here to be called a mistake."""
         return max(CHART_FLOOR, 2 * self.error(self.mine),
                    solved_preflop.gain(self.spot.state, self.d.position,
-                                       self.spot.seats) or 0.0)
+                                       self.spot.seats, self.spot.solved) or 0.0)
 
     def line(self):
         """What the chart says, and what it is. The name is kept off equilibrium."""
@@ -326,10 +326,11 @@ class _Computed:
         if self.own_size:
             text += f" {self.own_size}"
         seats = {5: "five", 6: "six"}[self.spot.seats]
-        note = (f"Computed for this game, {seats} seats and equal blinds at 200bb, by a "
+        note = (f"Computed for this game, {seats} seats and equal blinds at "
+                f"{self.spot.solved:g}bb, by a "
                 "program playing against itself with the play after the flop "
                 "simplified. It is a starting point and not proven to be right.")
-        if self.spot.depth_bb and abs(self.spot.depth_bb - solved_preflop.SOLVED_BB) >= 20:
+        if self.spot.depth_bb and abs(self.spot.depth_bb - self.spot.solved) >= self.spot.solved / 10:
             note += f" The most you could play for here was {self.spot.depth_bb:.0f}bb."
         if self.spot.state not in ("base", "even"):
             seat, wins = self.spot.state.split(":")
@@ -337,7 +338,8 @@ class _Computed:
             note += f" It counts the bounty, and that {who} won the last hand."
         elif self.spot.state == "even":
             note += " It counts the bounty, with nobody on a streak."
-        left = solved_preflop.gain(self.spot.state, self.d.position, self.spot.seats)
+        left = solved_preflop.gain(self.spot.state, self.d.position, self.spot.seats,
+                                   self.spot.solved)
         if left:
             note += (f" Somebody trained to beat it from this seat still won at least "
                      f"{left:.2f}bb a hand from it.")

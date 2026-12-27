@@ -1,7 +1,8 @@
 # solver/preflop/ - preflop charts for this game, by self-play
 
 Written from scratch; no other solver's source was read. The output is
-`charts.json` (six seats) and `charts5.json` (five), read by `gto/solved_preflop.py`.
+`charts.json` (six seats) and `charts5.json` (five), and
+`charts5_100bb.json` (five, 100bb), read by `gto/solved_preflop.py`.
 
 ## What it does
 
@@ -40,7 +41,9 @@ blinds, and three players after a 3-bet.
 
 `game=five` is the same game with five seats. `frac=0.6` makes every raise the bet plus
 0.6 of the pot, which is what the trainer's bots do (`Table._legalise`); without it the
-sizes are the ones in `Config`. `charts5.json` is `game=five limps=2 frac=0.6 allin=0.19`.
+sizes are the ones in `Config`. `charts5.json` is `game=five limps=2 frac=0.6 allin=0.19`,
+and `charts5_100bb.json` is that with `stack=100 allin=0.3`, so that a 5-bet to 20bb is
+still a raise and not all in.
 At the six-seat sizes the five-seat solve reproduces the six-seat one after UTG folds:
 every total checked was within about two points.
 

@@ -117,6 +117,23 @@ def test_five_seat_hands_find_five_seat_charts():
         assert got.chart is None and "2.2bb" in got.why
 
 
+@pytest.mark.skipif(not sp.available(5, 100.0), reason="no charts5_100bb.json")
+def test_a_hand_is_answered_at_its_own_depth_or_not_at_all():
+    def ask(bb, line="HJ:f CO:r2.2", pos="BTN", **stacks):
+        t = Dealt(seats=5, stacks={**{p: bb for p in SEATS[1:]}, **stacks})
+        return sp.find(*spot(line, pos, table=t))
+    for bb, solved in ((70, 100.0), (100, 100.0), (139, 100.0), (140, 200.0), (300, 200.0)):
+        got = ask(bb)
+        assert got.solved == solved and got.chart is sp._chart("base", "vs_rfi|CO|BTN", 5, solved)
+    assert ask(69) is None and ask(301) is None
+    # Two hundred deep against the blinds and a hundred against the opener: neither.
+    assert ask(200, CO=100) is None
+    for key in sp.nodes("base", 5, 100.0):
+        chart = sp._chart("base", key, 5, 100.0)
+        got = ask(100, chart.path, _hero(key))
+        assert got is not None and got.chart is chart and not got.off, key
+
+
 def _hero(key):
     kind, *rest = key.split("|")
     return {"rfi": lambda: rest[0], "limped": lambda: rest[1], "vs_rfi": lambda: rest[1],
@@ -127,7 +144,8 @@ def _hero(key):
 
 @needs_charts
 @pytest.mark.parametrize("table, line, pos", [
-    (Dealt(seats=5, stacks={p: 100 for p in SEATS[1:]}), "HJ:f CO:f", "BTN"),
+    (Dealt(seats=5, stacks={p: 60 for p in SEATS[1:]}), "HJ:f CO:f", "BTN"),
+    (Dealt(stacks={p: 100 for p in SEATS}), "UTG:f HJ:f CO:f", "BTN"),
     (Dealt(seats=5, bounty_on=True, streaks={"CO": 2}), "HJ:f CO:f", "BTN"),
     (Dealt(seats=5, sb=10), "HJ:f CO:f", "BTN"),
     (Dealt(sb=10), "UTG:f HJ:f CO:f BTN:f", "SB"),
