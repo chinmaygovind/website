@@ -2,7 +2,8 @@
 
 ``ranges.py`` moves published half-blind charts towards an equal-blind game by
 argument. This module reads ``solver/preflop/charts.json``, which was made by
-playing the game itself: six seats, both blinds one big blind, 200bb, no rake,
+playing the game itself: six seats (``charts5.json``: five), both blinds one big
+blind, 200bb, no rake,
 limping allowed, and postflop played out inside the solve on bucketed hands with
 a small menu of bet sizes. ``solver/preflop/README.md`` has the method.
 
@@ -26,7 +27,8 @@ Lookups take the same nodes as ``ranges.lookup`` and return a
 
 Differences worth knowing before wiring it in:
 
-* Charts are keyed by the exact seats, not by ``ranges``' buckets.
+* Charts are keyed by the exact seats, not by ``ranges``' buckets. Six seats and
+  five are separate solves in separate files, and neither stands in for the other.
 * ``rfi`` may contain a ``call`` action, a limp. ``ranges`` has none.
 * The small blind first in, and the big blind after it checks, have ``check``
   as the residual action and never fold.
@@ -49,11 +51,15 @@ import ranges
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "solver", "preflop", "charts.json")
+#: The five-seat game has a file of its own, solved at the sizes this table's bots
+#: really raise to. It is read the first time a five-seat hand is looked up.
+PATH5 = os.path.join(os.path.dirname(PATH), "charts5.json")
 
 METHOD = "selfplay-abstraction"
 CONFIDENCE = "heuristic"
+_WORD = {5: "five", 6: "six"}
 PROVENANCE = (
-    "Computed for this game (equal blinds, six seats, 200bb) by six-player "
+    "Computed for this game (equal blinds, {0} seats, 200bb) by {0}-player "
     "self-play with postflop simplified to hand groups and a few bet sizes. "
     "Not a proven equilibrium: none can be proven with more than two players."
 )
@@ -158,11 +164,14 @@ class SolvedStrategy(ranges.Strategy):
 DRAFT_ENV = "GTO_PREFLOP_DRAFT"
 
 
-@lru_cache(maxsize=1)
-def _data():
-    """The chart file, or None if it is missing or still a draft."""
+@lru_cache(maxsize=2)
+def _data(seats):
+    """The chart file for that many seats, or None if missing or still a draft."""
+    path = {6: PATH, 5: PATH5}.get(seats)
+    if path is None:
+        return None
     try:
-        with open(PATH) as f:
+        with open(path) as f:
             d = json.load(f)
     except FileNotFoundError:
         return None
@@ -171,19 +180,19 @@ def _data():
     return d
 
 
-def available():
-    return _data() is not None
+def available(seats=6):
+    return _data(seats) is not None
 
 
-def meta():
+def meta(seats=6):
     """Method, dates, iteration counts, measured deviation gains and limits."""
-    d = _data()
+    d = _data(seats)
     return dict(d["meta"]) if d else {}
 
 
-def states():
+def states(seats=6):
     """Every streak state there is a chart set for, ``"base"`` included."""
-    d = _data()
+    d = _data(seats)
     return sorted(d["states"]) if d else []
 
 
@@ -220,8 +229,8 @@ def key_for(node, hero, callers=(), limpers=()):
 #: A decoded chart takes a quarter of a millisecond to make again and there are 1,600
 #: of them, which each of three workers would hold. So few are kept.
 @lru_cache(maxsize=128)
-def _chart(state, key):
-    d = _data()
+def _decoded(state, key, seats):
+    d = _data(seats)
     raw = d and d["states"].get(state, {}).get(key)
     if not raw:
         return None
@@ -236,7 +245,7 @@ def _chart(state, key):
                 weights.setdefault(a, ranges.Range())[cls] = r[i] / total
     actions = {a: weights.get(a, ranges.Range()) for a in acts if a != residual}
     s = SolvedStrategy(key.replace("|", " "), CONFIDENCE, residual=residual,
-                       notes=[PROVENANCE], **actions)
+                       notes=[PROVENANCE.format(_WORD[seats])], **actions)
     if "ev" in raw:
         s.evs = {a: struct.unpack("<169h", base64.b64decode(e))
                  for a, e in zip(acts, raw["ev"])}
@@ -254,6 +263,11 @@ def _chart(state, key):
     return s
 
 
+def _chart(state, key, seats=6):
+    # Not cached itself: leaving the default out would make a second copy.
+    return _decoded(state, key, seats)
+
+
 def lookup(node, hero_pos, seats=6, depth_bb=200.0, equal_blinds=True,
            callers=(), limpers=(), streaker=None, streak=0, bounty=False):
     """The computed strategy for a preflop spot, or ``None`` if there is none.
@@ -267,7 +281,7 @@ def lookup(node, hero_pos, seats=6, depth_bb=200.0, equal_blinds=True,
     if not equal_blinds or not DEPTH_RANGE[0] <= depth_bb <= DEPTH_RANGE[1]:
         return None
     key = key_for(node, hero_pos, callers, limpers)
-    return key and _chart(_state(streaker, streak, bounty), key)
+    return key and _chart(_state(streaker, streak, bounty), key, seats)
 
 
 # ------------------------------------------------------- finding a dealt hand
@@ -297,8 +311,9 @@ class Spot:
     """
 
     def __init__(self, chart=None, why=None, state=None, off=(), depth_bb=None,
-                 rough=None):
+                 rough=None, seats=6):
         self.chart, self.why, self.state, self.rough = chart, why, state, rough
+        self.seats = seats
         #: ``[(assumed, faced)]`` in bb, where a raise in front was another size.
         self.off = list(off)
         self.depth_bb = depth_bb
@@ -358,45 +373,48 @@ def find(table, d):
     about it and still cannot mark it.
     """
     opened = getattr(table, "opened", None)
-    if d.street != "preflop" or not opened or not available():
+    n = d.seats
+    if d.street != "preflop" or not opened or n not in _WORD or not available(n):
         return None
-    if d.seats != 6 or len(table.seat_names) != 6 or table.sb != table.bb:
+    if len(table.seat_names) != n or table.sb != table.bb:
         return None
     if table.bounty_on and table.bb != BOUNTY_BB_CHIPS:
         return None
     seat = {p: i for i, p in table.positions.items()}
     names, bb = table.seat_names, table.bb
-    had = [opened["stacks"][n] / bb for n in names]
+    had = [opened["stacks"][name] / bb for name in names]
     me = seat[d.position]
     acts = [a for a in d.actions_before if a["street"] == "preflop"]
     folded = {a["seat"] for a in acts if a["action"] == "fold"}
     # What can go in: the smaller of his stack and the deepest one against him. And
     # nobody already in the pot may be short, because he is who it goes in against.
-    depth = min(had[me], max(had[i] for i in range(6) if i != me and i not in folded))
+    depth = min(had[me], max(had[i] for i in range(n) if i != me and i not in folded))
     entered = {a["seat"] for a in acts
                if a["action"] in ("call", "raise", "bet")} - folded - {me}
     if not all(DEPTH_RANGE[0] <= x <= DEPTH_RANGE[1]
                for x in [depth] + [min(had[me], had[i]) for i in entered]):
         return None
 
-    on = [(n, k) for n, k in opened["streaks"].items() if k > 0]
+    on = [(who, k) for who, k in opened["streaks"].items() if k > 0]
     if len(on) > 1:
         return None
     streaker, streak = (table.positions[names.index(on[0][0])], on[0][1]) if on else (None, 0)
     state = _state(streaker, streak, table.bounty_on)
+    if state not in states(n):
+        return None
     chart, off, far = _exact_chart(table, d, acts, bb, depth, streaker, streak)
     if table.bounty_on and streak >= ROUGH_STREAK:
         who = "You are" if streaker == d.position else f"The {streaker} is"
-        return Spot(state=state, depth_bb=depth, rough=None if far else chart, why=(
+        return Spot(seats=n, state=state, depth_bb=depth, rough=None if far else chart, why=(
             f"{who} on {streak} wins in a row. The charts computed for that are too "
             f"rough to mark a hand from."))
     if chart is None:
         return None
     if far:
-        return Spot(state=state, off=off, depth_bb=depth, why=(
+        return Spot(seats=n, state=state, off=off, depth_bb=depth, why=(
             f"The computed chart for this spot was made with a raise to {far[0]:g}bb, "
             f"and this one was to {far[1]:g}bb. That is too different to mark from."))
-    return Spot(chart, state=state, off=off, depth_bb=depth)
+    return Spot(chart, seats=n, state=state, off=off, depth_bb=depth)
 
 
 def _exact_chart(table, d, acts, bb, depth, streaker, streak):
@@ -404,7 +422,7 @@ def _exact_chart(table, d, acts, bb, depth, streaker, streak):
     tokens, sizes = _history(acts, table.positions, bb)
     named = _name(tokens, d.position)
     chart = named and lookup(named[0], d.position, callers=named[1], limpers=named[2],
-                             depth_bb=depth, streaker=streaker, streak=streak,
+                             seats=d.seats, depth_bb=depth, streaker=streaker, streak=streak,
                              bounty=table.bounty_on)
     path = [t.split(":") for t in chart.path.split()] if chart else []
     if not chart or [f"{s}:{a[0]}" for s, a in path] != tokens:
@@ -415,16 +433,16 @@ def _exact_chart(table, d, acts, bb, depth, streaker, streak):
                              if abs(x - was) > SIZE_LIMIT * was), None)
 
 
-def gain(state, position):
+def gain(state, position, seats=6):
     """bb a hand a player trained against the chart still won in this seat, or None."""
-    m = meta()
+    m = meta(seats)
     per = (m.get("best_response_gain_bb") if state == "base" else
            m.get("state_gain_bb", {}).get(state)) or {}
     return per.get(position)
 
 
-def nodes(state="base"):
+def nodes(state="base", seats=6):
     """Every chart key in a state, most often reached first."""
-    d = _data()
+    d = _data(seats)
     charts = d["states"].get(state, {}) if d else {}
     return sorted(charts, key=lambda k: -charts[k]["reach"])

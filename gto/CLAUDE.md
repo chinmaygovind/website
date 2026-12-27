@@ -159,13 +159,15 @@ Things that are not obvious about it:
   `bots.py` and that file has to follow.
 
 **Preflop marks come from the computed charts when the hand is theirs**
-(`solved_preflop.find`): six seats, equal blinds, 140 to 300bb that can go in, the
-exact seats and actions, and the streak as it was dealt. Otherwise `ranges.py`
+(`solved_preflop.find`): five or six seats, equal blinds, 140 to 300bb that can go in,
+the exact seats and actions, and the streak as it was dealt. Each number of seats is
+its own solve in its own file (`charts.json`, `charts5.json`), and five is at the sizes
+the bots raise to (2.2bb, 4.7bb, 10bb) where six is still at 2.5bb and 8 to 11bb. Otherwise `ranges.py`
 marks as it always did. Never the nearest chart. The bots, and the price of
 playing them, still read `ranges.py`.
 
 - The label is `heuristic` with a sentence of its own, and the word equilibrium
-  is not used for them. Nobody has proven anything about six players.
+  is not used for them. Nobody has proven anything about five or six players.
 - `standing()` decides. `clear` is judged by what the action gives up, from
   `CHART_FLOOR` or twice the error or what the whole chart is known to leak in that
   seat, whichever is most. `close` is never a mistake. `unknown` goes to the price.
@@ -176,7 +178,11 @@ playing them, still read `ranges.py`.
 - What the chart itself does a fifth of the time or more is never a mistake, whatever
   the price says and however unsure the chart is. The price plays the rest of the
   hand very well, so it would mark down checking 72s in the small blind.
-- Costs 13MB a worker and 20ms on the first lookup.
+- **With the bounty on, somebody is nearly always on a streak**: whoever won the last
+  hand. One win is 78% of decisions, two or more 18%, nobody 3%. Work on the state with
+  nobody on one (`even`) helps almost no hand; it reads as if it were the usual case.
+- Five seats has no charts for two wins or more, so those hands are marked as before.
+- Costs about 16MB a worker with both files read, and under 20ms on the first lookup of each.
 
 **The mark comes from one place and says which.** Preflop, the chart. Then the
 solution, if there is one: inside its own accuracy is `correct` or `mixed`. If

@@ -136,8 +136,80 @@ def test_declines_rather_than_guesses():
 
 
 @needs_charts
-def test_five_handed_is_six_handed_with_utg_folded():
-    assert sp.lookup(("rfi",), "HJ", seats=5) is sp.lookup(("rfi",), "HJ", seats=6)
+def test_five_seats_are_never_answered_from_six(monkeypatch):
+    six = sp.lookup(("rfi",), "HJ", seats=6)
+    five = sp.lookup(("rfi",), "HJ", seats=5)
+    assert five is not six
+    assert "six" in six.notes[0] and "five" not in six.notes[0]
+    monkeypatch.setattr(sp, "PATH5", "/nonexistent")
+    sp._data.cache_clear(), sp._decoded.cache_clear()
+    try:
+        assert sp.lookup(("rfi",), "HJ", seats=5) is None
+        assert sp.lookup(("rfi",), "HJ", seats=6) is not None
+    finally:
+        monkeypatch.undo()
+        sp._data.cache_clear(), sp._decoded.cache_clear()
+
+
+def test_each_file_is_held_once():
+    """``f()`` and ``f(6)`` are two entries to ``lru_cache``: 13MB twice, once."""
+    sp._data.cache_clear()
+    sp.available(), sp.meta(), sp.states(6), sp.nodes(), sp.lookup(("rfi",), "CO")
+    assert sp._data.cache_info().currsize == 1
+
+
+# ------------------------------------------------------------- five seats
+
+FIVE = ranges.POSITIONS[5]
+needs_five = pytest.mark.skipif(not sp.available(5), reason="charts5.json is missing or still a draft")
+
+
+def five_charted(state):
+    out = [(("rfi",), s) for s in FIVE]
+    for i, a in enumerate(FIVE):
+        for b in FIVE[i + 1:]:
+            out += [(("vs_rfi", a), b), (("vs_3bet", b), a)]
+    kw = {} if state == "base" else {"bounty": True, "streaker": state[:-2], "streak": 1}
+    return [(node, hero, sp.lookup(node, hero, seats=5, **kw)) for node, hero in out]
+
+
+@needs_five
+@pytest.mark.parametrize("state", ["base"] + [f"{s}:1" for s in FIVE])
+def test_the_five_seat_charts_have_the_shape_poker_forces(state):
+    found = [(n, h, c) for n, h, c in five_charted(state) if c is not None]
+    assert len(found) >= (25 if state == "base" else 20)
+    for node, hero, chart in found:
+        assert chart.confidence == "heuristic" and "five" in chart.notes[0]
+        for cls in ranges.CLASSES:
+            f = chart.freqs(cls)
+            assert sum(f.values()) == pytest.approx(1.0) and min(f.values()) >= 0
+            assert set(chart.ev(cls)) == set(f)
+            if chart.standing(cls) == "clear":
+                values = chart.ev(cls)
+                assert f[max(values, key=values.get)] >= 0.5 and chart.spread(cls) <= 0.15
+        if chart.residual == "fold":
+            assert chart.freqs("AA")["fold"] < 0.01 and chart.loss("AA", "fold") > 1.0
+        else:
+            assert hero in ("SB", "BB") and node == ("rfi",)
+
+
+@needs_five
+def test_the_five_seat_charts_are_at_the_sizes_the_bots_use():
+    """``Table._legalise``: the bet plus three fifths of the pot."""
+    assert sp.lookup(("rfi",), "CO", seats=5).sizes["raise"] == pytest.approx(2.2)
+    assert sp.lookup(("vs_rfi", "CO"), "BTN", seats=5).sizes["3bet"] == pytest.approx(4.72)
+    assert sp.meta(5)["best_response_gain_bb"].keys() == set(FIVE) and sp.meta(5)["limits"]
+
+
+@needs_five
+def test_five_seat_openings_widen_with_position_and_with_a_streak():
+    def width(pos, **kw):
+        c = sp.lookup(("rfi",), pos, seats=5, **kw)
+        return sum(ranges.combos_of(h) * (1 - c.freqs(h)["fold"]) for h in ranges.CLASSES) / 13.26
+    seats = FIVE[:3]
+    assert width("HJ") < width("CO") < width("BTN")
+    for s in seats:
+        assert width(s, bounty=True, streaker=s, streak=1) > width(s) + 5
 
 
 @needs_charts

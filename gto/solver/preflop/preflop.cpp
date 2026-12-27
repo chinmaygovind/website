@@ -36,13 +36,14 @@ struct HoldemDealer {
 static Builder make(const Args& a, const Abstraction& A, const Abstraction* A2) {
     Builder b; Config& c = b.c; std::string g = a.str("game", "equal"); c.stack = a.num("stack", g == "std" ? 100 : 200);
     if (g == "equal" || g == "std") { c.n = 6; c.blind = {0, 0, 0, 0, g == "std" ? 0.5f : 1.f, 1}; c.post = {4, 5, 0, 1, 2, 3}; c.seat = {"UTG", "HJ", "CO", "BTN", "SB", "BB"}; }
+    else if (g == "five") { c.n = 5; c.blind = {0, 0, 0, 1, 1}; c.post = {3, 4, 0, 1, 2}; c.seat = {"HJ", "CO", "BTN", "SB", "BB"}; }                     // equal blinds, five seats
     else if (g == "three") { c.n = 3; c.blind = {0, 1, 1}; c.post = {1, 2, 0}; c.seat = {"BTN", "SB", "BB"}; }
     else if (g == "hu") { c.n = 2; c.blind = {(float)a.num("sb", 0.5), 1}; c.post = {1, 0}; c.seat = {"SB", "BB"}; }       // the button posts the small blind
     else if (g == "blinds") { c.n = 2; c.blind = {1, 1}; c.post = {0, 1}; c.seat = {"SB", "BB"}; }                          // folded to an equal small blind
     else { fprintf(stderr, "unknown game\n"); exit(2); }
     c.open = a.num("open", c.open); c.sbopen = a.num("sbopen", c.sbopen); c.iso = a.num("iso", c.iso); c.limps = a.num("limps", 1); c.maxlimp = a.num("maxlimp", c.maxlimp);
     c.threeIP = a.num("threeip", c.threeIP); c.threeOOP = a.num("threeoop", c.threeOOP); c.fourIP = a.num("fourip", c.fourIP); c.fourOOP = a.num("fouroop", c.fourOOP); c.five = a.num("five", c.five);
-    c.capSRP = a.num("cap", c.capSRP); c.cap3 = a.num("cap3", c.cap3); c.cold3 = a.num("cold3", 1); c.mode = a.num("play", 1); c.size = a.num("size", 1); c.pushfold = a.num("pushfold", 0);
+    c.capSRP = a.num("cap", c.capSRP); c.cap3 = a.num("cap3", c.cap3); c.cold3 = a.num("cold3", 1); c.mode = a.num("play", 1); c.size = a.num("size", 1); c.pushfold = a.num("pushfold", 0); c.frac = a.num("frac", 0); c.allinfrac = a.num("allin", c.allinfrac);
     for (int i = 0; i < 4; i++) { b.B[i] = i ? A.H.B[i] : 169; b.B2[i] = i && A2 ? A2->H.B[i] : 0; } b.menus(); return b;
 }
 
@@ -111,7 +112,7 @@ int main(int ac, char** av) {
         std::vector<int> stage = {0, brep / 4, brep / 2, brep}; int at = 0; if (!brep) stage = {0};
         for (size_t q = 0; q < stage.size(); q++) {
             e.record = false; e.mode = Engine::BR; for (; at < stage[q]; at++) { e.run(brper, threads, deal, seed + 1000); e.discount(threads); }
-            e.mode = Engine::EVALBR; clear(); e.record = q + 1 == stage.size(); auto s2 = e.run(count, threads, deal, seed + 500);
+            e.mode = Engine::EVALBR; clear(); e.record = q + 1 == stage.size(); auto s2 = e.run(e.record ? count : std::min(count, 600000.0), threads, deal, seed + 500);
             printf("gains at least, bb per hand, after %.2fM learning deals:", at * brper / 1e6); double g = 0; for (int p = 0; p < n; p++) { double x = s2.sum[p] / s2.n[p] - st.sum[p] / st.n[p], v1 = s2.sq[p] / s2.n[p] - pow(s2.sum[p] / s2.n[p], 2); g += x; printf(" %s %.3f(%.3f)", b.c.seat[p].c_str(), x, sqrt(2 * v1 / s2.n[p])); } printf("  mean %.4f\n", g / n);
         }
         evN2 = e.evN; evS2 = e.evS; evQ2 = e.evQ;

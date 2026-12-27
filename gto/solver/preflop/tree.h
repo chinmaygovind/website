@@ -35,6 +35,7 @@ struct Config {
     float ante = 0;                      // dead money
     float open = 2.5f, sbopen = 3.f, iso = 4.f, isoper = 1.f;
     float threeIP = 3.2f, threeOOP = 4.4f, fourIP = 2.3f, fourOOP = 2.6f, five = 2.2f, percaller = 1.f;
+    float frac = 0;                      // above 0: every raise is to the bet plus this much of the pot, as the bots do
     float allinfrac = 0.40f;             // a preflop raise to this much of the stack is a jam
     int maxlimp = 2;                     // voluntary limpers before the blinds
     int capSRP = 4, cap3 = 3, cap4 = 2;  // players allowed in after a raise / 3-bet / 4-bet
@@ -156,6 +157,7 @@ struct Builder {
             else if (s.level == 1) to = mx * (ip ? c.threeIP : c.threeOOP) + c.percaller * mx * others;
             else if (s.level == 2) to = mx * (ip ? c.fourIP : c.fourOOP) + 0.5f * mx * others;
             else to = mx * c.five;
+            if (c.frac > 0) to = mx + c.frac * s.pot();
             if (c.pushfold || to >= c.allinfrac * c.stack) to = c.stack;
             S r = b; r.inv[p] = to; r.level++; r.last = p; r.vol |= 1 << p; r.pend = s.in & ~(1 << p); acts.push_back({to, r}); lab.push_back("r" + num(to));
         }

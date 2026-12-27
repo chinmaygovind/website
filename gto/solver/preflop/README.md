@@ -1,7 +1,7 @@
 # solver/preflop/ - preflop charts for this game, by self-play
 
 Written from scratch; no other solver's source was read. The output is
-`charts.json`, read by `gto/solved_preflop.py`.
+`charts.json` (six seats) and `charts5.json` (five), read by `gto/solved_preflop.py`.
 
 ## What it does
 
@@ -38,6 +38,12 @@ blinds, and three players after a 3-bet.
     build/preflop merge  abs=abs.bin game=equal limps=2 from=seed1.bin,seed2.bin ckpt=avg.bin
     ./streaks.sh build/preflop abs.bin seed1.bin seed2.bin streaks/
 
+`game=five` is the same game with five seats. `frac=0.6` makes every raise the bet plus
+0.6 of the pot, which is what the trainer's bots do (`Table._legalise`); without it the
+sizes are the ones in `Config`. `charts5.json` is `game=five limps=2 frac=0.6 allin=0.19`.
+At the six-seat sizes the five-seat solve reproduces the six-seat one after UTG folds:
+every total checked was within about two points.
+
 `solve` resumes from `ckpt` if it exists; `game=std` is 0.5/1 blinds at 100bb,
 `game=hu` heads-up. Everything sleeps while `/tmp/pf.pause` exists (and is under
 20 minutes old). `limps=1` lets everybody open-limp, `limps=2` only the blinds.
@@ -47,7 +53,7 @@ blinds, and three players after a 3-bet.
 `br` trains each player alone against everyone else's frozen average strategy and
 reports what he gains. **That is a lower bound, inside the simplified game**: a
 better-trained opponent, or one who sees real cards instead of buckets, could win
-more. With six players there is also no theorem that says self-play approaches an
+more. With five or six players there is also no theorem that says self-play approaches an
 equilibrium at all. Charts are labelled `heuristic` for these reasons, and hands
 that different solves play differently are flagged (`uncertain()` in the loader).
 

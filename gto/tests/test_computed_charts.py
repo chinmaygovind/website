@@ -105,16 +105,31 @@ def test_every_chart_is_found_by_the_line_it_was_made_from():
     assert seen > 100
 
 
+@pytest.mark.skipif(not sp.available(5), reason="no charts5.json")
+def test_five_seat_hands_find_five_seat_charts():
+    for state in ("base", "CO:1"):
+        t = Dealt(seats=5, bounty_on=state != "base", streaks={"CO": 1} if state != "base" else None)
+        for key in sp.nodes(state, 5):
+            chart = sp._chart(state, key, 5)
+            got = sp.find(*spot(chart.path, _hero(key), table=t))
+            assert got is not None and got.chart is chart and got.seats == 5 and not got.off, key
+        got = sp.find(*spot("HJ:f CO:r4", "BTN", table=t))
+        assert got.chart is None and "2.2bb" in got.why
+
+
 def _hero(key):
     kind, *rest = key.split("|")
     return {"rfi": lambda: rest[0], "limped": lambda: rest[1], "vs_rfi": lambda: rest[1],
             "vs_iso": lambda: rest[2], "vs_3bet": lambda: rest[0],
-            "cold_3bet": lambda: rest[2], "vs_4bet": lambda: rest[1]}[kind]()
+            "cold_3bet": lambda: rest[2], "vs_4bet": lambda: rest[1],
+            "vs_5bet": lambda: rest[0]}[kind]()
 
 
 @needs_charts
 @pytest.mark.parametrize("table, line, pos", [
-    (Dealt(seats=5), "HJ:f CO:f", "BTN"),
+    (Dealt(seats=5, stacks={p: 100 for p in SEATS[1:]}), "HJ:f CO:f", "BTN"),
+    (Dealt(seats=5, bounty_on=True, streaks={"CO": 2}), "HJ:f CO:f", "BTN"),
+    (Dealt(seats=5, sb=10), "HJ:f CO:f", "BTN"),
     (Dealt(sb=10), "UTG:f HJ:f CO:f BTN:f", "SB"),
     (Dealt(stacks={"SB": 100}), "UTG:f HJ:f CO:f BTN:f", "SB"),
     (Dealt(stacks={p: 400 for p in SEATS}), "UTG:f", "HJ"),
@@ -427,7 +442,7 @@ def test_no_computed_mark_overclaims_or_argues_with_itself(line, pos):
 def test_the_players_across_the_table_still_play_the_old_charts(monkeypatch):
     """Review only. Their play and the price of playing them must not move."""
     monkeypatch.setattr(sp, "lookup", lambda *a, **k: pytest.fail("the bots looked"))
-    monkeypatch.setattr(sp, "_data", lambda: pytest.fail("the bots looked"))
+    monkeypatch.setattr(sp, "_data", lambda *a: pytest.fail("the bots looked"))
     import random
     t = Table("you", [bots.Bot(p.copy(), random.Random(3)) for p in profiles.STRANGERS],
               rng=random.Random(3), seats=6)
