@@ -778,6 +778,68 @@ class NullBuf extends MeshBuf {
   triV() {}
 }
 
+/**
+ * A MeshBuf for the track itself, which is hundreds of thousands of triangles.
+ *
+ * Same calls, same bytes out. It writes into typed arrays that double when they
+ * fill, where `MeshBuf` grows two ordinary ones and then copies both, and it
+ * works its normals out over the raw array with the arithmetic (and the 32-bit
+ * rounding) `computeVertexNormals` does through vector objects. Browser only,
+ * so what `verify.py` re-drives a lap on never comes through here.
+ */
+class TrackBuf extends MeshBuf {
+  constructor() {
+    super();
+    this.n = 0;                          // floats written, to each array
+    this._p = new Float32Array(9 * 1024);
+    this._c = new Float32Array(9 * 1024);
+  }
+  get pos() { return this._p.subarray(0, this.n); }
+  set pos(v) { this._p = v; }
+  get col() { return this._c.subarray(0, this.n); }
+  set col(v) { this._c = v; }
+  _room() {
+    if (this.n + 9 <= this._p.length) return;
+    const p = new Float32Array(this._p.length * 2), c = new Float32Array(p.length);
+    p.set(this._p); c.set(this._c);
+    this._p = p; this._c = c;
+  }
+  tri(a, b, c, color) { this.triV(a, b, c, color, color, color); }
+  triV(a, b, c, ca, cb, cc) {
+    this._room();
+    const p = this._p, k = this._c;
+    let i = this.n;
+    p[i] = a[0]; p[i + 1] = a[1]; p[i + 2] = a[2];
+    k[i] = ((ca >> 16) & 255) / 255; k[i + 1] = ((ca >> 8) & 255) / 255; k[i + 2] = (ca & 255) / 255;
+    i += 3;
+    p[i] = b[0]; p[i + 1] = b[1]; p[i + 2] = b[2];
+    k[i] = ((cb >> 16) & 255) / 255; k[i + 1] = ((cb >> 8) & 255) / 255; k[i + 2] = (cb & 255) / 255;
+    i += 3;
+    p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2];
+    k[i] = ((cc >> 16) & 255) / 255; k[i + 1] = ((cc >> 8) & 255) / 255; k[i + 2] = (cc & 255) / 255;
+    this.n += 9;
+  }
+  toGeometry() {
+    const p = this._p.slice(0, this.n), f = Math.fround;
+    const nrm = new Float32Array(this.n);
+    for (let i = 0; i < p.length; i += 9) {
+      const bx = p[i + 3], by = p[i + 4], bz = p[i + 5];
+      const ux = p[i + 6] - bx, uy = p[i + 7] - by, uz = p[i + 8] - bz;
+      const vx = p[i] - bx, vy = p[i + 1] - by, vz = p[i + 2] - bz;
+      const x = f(uy * vz - uz * vy), y = f(uz * vx - ux * vz), z = f(ux * vy - uy * vx);
+      const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+      nrm[i] = nrm[i + 3] = nrm[i + 6] = x * s;
+      nrm[i + 1] = nrm[i + 4] = nrm[i + 7] = y * s;
+      nrm[i + 2] = nrm[i + 5] = nrm[i + 8] = z * s;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this._c.slice(0, this.n), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    return g;
+  }
+}
+
 const THICK = 0.9;      // depth of the tarmac slab under the road surface
 const RAIL_H = 1.15;    // barrier height
 const KERB_W = 0.7;     // width of the painted stripe along each edge
@@ -788,7 +850,7 @@ export function buildTrack(track, T) {
   const group = new THREE.Group();
   const col = new Collider(CELL);
   // No DOM means the anti-cheat, which needs the collider and none of this.
-  const Buf = typeof document === 'undefined' ? NullBuf : MeshBuf;
+  const Buf = typeof document === 'undefined' ? NullBuf : TrackBuf;
   const solid = new Buf();     // flat-shaded, receives light
   const bright = new Buf();    // unlit accents: kerbs, gate banners
   const soft = new Buf();      // lit but translucent: cloud

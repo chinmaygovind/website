@@ -123,3 +123,18 @@ def test_the_cache_name_is_versioned():
     assert re.search(r"v\d+$", m.group(1)), (
         "sw.js's CACHE is %r, which has no version on the end - bumping it is "
         "the only way to drop a stale module." % m.group(1))
+
+
+def test_the_page_preloads_what_the_game_imports():
+    """A module left off the list loads late; one too many is a wasted download."""
+    seen, todo = set(), ["game.js"]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        with open(os.path.join(JS, name)) as f:
+            todo += re.findall(r"^import\s[^;]*?from\s+'\./([^']+)'", f.read(), re.M)
+    with open(os.path.join(JS, "..", "..", "templates", "play.html")) as f:
+        listed = re.search(r"{% for m in \[(.*?)\] %}\n<link rel=\"modulepreload\"", f.read())
+    assert {m + ".js" for m in re.findall(r"'([^']+)'", listed.group(1))} == seen - {"game.js"}

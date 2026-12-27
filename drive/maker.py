@@ -429,8 +429,8 @@ def make_drive(token):
         tuning_json=tuning.as_json(), room=None, me_json="null",
         roster_json="[]", name=get_effective_name(), user=user,
         pb_ms=None, next_slug=None, pb_splits={},
-        car_color=_car_livery(user)["body"],
-        car_livery=script_json(_car_livery(user)),
+        car_color=(livery := _car_livery(user))["body"],
+        car_livery=script_json(livery),
         prefs_json=script_json(_prefs_for(user)),
         tracks=[], cards=[])
 

@@ -505,6 +505,35 @@ def _tracks_finished(user):
     return len({r.track for r in rows if r.track in pool})
 
 
+def record_rows():
+    """The record on every track: ``(slug, ms, user_id, set_at, User)``, by slug.
+
+    One query, not one per track. The earliest of two equal laps holds the
+    record, so the first row seen for a track is the one that is kept. `User` is
+    None where the account is gone, and comes with its profile, because every
+    page that prints a holder prints their display name.
+    """
+    from models import db, DriveTime, User
+    from sqlalchemy import and_, func
+    from sqlalchemy.orm import joinedload
+    best = (db.session.query(DriveTime.track.label("track"),
+                             func.min(DriveTime.time_ms).label("ms"))
+            .group_by(DriveTime.track).subquery())
+    rows = (db.session.query(DriveTime.track, DriveTime.time_ms, DriveTime.user_id,
+                             DriveTime.updated_at, User)
+            .join(best, and_(DriveTime.track == best.c.track,
+                             DriveTime.time_ms == best.c.ms))
+            .outerjoin(User, User.id == DriveTime.user_id)
+            .options(joinedload(User.profile))
+            .order_by(DriveTime.track, DriveTime.updated_at, DriveTime.id).all())
+    out, seen = [], set()
+    for row in rows:
+        if row[0] not in seen:
+            seen.add(row[0])
+            out.append(tuple(row))
+    return out
+
+
 def records_held():
     """**How many** records each account holds, as ``{user_id: count}``.
 
@@ -521,19 +550,10 @@ def records_held():
     `time_ms` on a track, earliest on a tie, since whoever got there first holds
     it.
     """
-    from models import DriveTime
-    from sqlalchemy import func
-    rows = (DriveTime.query.with_entities(DriveTime.track,
-                                          func.min(DriveTime.time_ms))
-            .group_by(DriveTime.track).all())
     out = {}
-    for slug, best in rows:
-        if slug not in tracks_mod.BY_SLUG:
-            continue
-        holder = (DriveTime.query.filter_by(track=slug, time_ms=best)
-                  .order_by(DriveTime.updated_at.asc()).first())
-        if holder and holder.user_id:
-            out[holder.user_id] = out.get(holder.user_id, 0) + 1
+    for slug, _, user_id, _, _ in record_rows():
+        if slug in tracks_mod.BY_SLUG and user_id:
+            out[user_id] = out.get(user_id, 0) + 1
     return out
 
 
@@ -574,6 +594,7 @@ def time_trial_board():
     number until something decides to say it out loud.
     """
     from models import db, DriveTime, User
+    from sqlalchemy.orm import joinedload
 
     slugs = [t["slug"] for t in tracks_mod.TRACKS]
     pool = set(slugs)
@@ -582,6 +603,7 @@ def time_trial_board():
     # account is gone - the same two things the ratings board filters out.
     rows = (db.session.query(DriveTime.track, DriveTime.time_ms, User)
             .join(User, User.id == DriveTime.user_id)
+            .options(joinedload(User.profile))    # the tie-break reads every name
             .filter(User.is_bot.isnot(True)).all())
 
     by_track = {}

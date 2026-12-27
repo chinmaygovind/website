@@ -2,6 +2,16 @@
 {% block title %}{{ track.name }} | Drive{% endblock %}
 {% block bodyclass %}playing{% if mode == 'room' %} room{% endif %}{% endblock %}
 {% block install_prompt %}{% endblock %}
+{# Everything `game.js` imports, asked for at once: the browser otherwise learns
+   of each file only by reading the one before it. No `?v=` on the imported
+   ones, because the `import`s carry none and a different URL is a second
+   download. `test_the_page_preloads_what_the_game_imports` keeps the list. #}
+{% block head %}
+<link rel="modulepreload" href="{{ url_for('static', filename='js/game.js') }}?v={{ asset_version }}"/>
+{% for m in ['vendor/three.module', 'trackmesh', 'scenery_kit', 'physics', 'course', 'render', 'sound', 'music'] %}
+<link rel="modulepreload" href="{{ url_for('static', filename='js/' ~ m ~ '.js') }}"/>
+{% endfor %}
+{% endblock %}
 
 {# The room to go back to when a replay is over - see `_seated_room`. Bound once
    here, and defaulted, because only the replay route sends it and the two

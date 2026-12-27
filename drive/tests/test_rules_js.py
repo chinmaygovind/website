@@ -1561,6 +1561,7 @@ var S = {run: {nextCp: 1, cps: [1, 2, 3], laps: 1, lap: 0, wrongWay: false},
 def _lap_readout(laps, lap=0, phase="racing"):
     ctx = jsrt.quickjs.Context()
     ctx.eval(HUD_STUB)
+    ctx.eval(_fn("setText"))
     ctx.eval(_fn("hud"))
     ctx.eval(_fn("flashLap"))
     ctx.eval("function updateSpec() {}")
@@ -1605,6 +1606,7 @@ def test_the_finish_banner_comes_down_when_the_car_is_yours_again():
     the banner standing over a car you are driving again."""
     ctx = jsrt.quickjs.Context()
     ctx.eval(HUD_STUB)
+    ctx.eval(_fn("setText"))
     ctx.eval(_fn("hud"))
     ctx.eval(_fn("flashLap"))
     ctx.eval("function updateSpec() {}")

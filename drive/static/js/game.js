@@ -7108,10 +7108,25 @@ function seatCarAlongLap(f) {
  * which is why it can afford the frame rate; the minimap canvas and the
  * standings list cannot, and stay in `hud()`.
  */
+/**
+ * Put `s` in an element that holds nothing but text, touching the page only if
+ * it changed. `textContent` replaces the text node every time, same string or
+ * not, and the browser lays the HUD out again for it; writing the node that is
+ * already there does not.
+ */
+function setText(el, s) {
+  const n = el.firstChild;
+  s = String(s);
+  if (!n || n.nodeType !== 3 || n.nextSibling) el.textContent = s;
+  else if (n.data !== s) n.data = s;
+}
+
+let speedW = '';
 function hudFast() {
   const car = S.car, run = S.run;
-  $('speed').textContent = Math.round(car.speed * (S.units === 'mph' ? 3.1 * 0.6214 : 3.1));
-  $('speedFill').style.width = Math.min(100, (car.speed / T.MAX_SPEED) * 100) + '%';
+  setText($('speed'), Math.round(car.speed * (S.units === 'mph' ? 3.1 * 0.6214 : 3.1)));
+  const w = Math.min(100, (car.speed / T.MAX_SPEED) * 100) + '%';
+  if (w !== speedW) $('speedFill').style.width = speedW = w;
   // Over MAX_SPEED means a descent is doing the work, which is worth showing.
   $('speedFill').classList.toggle('over', car.speed > T.MAX_SPEED);
   // And being helped along for being behind is worth showing over the top of
@@ -7121,7 +7136,7 @@ function hudFast() {
   // is drawn in the air round the car instead - it is a move somebody makes,
   // and it belongs out on the road where the car it is aimed at can see it.)
   $('speedFill').classList.toggle('catchup', car.catchupBoost > 0.05);
-  $('time').textContent = fmt(run.state === 'ready' ? 0 : run.time);
+  setText($('time'), fmt(run.state === 'ready' ? 0 : run.time));
 }
 
 /**
@@ -7182,12 +7197,12 @@ function replaySlots() {
 
 function hud(now) {
   const run = S.run;
-  $('cpCount').textContent = run.nextCp + '/' + run.cps.length;
+  setText($('cpCount'), run.nextCp + '/' + run.cps.length);
   // Right under the position, and only when there is more than one of them -
   // see the note on the element. `lap` is 0-based and the driver is on the one
   // after it, which is what a lap board says.
   $('lapNum').style.display = run.laps > 1 ? '' : 'none';
-  if (run.laps > 1) $('lapNum').textContent = 'LAP ' + (run.lap + 1) + '/' + run.laps;
+  if (run.laps > 1) setText($('lapNum'), 'LAP ' + (run.lap + 1) + '/' + run.laps);
   flashLap(run);
   // Not once the autopilot has the car: it is not your way to be wrong about,
   // and it would sit on top of the FINISH! banner.
@@ -7209,7 +7224,7 @@ function hud(now) {
     const order = S.previewOrder || liveOrder();
     const me = order.findIndex(e => e.self) + 1;
     $('place').style.display = me ? '' : 'none';
-    $('placeNum').textContent = me ? ordinal(me) : '-';
+    setText($('placeNum'), me ? ordinal(me) : '-');
     // **Gold, silver, bronze, then white**, and no "of 4" under it. How many
     // cars there are is the standings list beside it, counted rather than
     // read; what the number needs to say is where you are, and the podium

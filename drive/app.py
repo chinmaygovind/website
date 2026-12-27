@@ -22,7 +22,8 @@ from flask import (Flask, render_template, request, jsonify, Response,
                    redirect, url_for, session, send_from_directory, abort,
                    has_request_context)
 from flask_socketio import SocketIO, join_room, emit
-from sqlalchemy import func
+from sqlalchemy import and_, func
+from sqlalchemy.orm import aliased
 
 import models as models_mod
 from models import (db, User, DriveStats, DriveTime, DriveStart, DriveRunCheck,
@@ -962,28 +963,27 @@ def _records():
     record already calls. Normally it is a query that finds nothing.
     """
     _settle_checks()
-    rows = (db.session.query(DriveTime.track, func.min(DriveTime.time_ms))
-            .group_by(DriveTime.track).all())
-    out = {}
-    for slug, best in rows:
-        holder = (DriveTime.query.filter_by(track=slug, time_ms=best)
-                  .order_by(DriveTime.updated_at.asc()).first())
-        out[slug] = (best, holder.user if holder else None,
-                     holder.updated_at if holder else None)
-    return out
+    return {slug: (ms, holder, set_at)
+            for slug, ms, _, set_at, holder in garage_mod.record_rows()}
 
 
 def _my_rank_map(pbs=None):
     """{slug: rank} for the logged-in user's PB on each track.
 
     A time on its own says nothing until you know what else is on the board, so
-    every place a PB is shown says where it places. One count per track the user
-    has actually driven, which is at most the size of the pool.
+    every place a PB is shown says where it places. One query for all of them:
+    a place is the number of strictly faster laps on that track, plus one.
     """
     pbs = _my_pb_map() if pbs is None else pbs
-    return {slug: DriveTime.query.filter(DriveTime.track == slug,
-                                         DriveTime.time_ms < row.time_ms).count() + 1
-            for slug, row in pbs.items()}
+    if not pbs:
+        return {}
+    mine = aliased(DriveTime)
+    faster = dict(db.session.query(mine.id, func.count(DriveTime.id))
+                  .join(DriveTime, and_(DriveTime.track == mine.track,
+                                        DriveTime.time_ms < mine.time_ms))
+                  .filter(mine.id.in_([row.id for row in pbs.values()]))
+                  .group_by(mine.id).all())
+    return {slug: faster.get(row.id, 0) + 1 for slug, row in pbs.items()}
 
 
 def _ordinal(n):
@@ -1496,8 +1496,8 @@ def _play_solo(slug):
         # livery: computing it separately is how the two came to disagree for a
         # guest, whose livery is hashed off the name they typed while
         # `color_for(None)` is the one guest red.
-        car_color=_car_livery(user)["body"],
-        car_livery=script_json(_car_livery(user)),
+        car_color=(livery := _car_livery(user))["body"],
+        car_livery=script_json(livery),
         # The settings that follow the account, embedded for the same reason the
         # livery is: they decide what the first frame looks like, so fetching
         # them would mean a ghost car appearing a request late. `null` for a
@@ -1871,8 +1871,8 @@ def _room_page(game, me, tv=False):
         # livery: computing it separately is how the two came to disagree for a
         # guest, whose livery is hashed off the name they typed while
         # `color_for(None)` is the one guest red.
-        car_color=_car_livery(user)["body"],
-        car_livery=script_json(_car_livery(user)),
+        car_color=(livery := _car_livery(user))["body"],
+        car_livery=script_json(livery),
         # The settings that follow the account - see `_play_solo`. Every mode
         # has to pass them: a blank here is a syntax error in the config block.
         prefs_json=script_json(_prefs_for(user)),
@@ -1941,8 +1941,8 @@ def race_replay(race_id):
         # livery: computing it separately is how the two came to disagree for a
         # guest, whose livery is hashed off the name they typed while
         # `color_for(None)` is the one guest red.
-        car_color=_car_livery(user)["body"],
-        car_livery=script_json(_car_livery(user)),
+        car_color=(livery := _car_livery(user))["body"],
+        car_livery=script_json(livery),
         # The settings that follow the account - see `_play_solo`. Every mode
         # has to pass them: a blank here is a syntax error in the config block.
         prefs_json=script_json(_prefs_for(user)),
