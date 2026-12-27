@@ -421,7 +421,7 @@ var POSE_HZ = 30;
 var T = {SLIP_BOOST: 1.6};
 var sent = null;
 var S = {
-  socket: {emit: (ev, d) => { sent = d; }},
+  socket: {connected: true, emit: (ev, d) => { sent = d; }},
   lastPose: 0,
   run: {bestS: 12.5, nextCp: 2},
   car: {
@@ -455,6 +455,18 @@ def test_the_tow_goes_out_as_one_number_the_flag_disambiguates():
     paying = _pose(boost=0.8)                       # half of SLIP_BOOST left
     assert paying["sl"] == pytest.approx(0.5)
     assert paying["flags"] & 16
+
+
+def test_no_pose_is_queued_behind_the_join():
+    """socket.io holds what it is given until it connects, then sends the lot in
+    one request with `join_room_` - and the server refused that request whole."""
+    ctx = jsrt.quickjs.Context()
+    ctx.eval(POSE_STUB)
+    ctx.eval(_fn("sendPose"))
+    ctx.eval("S.socket.connected = false; sendPose(100000);")
+    assert ctx.eval("sent === null")
+    ctx.eval("S.socket.connected = true; sendPose(100001);")
+    assert not ctx.eval("sent === null")
 
 
 def test_a_boost_beats_a_stale_charge_on_the_wire():

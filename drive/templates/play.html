@@ -1269,7 +1269,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% if mode == 'room' %}<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>{% endif %}
+{% if mode == 'room' %}<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}?v={{ asset_version }}"></script>{% endif %}
 <script>
   window.DRIVE_TUNING = {{ tuning_json|safe }};
   window.DRIVE_TRACK = {{ track_json|safe }};

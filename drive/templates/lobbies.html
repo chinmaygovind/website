@@ -202,7 +202,7 @@ render({{ games|tojson }});
   </div>
 </div>
 
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}?v={{ asset_version }}"></script>
 <script>
 const err = document.getElementById('err');
 function showErr(m){ err.classList.remove('notice'); err.textContent = m; err.classList.add('show'); }

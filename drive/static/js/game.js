@@ -8921,7 +8921,9 @@ function connect() {
 
 function sendPose(now) {
   // A phone driving a TV sends twice as often (`S.poseHz`): see `TV_TICK_HZ` in app.py.
-  if (!S.socket || now - S.lastPose < 1000 / (S.poseHz || POSE_HZ)) return;
+  // Not before it connects: socket.io queues whatever it is given until then, so
+  // on a slow link the join went out behind a second of stale poses.
+  if (!S.socket || !S.socket.connected || now - S.lastPose < 1000 / (S.poseHz || POSE_HZ)) return;
   // Mid-switch, this car is on a track the room has left. See `applyTrackChange`.
   if (S.switching || S.spectating) return;
   S.lastPose = now;

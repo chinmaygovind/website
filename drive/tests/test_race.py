@@ -391,6 +391,15 @@ def test_a_pose_off_the_wire_reaches_the_car_without_a_flask_request(env, monkey
     assert r["cars"]["a"]["p"] == [1.0, 2.0, 3.0]
 
 
+def test_a_slow_connections_first_request_is_not_refused(env):
+    """Everything a slow link has to say before its WebSocket is up arrives as
+    one request, with the join in it. Over the limit the whole request goes."""
+    from engineio import packet, payload
+    sent = [packet.Packet(packet.MESSAGE, "2[%d]" % i) for i in range(100)]
+    body = payload.Payload(packets=sent).encode()
+    assert len(payload.Payload(encoded_payload=body).packets) == 100
+
+
 def test_the_snapshot_carries_how_full_a_cars_tow_is(env):
     """A rival's slipstream is drawn and heard from this one number, with the
     flag byte saying whether it is the charge or the boost. Without it the only

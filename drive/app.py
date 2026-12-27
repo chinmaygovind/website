@@ -21,6 +21,7 @@ load_dotenv()
 from flask import (Flask, render_template, request, jsonify, Response,
                    redirect, url_for, session, send_from_directory, abort,
                    has_request_context)
+from engineio.payload import Payload
 from flask_socketio import SocketIO, join_room, emit
 from sqlalchemy import and_, func
 from sqlalchemy.orm import aliased
@@ -139,6 +140,10 @@ db.init_app(app)
 # notification, an answered message; the cost is that a genuinely dead client
 # holds its seat a little longer, which `POSE_STALE_MS` and the room's own idle
 # clock already deal with.
+# **Engine.IO refuses a request holding more than 16 messages, all of it**, and
+# until the WebSocket is up a slow connection sends everything it has as one. The
+# `join_room_` was in there: the player was never in the room, and nothing said so.
+Payload.max_decode_packets = 200
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="eventlet",
                     ping_interval=20, ping_timeout=60)
 
