@@ -105,8 +105,14 @@ def closed_slugs():
 
 CLOSED = closed_slugs()
 
+# **`scope="module"` is for the order, not the lifetime**: it makes pytest run
+# every test of one circuit before the next circuit. `memoize_build_track` holds
+# four tracks, so going round all the circuits once per test rebuilt every track
+# for every test - 280s of this suite, once there were eighteen of them.
+each_circuit = pytest.mark.parametrize("slug", CLOSED, ids=CLOSED, scope="module")
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+
+@each_circuit
 def test_leaving_the_grid_is_not_a_missed_checkpoint(rt, slug):
     """The one that was wrong: cross your own start line with nothing behind you."""
     events = rt.call(
@@ -117,7 +123,7 @@ def test_leaving_the_grid_is_not_a_missed_checkpoint(rt, slug):
         % (slug, events))
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_crossing_the_line_early_does_not_finish_the_lap(rt, slug):
     """The other half of the same crossing, and the older guard.
 
@@ -131,7 +137,7 @@ def test_crossing_the_line_early_does_not_finish_the_lap(rt, slug):
     assert state["cps"] == 0
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_coming_back_round_having_skipped_one_still_warns(rt, slug):
     """The suppression is `nextCp === 0`, not "this track is a ring".
 
@@ -179,7 +185,7 @@ def test_a_point_to_point_track_is_unaffected(rt):
 # not allowed to do to the progress the standings are ordered by.
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_a_lap_of_a_multi_lap_race_is_not_the_finish(rt, slug):
     """Cross the line with everything behind you, with laps still to run."""
     state = rt.call(
@@ -196,7 +202,7 @@ def test_a_lap_of_a_multi_lap_race_is_not_the_finish(rt, slug):
     assert state["cps"] == 0
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_the_last_lap_of_a_multi_lap_race_finishes(rt, slug):
     """And the other side of it: the third crossing of a three-lap race."""
     state = rt.call(
@@ -208,7 +214,7 @@ def test_the_last_lap_of_a_multi_lap_race_finishes(rt, slug):
     assert state["state"] == "done"
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_progress_keeps_climbing_past_the_length_of_the_lap(rt, slug):
     """`bestS` is the race, not the lap - and it is signed.
 
@@ -247,7 +253,7 @@ def test_progress_keeps_climbing_past_the_length_of_the_lap(rt, slug):
     assert out["after"] == pytest.approx(out["wrapped"], rel=0.02), out
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_a_resumed_run_finishes_on_the_lap_it_came_back_on(rt, slug):
     """`Run.resumeAt` is what a reload mid-race puts back.
 
@@ -271,7 +277,7 @@ def test_a_resumed_run_finishes_on_the_lap_it_came_back_on(rt, slug):
     assert state["sLap"] == 2
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_every_gate_of_a_race_has_its_own_index(rt, slug):
     """The stride is `cps + 1`, and the spare slot is the line.
 
@@ -311,7 +317,7 @@ def test_a_jump_to_another_part_of_the_lap_is_held_at_the_next_gate(rt):
     assert out["best"] <= out["cap"] + 1e-6, out
 
 
-@pytest.mark.parametrize("slug", CLOSED, ids=CLOSED)
+@each_circuit
 def test_crossing_the_line_with_a_checkpoint_missed_banks_nothing(rt, slug):
     out = rt.call(
         "(function () { var c = makeRun(%s), line = c.course.line, n = line.length;"

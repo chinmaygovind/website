@@ -325,6 +325,12 @@ scripts/tests.sh drive -- -k ghost -x     # after --, straight to pytest
     reads a page out of `site/` therefore passes locally and fails in CI, and one
     that guards itself on the wrong sentinel (`site/assets`, which *is* there)
     fails twice. `tests/test_seo.py` uses `site/fonts` and says why.
+- **Drive runs on four machines in CI** (`SHARD=1/4` and so on, read by
+  `scripts/parallel_pytest.py`; `pick` emits one job per shard). It had crept to
+  6.5 minutes by Dec 2026: `test_closed_lap.py` was rebuilding all eighteen
+  circuits for every test, and files missing from `drive/tests/TIMINGS` counted
+  as free and were packed into one bundle. If it creeps again, time each file on
+  its own before touching the runner.
 - If nothing testable changed the `test` job is skipped, and `deploy` treats
   skipped as fine - hence its `always() && ...` guard, since a skipped need would
   otherwise skip the deploy. A **failed** suite does block it.

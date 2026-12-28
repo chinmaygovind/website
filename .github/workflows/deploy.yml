@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       modules: ${{ steps.pick.outputs.modules }}
+      jobs: ${{ steps.pick.outputs.jobs }}
     steps:
       # Only the scripts. Cone mode brings the root files along, and .git here
       # is half a gigabyte of committed media, so nothing else is worth pulling.
@@ -79,10 +80,15 @@ jobs:
           fi
 
           echo "modules=$modules" >>"$GITHUB_OUTPUT"
+          # Drive is most of the wait, so it is spread over four machines.
+          # `SHARD` is read by scripts/parallel_pytest.py.
+          echo "jobs=$(jq -c '[.[] | if . == "drive"
+              then {module: ., shard: ("1/4", "2/4", "3/4", "4/4")}
+              else {module: ., shard: ""} end]' <<<"$modules")" >>"$GITHUB_OUTPUT"
           echo "### Tests: \`$modules\` ($why)" >>"$GITHUB_STEP_SUMMARY"
 
   test:
-    name: ${{ matrix.module }}
+    name: ${{ matrix.module }} ${{ matrix.shard }}
     needs: pick
     if: needs.pick.outputs.modules != '[]'
     runs-on: ubuntu-latest
@@ -90,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.pick.outputs.modules) }}
+        include: ${{ fromJSON(needs.pick.outputs.jobs) }}
     steps:
       # Just this module. "site" is the root app, whose suite is the accounts
       # pages: that needs `accounts/` and `tests/`, plus the flag art the
@@ -140,6 +146,8 @@ jobs:
           fi
 
       - run: scripts/tests.sh '${{ matrix.module }}'
+        env:
+          SHARD: ${{ matrix.shard }}
 
   deploy:
     name: SSH deploy

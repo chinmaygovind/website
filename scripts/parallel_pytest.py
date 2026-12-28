@@ -23,8 +23,11 @@ file, so the wall clock cannot go below the slowest single file.
 A greedy queue with the big files started first packs about as well as bin
 packing and needs no estimate of anything: whatever is left at the end is small.
 The table is written to `<module>/.pytest-file-times`, gitignored, and a file
-missing from it sorts first - so a newly added file is treated as expensive
-until it has been timed once, which is the safe way round.
+missing from it is taken to cost what the middle file does.
+
+**`SHARD=2/4` runs the second quarter of the module**, for CI, which spreads
+drive over several machines. Every shard deals out the same tasks from the same
+committed table, so between them they run everything exactly once.
 """
 
 import os
@@ -214,9 +217,10 @@ def main():
     files = [f for f in files if f not in exclusive]
 
     known = load_times(root)
-    # Unknown sorts first: a file nobody has timed might be the slow one, and
-    # starting it last is the only ordering that can hurt.
-    files.sort(key=lambda f: -known.get(f, 10 ** 9))
+    # An untimed file is a middling one. Counting it as the dearest spent the
+    # splits below on new files, and as free packed them all into one bundle.
+    guess = sorted(known.values())[len(known) // 2] if known else 1
+    files.sort(key=lambda f: (-known.get(f, guess), f))
 
     total = 0
     fresh, pieces, units, tally, failed = {}, {}, {}, {}, []
@@ -264,17 +268,33 @@ def main():
     for name in files:
         tasks.extend(split(root, py, name, order.get(name, 0), extra, known))
 
+    # A piece of a split file costs its share of the file.
+    cut = {}
+    for task in tasks:
+        cut[task[0]] = cut.get(task[0], 0) + 1
+
+    def cost(task):
+        return max(1, known.get(task[0], guess) // cut[task[0]])
+
+    def deal(n):
+        """`tasks` into `n` piles, heaviest first onto the lightest pile."""
+        piles, load = [[] for _ in range(n)], [0] * n
+        for task in sorted(tasks, key=lambda t: -cost(t)):
+            i = load.index(min(load))
+            piles[i].append(task)
+            load[i] += cost(task)
+        return piles
+
+    shard, shards = (int(x) for x in (os.environ.get("SHARD") or "1/1").split("/"))
+    tasks = deal(shards)[shard - 1]
+    if shard > 1:
+        exclusive = []
+
     # Pack the tasks into bundles, heaviest first into whichever bundle is
     # lightest so far. With no timings every task weighs the same and this is a
     # round robin, which is still far better than one process per file.
     nbundles = max(1, min(len(tasks), jobs * BUNDLES_PER_JOB))
-    bundles = [[] for _ in range(nbundles)]
-    load = [0] * nbundles
-    for task in sorted(tasks, key=lambda t: -max(1, known.get(t[0], 0))):
-        i = load.index(min(load))
-        bundles[i].append(task)
-        load[i] += max(1, known.get(task[0], 0))
-    bundles = [b for b in bundles if b]
+    bundles = [b for b in deal(nbundles) if b]
 
     warmup(root, py)
 
@@ -289,7 +309,8 @@ def main():
 
     work = {n: max(1, ms - (pieces.get(n, 1) - 1) * OVERHEAD_MS)
             for n, ms in fresh.items()}
-    save_times(root, work)
+    if shards == 1:                     # a shard has only timed its own files
+        save_times(root, work)
 
     for name, output in failed:
         print("=" * 70)
