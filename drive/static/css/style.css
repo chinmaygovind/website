@@ -2904,27 +2904,36 @@ body.side-open #touch { display: none; }
   body.touch:not(.watching) .utils:not(.item-row) { flex-direction: column; }
   body.touch .tbtn.small { width: 52px; height: 52px; }
   body.touch .utils { gap: 12px; }
-  /* The clock leaves the floor, which is the thumb's, for the sky beside the
-     map - under the row the song credit slides into. */
+  /* The clock leaves the floor, which is the thumb's, for a card beside the map:
+     the same top and height as the map's, under the row the song credit slides into. */
   body.touch .hud-bc {
-    top: calc(104px + env(safe-area-inset-top, 0px)); bottom: auto;
-    left: auto; right: 14px; transform: none;
-    width: calc(100vw - 118px - 52px); max-width: none;
+    top: calc(94px + env(safe-area-inset-top, 0px)); bottom: auto;
+    left: 164px; right: 14px; transform: none; width: auto; max-width: none; height: 110px;
+    padding: 6px 12px 10px; display: flex; flex-direction: column; justify-content: space-between;
+    background: var(--hud); border: 1px solid var(--hud-line); border-radius: 10px; backdrop-filter: blur(6px);
   }
+  body.touch .hud-bc.spectating, body.touch.watching .hud-bc { display: none; }
+  body.touch .hud-bc .delta { font-size: .95rem; line-height: 18px; min-height: 18px; text-align: right; }
+  body.touch .hud-bc .practice-tag { position: absolute; top: 7px; left: 12px; }
+  body.touch .hud-bc .timer { font-size: 1.75rem; }
+  body.touch .brow, body.touch .speed-bar { margin-top: 0; }
+  body.touch .hud-bc .brow { gap: 0; padding: 0; }
+  body.touch .now-playing { padding: 0 .7rem; height: 36px; margin-top: -2px; line-height: 1; }
   body.touch #firstBanner { top: calc(222px + env(safe-area-inset-top, 0px)); width: max-content; }
   body.touch .hud-bc .stat { white-space: nowrap; }
   body.touch .hud-bc .stat b { font-size: .85rem; }
   body.touch .hud-bc .stat.spd b { font-size: 1.3rem; }
-  body.touch .hud-bc .stat span { font-size: .5rem; letter-spacing: 0; }
+  body.touch .hud-bc .stat span { font-size: .56rem; letter-spacing: 0; }
   body.touch .hud-tl > .card:first-child { width: calc(100vw - 206px); }
   /* No pads to sit between, so the replay bar has the width, above the row. */
   body.touch #watchBar { left: 14px; right: 14px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
-  /* A room has more buttons up there and the standings under them, so its cards
-     start a row lower and its clock goes under the map. */
-  body.touch.room .hud-l { top: calc(58px + env(safe-area-inset-top, 0px)); }
-  body.touch.room .hud-tl > .card:first-child { width: 12rem; }
-  body.touch.room .hud-bc { top: calc(222px + env(safe-area-inset-top, 0px)); left: 14px; width: auto; }
-  body.touch.room .hud-bc .timer { font-size: 1.6rem; }
+  /* A room is the same HUD, with nothing moved: its race buttons take the song
+     credit's row, the position goes under the map, and the boards and the credit
+     go under the clock. */
+  body.touch .race-btns { position: absolute; top: calc(100% + 4px); right: 0; margin: 0; }
+  body.touch .race-btns .hbtn { height: 36px; }
+  body.touch.room .btnbar { position: relative; margin-bottom: 154px; }
+  body.touch .maprow { flex-direction: column; gap: 6px; }
   /* Items and the mirror take a line of their own over the ring. */
   body.touch.room .tpad.left { bottom: calc(204px + env(safe-area-inset-bottom, 0px)); }
 }

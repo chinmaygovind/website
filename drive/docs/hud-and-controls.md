@@ -1227,7 +1227,10 @@ takes it down after 20 frames in a row under 40ms, or 3s, whichever is first (a 
 0.5s). Solo input is ignored until then, so a held key cannot start the clock unseen. It goes **up with
 no fade**: the build locks the main thread, and a fade froze halfway with the picker showing through.
 The picture shows only once it has all arrived. The line along the bottom is `veilBar`: real stages,
-moved by a CSS transform so it glides on while the build has the main thread.
+moved by a CSS transform so it glides on while the build has the main thread. While files are coming
+down it goes by the connection's own speed: on a page load the inline script in `play.html` adds up the
+scripts that have landed (`_game_files` in `app.py` has their sizes) and guesses the rest from the rate
+so far; on a switch `veilLoading` goes by how long the last track took.
 
 **It also hides the first draw of everything.** `Renderer.precompile` builds shaders only; triangles
 and pictures go to the GPU the first time they are on camera, which made the first look

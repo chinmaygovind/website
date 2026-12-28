@@ -11,6 +11,7 @@ import random
 import string
 from functools import lru_cache, wraps
 import math
+import zlib
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from urllib import parse as urlparse
@@ -644,6 +645,7 @@ def inject_globals():
             "max_bots": botsim.MAX_BOTS,
             "max_room": MAX_ROOM,
             "cover_url": _cover_url,
+            "game_files": _game_files,
             "bot_levels": [(lv, bots_mod.LABEL[lv]) for lv in bots_mod.OFFERED],
             "bot_default": (bots_mod.DEFAULT_LEVEL
                             if bots_mod.DEFAULT_LEVEL in bots_mod.OFFERED
@@ -1207,6 +1209,19 @@ def _has_cover(slug):
 
 
 _COVERS = {}
+
+
+@lru_cache(None)
+def _game_files():
+    """What the game's own scripts weigh on the wire, for the loading screen's bar."""
+    js = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "js")
+    names = ["game", "vendor/three.module", "trackmesh", "scenery_kit", "physics",
+             "course", "render", "sound", "music"]
+    out = {}
+    for n in names:
+        with open(os.path.join(js, n + ".js"), "rb") as f:
+            out[n + ".js"] = len(zlib.compress(f.read(), 5))
+    return out
 
 
 def _cover_url(slug):

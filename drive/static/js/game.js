@@ -6508,7 +6508,7 @@ function liftWhenSmooth(now, ms) {
   const racing = S.racePhase === 'countdown' || S.racePhase === 'racing';
   if (smooth >= (racing ? 3 : SMOOTH_RUN) || now > liftBy || (racing && now > liftBy - SMOOTH_WAIT + 500)) { veil(null); warmCovers(); }
 }
-/** The line along the bottom of it: glide to `p` over `ms`. Stages, in order: 0-.35 the page or
+/** The line along the bottom of it: glide to `p` over `ms`. Stages, in order: 0-.49 the page or
  *  the track arriving, -.5 built, -.9 its pictures, 1 as it lifts. */
 function veilBar(p, ms) {
   const el = document.querySelector('#veil i');
@@ -6517,8 +6517,26 @@ function veilBar(p, ms) {
   el.style.transition = `transform ${ms}ms ease-out`;
   el.style.transform = `scaleX(${p})`;
 }
+/**
+ * The line while a track comes down. Nothing says how far along a 20KB file is, so it
+ * goes by how long one should take: the last switch, or before any, what the page's own
+ * download says about this connection. Running late, it slows down instead of stopping.
+ */
+let trackMs = 0;
+function veilLoading() {
+  if (!trackMs) {
+    const nav = performance.getEntriesByType('navigation')[0] || {};
+    const wait = nav.responseStart - nav.requestStart, per = (nav.responseEnd - nav.responseStart) / nav.transferSize;
+    trackMs = Math.min(8000, Math.max(300, wait + 25000 * per || 1500));
+  }
+  const n = veilN;
+  veilBar(0.35, trackMs);
+  setTimeout(() => { if (n === veilN && !liftBy && !veilBuilt) veilBar(0.49, Math.max(15000, trackMs * 8)); }, trackMs);
+}
+let veilBuilt = false;
 function veil(card) {
   const el = $('veil');
+  veilBuilt = false;
   liftBy = 0; veilN++;
   if (!el) return;
   if (card) {
@@ -6526,7 +6544,7 @@ function veil(card) {
     pic.className = '';                      // its onload puts it back, whole
     if (card.image) pic.src = card.image; else pic.removeAttribute('src');
     el.lastElementChild.textContent = card.name || '';
-    veilBar(0); veilBar(0.35, 1500);
+    veilBar(0); veilLoading();
   } else veilBar(1, 250);
   el.classList.toggle('off', !card);
 }
@@ -6539,6 +6557,7 @@ function veil(card) {
 const ART_WAIT = 4000;
 async function arrive() {
   const n = veilN;
+  veilBuilt = true;
   veilBar(0.5, 300);
   const art = buildTrack.artReady?.((f) => { if (n === veilN && !liftBy) veilBar(0.5 + 0.4 * f, 300); }) || Promise.resolve();
   const all = await Promise.race([art.then(() => true), new Promise((ok) => setTimeout(ok, ART_WAIT))]);
@@ -9743,10 +9762,12 @@ async function switchTrack(slug, opts = {}) {
   try {
     // Together, not in sequence. A rejection here is a scenery we could not get,
     // and it lands in the catch below with everything else that means "no".
+    const asked = performance.now();
     const [t] = await Promise.all([
       fetch('/api/track/' + slug).then((r) => r.json()),
       ensureScenery(slug),
     ]);
+    trackMs = Math.min(8000, Math.max(300, performance.now() - asked));
     if (!t || t.error) { cry('Could not load that track'); return false; }
     // The guard that actually decides, because it reads the payload rather than
     // what this page knew about the pool when it booted. `ensureScenery` skips a

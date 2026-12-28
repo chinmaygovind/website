@@ -2055,3 +2055,11 @@ def test_a_card_gets_a_small_picture_and_only_of_a_real_cover(env, tmp_path, mon
     assert (tmp_path / "sm" / "sunrise.webp").exists()
     for bad in ("nope", "..", "SUNRISE"):
         assert c.get("/thumb/%s.webp" % bad).status_code == 404
+
+
+def test_the_loading_bar_knows_every_file_the_page_waits_for(env):
+    """One missing and the bar arrives while that one is still coming down."""
+    html = env.app.test_client().get("/solo/sunrise").get_data(as_text=True)
+    pre = {re.sub(r".*/js/|\?.*", "", u) for u in re.findall(r'rel="modulepreload" href="([^"]+)"', html)}
+    assert pre and pre == set(env._game_files())
+    assert all(n > 1000 for n in env._game_files().values())

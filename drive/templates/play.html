@@ -29,7 +29,26 @@
    lifts it and puts it back for a switch. The timer is for a game.js that never ran. #}
 {% set cover = cover_url(track.slug) %}
 <div id="veil"><img alt="" onload="this.className='in'"{% if cover %} src="{{ cover }}"{% endif %}/><i></i><b>{{ track.name }}</b></div>
-<script>(function (i) { i.offsetWidth; i.style.transition = 'transform 4s ease-out'; i.style.transform = 'scaleX(.35)'; })(document.querySelector('#veil i'));
+<script>
+(function (bar, size) {
+  var all = 0, seen = {}, got = 0, at = 0, p = 0, k;
+  for (k in size) all += size[k];
+  bar.style.transition = 'transform .3s linear';
+  var t = setInterval(function () {
+    if (window.DRIVE_BOOTED) return clearInterval(t);
+    var now = performance.now(), nav = performance.getEntriesByType('navigation')[0] || {}, from = Infinity;
+    performance.getEntriesByType('resource').forEach(function (e) {
+      var f = new URL(e.name).pathname.split('/js/')[1];
+      if (!size[f]) return;
+      from = Math.min(from, e.startTime);
+      if (!seen[f] && e.responseEnd) { seen[f] = 1; got += size[f]; at = Math.max(at, e.responseEnd); }
+    });
+    var speed = got ? got / Math.max(50, at - from) : nav.responseEnd > nav.responseStart ? nav.transferSize / (nav.responseEnd - nav.responseStart) : 0;
+    var due = speed * (now - (at || nav.responseEnd || now)), left = all - got;
+    p = Math.max(p + (.47 - p) * .002, .47 * (got + left * (1 - Math.exp(-due / (left || 1)))) / all);
+    bar.style.transform = 'scaleX(' + p + ')';
+  }, 200);
+})(document.querySelector('#veil i'), {{ game_files()|tojson }});
 setTimeout(function () { if (!window.DRIVE_BOOTED) document.getElementById('veil').classList.add('off'); }, 30000);</script>
 <canvas id="gl"></canvas>
 {# Not in `.hud`, whose stacking context put every message behind an open sheet. #}
