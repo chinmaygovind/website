@@ -2049,6 +2049,9 @@ def test_a_card_gets_a_small_picture_and_only_of_a_real_cover(env, tmp_path, mon
     assert r.status_code == 200 and len(r.data) < 60000
     assert Image.open(io.BytesIO(r.data)).size[0] == 640
     assert "max-age" in r.headers["Cache-Control"]
+    # Named by when the picture was taken, so a push does not make a phone fetch it again.
+    monkeypatch.setattr(env, "_COVERS", {})
+    assert env._cover_url("sunrise").endswith("?v=%d" % os.path.getmtime(tmp_path / "sunrise.png"))
     assert (tmp_path / "sm" / "sunrise.webp").exists()
     for bad in ("nope", "..", "SUNRISE"):
         assert c.get("/thumb/%s.webp" % bad).status_code == 404

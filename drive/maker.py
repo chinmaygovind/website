@@ -59,7 +59,7 @@ import tuning
 # despite `app.py` importing this file.
 from app import (app, DATABASE_URL, get_current_user, get_effective_name,
                  portal_mode, script_json, _car_livery, _my_pb_map, _prefs_for,
-                 daily_date, _COVER_DIR, _COVERS, _has_cover, ASSET_VERSION)
+                 daily_date, _COVER_DIR, _COVERS, _cover_url, _has_cover)
 
 
 # What a document may contain. Bounds rather than taste: a track over these is
@@ -1195,7 +1195,7 @@ def _save_cover(slug, data_url):
     with open(path + ".tmp", "wb") as f:
         f.write(png)
     os.replace(path + ".tmp", path)
-    _COVERS[slug] = True
+    _COVERS.pop(slug, None)
     return True
 
 
@@ -1210,7 +1210,7 @@ def api_cover(slug):
         abort(404)
     if not _save_cover(slug, (request.get_json(silent=True) or {}).get("png")):
         abort(400)
-    return jsonify(image="/thumb/%s.webp?v=%s" % (slug, ASSET_VERSION))
+    return jsonify(image=_cover_url(slug))
 
 
 def _number_daily(row):

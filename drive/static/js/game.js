@@ -4967,11 +4967,11 @@ const TSORTS = {
 };
 
 /** The cards for the open tab, in the chosen order. */
-function visibleTrackCards() {
+function visibleTrackCards(tab = TPREF.tab) {
   const all = CFG.cards || [];
   const rows = all
     .map((c, i) => [c, i])
-    .filter(([c]) => (c.tab || 'sprint') === TPREF.tab);
+    .filter(([c]) => (c.tab || 'sprint') === tab);
   const [key, bigFirst] = TSORTS[TPREF.sort] || TSORTS.pool;
   const dir = (TPREF.desc ? -1 : 1) * (bigFirst ? -1 : 1);
   rows.sort(([a, ai], [b, bi]) => {
@@ -4985,6 +4985,18 @@ function visibleTrackCards() {
     return ai - bi;                       // pool order breaks every tie
   });
   return rows.map(([c]) => c);
+}
+
+/** The first few pictures of every tab, fetched once you are driving, so the picker opens on them. */
+function warmCovers() {
+  if (S.covers) return;
+  TPREF.load();
+  S.covers = liveTabs().flatMap((t) => visibleTrackCards(t).slice(0, 6)).filter((c) => c.image).map((c) => {
+    const i = new Image();
+    i.fetchPriority = 'low';
+    i.src = c.image;
+    return i;
+  });
 }
 
 /** The tab strip: which one is on, and how many cards each holds. */
@@ -6494,7 +6506,7 @@ function liftWhenSmooth(now, ms) {
   smooth = ms < SMOOTH_MS ? smooth + 1 : 0;
   // A race does not wait for anybody's loading screen.
   const racing = S.racePhase === 'countdown' || S.racePhase === 'racing';
-  if (smooth >= (racing ? 3 : SMOOTH_RUN) || now > liftBy || (racing && now > liftBy - SMOOTH_WAIT + 500)) veil(null);
+  if (smooth >= (racing ? 3 : SMOOTH_RUN) || now > liftBy || (racing && now > liftBy - SMOOTH_WAIT + 500)) { veil(null); warmCovers(); }
 }
 /** The line along the bottom of it: glide to `p` over `ms`. Stages, in order: 0-.35 the page or
  *  the track arriving, -.5 built, -.9 its pictures, 1 as it lifts. */

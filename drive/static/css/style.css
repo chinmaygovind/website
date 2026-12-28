@@ -129,6 +129,13 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* An iPhone's home-screen app opens one status bar short and draws nothing in the strip
+   below, unless the page is as tall as the screen: then iOS grows it (WebKit 313800).
+   Making `#gl` or the HUD taller does not do it. The cap is for a phone without the bug. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+}
+
 a { color: var(--red); text-decoration: none; }
 a:hover { text-decoration: underline; }
 

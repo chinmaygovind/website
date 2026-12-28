@@ -1134,7 +1134,7 @@ def _daily_cards():
         return []
     return [{"slug": r.slug, "name": r.name, "difficulty": r.difficulty,
              "daily_on": r.daily_on, "plan": r.plan_path,
-             "image": _has_cover(r.slug),
+             "image": bool(_has_cover(r.slug)),
              "today": r.daily_on == daily_date()} for r in rows]
 
 
@@ -1159,14 +1159,6 @@ def _track_cards():
     """
     pbs = _my_pb_map()
     ranks = _my_rank_map(pbs)
-    # The one module-level token, not a second read of the environment. The
-    # switcher's card art is the only `?v=` built in Python rather than in a
-    # template, and it was reading `ASSET_VERSION` directly - which pinned every
-    # preview at `?v=1` the moment that variable stopped being set, and pinned it
-    # for a month once nginx started honouring the token. Re-running
-    # `tools/shoot_tracks.py` moves this now, because the pictures are under
-    # `static/`.
-    ver = ASSET_VERSION
     out = []
     for t in tracks_mod.summaries():
         slug = t["slug"]
@@ -1177,7 +1169,7 @@ def _track_cards():
                         # rather than from a list anybody maintains, so the next
                         # circuit lands in the right tab by being a circuit.
                         tab=("circuit" if t.get("closed") else "sprint"),
-                        image="/thumb/%s.webp?v=%s" % (slug, ver),
+                        image=_cover_url(slug),
                         pb_ms=(pb.time_ms if pb else None),
                         pb_medal=(pb.medal_shown if pb else None),
                         # How many laps you have finished here, for the "most
@@ -1200,7 +1192,7 @@ _COVER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 
 def _has_cover(slug):
-    """Is there a rendered cover on disk for this slug?
+    """Is there a rendered cover on disk for this slug? When it was taken, or 0.
 
     Cached for the process, because a gallery of sixty cards is sixty `stat`
     calls otherwise and the answer only changes when somebody runs the shooter -
@@ -1208,7 +1200,8 @@ def _has_cover(slug):
     """
     got = _COVERS.get(slug)
     if got is None:
-        got = os.path.exists(os.path.join(_COVER_DIR, "%s.png" % slug))
+        path = os.path.join(_COVER_DIR, "%s.png" % slug)
+        got = int(os.path.getmtime(path)) if os.path.exists(path) else 0
         _COVERS[slug] = got
     return got
 
@@ -1217,8 +1210,12 @@ _COVERS = {}
 
 
 def _cover_url(slug):
-    """A track's small picture, for a card and the loading screen, or None."""
-    return "/thumb/%s.webp?v=%s" % (slug, ASSET_VERSION) if _has_cover(slug) else None
+    """A track's small picture, for a card and the loading screen, or None.
+
+    Versioned by the picture and not by the release, or every push had every phone
+    fetch all of them again."""
+    at = _has_cover(slug)
+    return "/thumb/%s.webp?v=%s" % (slug, at) if at else None
 
 
 @app.route("/thumb/<slug>.webp")
