@@ -92,6 +92,9 @@ script, `static/dock.js`, that every logged-in page on every host loads.
   only redraws the pane, and the list redraws on its own data, so a typing
   event cannot wipe the friends search box. Everywhere else the
   footer's "Open full chat" links there (new tab, so a game is not left).
+- **On a phone upright the panel is the whole screen, inside the safe area.** Drive
+  draws under the iPhone status bar, which takes the taps, so without the
+  `env(safe-area-inset-top)` padding the close button was there and dead.
 - **Toasts never take focus.** Mid-race the throttle stays held.
 - `window.cgvChat` (`open`, `invite`, `person`, `follow`, `block`, `prefs`) is
   how the profile buttons and the settings "Messages" box drive it. Both stay

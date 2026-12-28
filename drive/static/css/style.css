@@ -1907,6 +1907,7 @@ button.set-cell.on:active .pill::after, .pill-btn.on:active .pill::after { trans
   display: block; aspect-ratio: 16 / 9; background: #dfe4ea center/cover no-repeat;
   border-bottom: 1px solid var(--line); position: relative;
 }
+.tcard2-img > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* "Now" only on the one you are driving, so the grid says where you are as well
    as where you could go. "Loading" is the same badge in the same corner on the
    one you have just clicked, because it is the same fact a moment early - and

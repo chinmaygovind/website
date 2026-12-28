@@ -8,7 +8,7 @@
 {% macro pick(t) %}
   {% set pb = pbs.get(t.slug) %}{% set rank = ranks.get(t.slug) %}
   <button type="button" class="tcard2{% if t.slug == last %} active{% endif %}" data-track="{{ t.slug }}">
-    <span class="tcard2-img" style="background-image:url('/static/img/tracks/{{ t.slug }}.png?v={{ asset_version }}')"></span>
+    <span class="tcard2-img"><img src="/static/img/tracks/{{ t.slug }}.png?v={{ asset_version }}" alt="" loading="lazy" decoding="async"/></span>
     <span class="tcard2-body">
       <span class="tcard2-top">
         <b>{{ t.name }}</b>

@@ -5057,13 +5057,15 @@ function renderTrackCards() {
   grid.innerHTML = cards.map(c => `
     <button class="tcard2${c.today ? ' today' : ''}" data-track="${esc(c.slug)}">
       <span class="tcard2-img"${c.image
-        ? ` style="background-image:url('${esc(c.image)}')"`
+        ? ''
         // No render taken yet, so the card wears the *plan* - the shape of the
         // lap, drawn from the ribbon, over the track's own road and sky. It is
         // arguably the better picture of the two: what tells one track from
         // another is its shape, not a three-quarter view of some tarmac.
         : ` style="background:linear-gradient(160deg,${esc(c.sky)} 0 42%,${
-            esc(c.tint)} 42% 100%)"`}>${c.image || !c.plan ? '' :
+            esc(c.tint)} 42% 100%)"`}>${c.image
+        // Lazy, or a tab asks for every picture in it at once (90 dailies, 19MB) and a phone finishes none.
+        ? `<img src="${esc(c.image)}" alt="" loading="lazy" decoding="async"/>` : !c.plan ? '' :
         `<svg class="tcard2-plan" viewBox="0 0 200 96"
               preserveAspectRatio="xMidYMid meet" aria-hidden="true"
          ><path d="${esc(c.plan)}"/></svg>`}
