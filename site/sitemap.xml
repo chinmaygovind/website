@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The landing page, plus the one public tool under /tools/.
+  The landing page, plus the public tools under /tools/.
 
   It listed twelve URLs for a day: the old projects page, the Wii menu, and the
   standalone project and channel pages. Chinmay does not want those found, so
@@ -17,7 +17,7 @@
 
   A one-URL sitemap still earns its place. It is what Search Console is pointed
   at, and it is the file that says which of `cgovind.com` and `www.cgovind.com`
-  is the real one - both answer 200 with no redirect between them.
+  is the real one (www also 301s to the apex now).
 
   `lastmod` is deliberately absent rather than guessed. A date that does not
   move when the page does is worse than none: it teaches a crawler to distrust
@@ -30,5 +30,8 @@
   </url>
   <url>
     <loc>https://cgovind.com/tools/webp-png/</loc>
+  </url>
+  <url>
+    <loc>https://cgovind.com/tools/gif-maker/</loc>
   </url>
 </urlset>

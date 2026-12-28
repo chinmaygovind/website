@@ -73,6 +73,12 @@
         --accent: var(--charcoal);
         --link: #1a56ff;
         --per-orange: #e5601a;
+        --courses: #011f5b;
+        --tools: #e0457b;
+        --cis1600: #1f5fbf;
+        --cis5810: #c0392b;
+        --ese2100: #1f7a4d;
+        --ese5420: #7b3fb3;
 
         --bg: #ffffff;
         --fg: #000000;
@@ -96,6 +102,12 @@
         --tile: clamp(110px, min(14vw, 30vh), 240px);
       }
       html[data-theme="dark"] {
+        --courses: #8fb0ff;
+        --tools: #ff7aa5;
+        --cis1600: #6aa6ff;
+        --cis5810: #ff6b5e;
+        --ese2100: #52d68a;
+        --ese5420: #b98cf0;
         color-scheme: dark;
         --charcoal: #d8d8d8;
         --poker: #7f9ae8;
@@ -243,7 +255,7 @@
         max-width: 100%;
         margin: 0 auto;
         display: grid;
-        grid-template-columns: repeat(5, var(--tile));
+        grid-template-columns: repeat(6, var(--tile));
         gap: 1vw;
         align-items: center;
       }
@@ -307,6 +319,12 @@
         font-size: clamp(0.9rem, 1.6vw, 1.4rem);
         letter-spacing: 0.06em;
       }
+      .tile-pending {
+        width: 70%;
+        height: 70%;
+        border: 2px dashed var(--hair);
+        border-radius: 12px;
+      }
 
       .modal {
         position: fixed;
@@ -341,6 +359,24 @@
       .modal-about { --accent: var(--about); }
       .modal-poker { --accent: var(--poker); }
       .modal-whale { --accent: var(--whale); }
+      .modal-courses { --accent: var(--courses); }
+      .modal-tools { --accent: var(--tools); }
+      .modal-tools .link-title { color: var(--tools); }
+      .modal-tools .shot-grid { grid-template-columns: 1fr; }
+      .link-list { list-style: none; margin: 0; padding: 0; }
+      .link-list li + li { margin-top: 0.9em; }
+      .link-list a { color: inherit; text-decoration: none; display: block; }
+      .link-title { display: block; color: var(--c); font-size: clamp(1.4rem, 2.6vw, 2.2rem); line-height: 1.1; }
+      .link-list a:hover .link-title { text-decoration: underline; }
+      .link-sub { color: var(--faint); font-size: clamp(1rem, 1.6vw, 1.3rem); }
+      .shot-grid {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        gap: 1rem;
+      }
       .modal-racing { --accent: var(--racing); }
       .modal-drive { --accent: var(--drive); }
       .modal-ttr { --accent: var(--ttr); }
@@ -1680,6 +1716,11 @@
         <span class="tile-label">RESUME</span>
       </button>
 
+      <button class="tile" data-modal="modal-courses">
+        <span class="tile-art"><span class="tile-pending" aria-hidden="true"></span></span>
+        <span class="tile-label">COURSES</span>
+      </button>
+
       <button class="tile" data-modal="modal-whale">
         <span class="tile-art">
           <img
@@ -1799,7 +1840,13 @@
         </span>
         <span class="tile-label">POKER</span>
       </button>
+
+      <button class="tile" data-modal="modal-tools">
+        <span class="tile-art"><span class="tile-pending" aria-hidden="true"></span></span>
+        <span class="tile-label">TOOLS</span>
+      </button>
       </section>
+
     </main>
 
     <div class="modal" data-nosnippet id="modal-resume" hidden>
@@ -1967,6 +2014,78 @@
               ></iframe>
             </div>
             <p class="pane-caption">check out this stream of me playing in Susquehanna's tournament!</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" data-nosnippet id="modal-courses" hidden>
+      <div class="modal-backdrop" data-close></div>
+      <div class="modal-box modal-courses" role="dialog" aria-modal="true" aria-label="Courses">
+        <button class="modal-close" data-close aria-label="Close">&times;</button>
+        <div class="modal-body">
+          <div class="pane pane-left">
+            <h2 class="pane-title">courses</h2>
+            <ul class="link-list">
+              <li><a href="cis1600/" style="--c: var(--cis1600)"><span class="link-title">CIS 1600</span><span class="link-sub">Mathematical Foundations of Computer Science</span></a></li>
+              <li><a href="cis5810/" style="--c: var(--cis5810)"><span class="link-title">CIS 5810</span><span class="link-sub">Computer Vision &amp; Computational Photography</span></a></li>
+              <li><a href="ese2100/" style="--c: var(--ese2100)"><span class="link-title">ESE 2100</span><span class="link-sub">Introduction to Dynamical Systems</span></a></li>
+              <li><a href="ese5420/" style="--c: var(--ese5420)"><span class="link-title">ESE 5420</span><span class="link-sub">Statistics for Data Science</span></a></li>
+            </ul>
+          </div>
+          <div class="pane pane-right">
+            <div class="shot-grid">
+              <div class="media">
+                <div class="media-frame">
+                  <a href="cis1600/"><img loading="lazy" class="media-img" data-src="assets/courses/cis1600.jpg" alt="CIS 1600" /></a>
+                </div>
+              </div>
+              <div class="media">
+                <div class="media-frame">
+                  <a href="cis5810/"><img loading="lazy" class="media-img" data-src="assets/courses/cis5810.jpg" alt="CIS 5810" /></a>
+                </div>
+              </div>
+              <div class="media">
+                <div class="media-frame">
+                  <a href="ese2100/"><img loading="lazy" class="media-img" data-src="assets/courses/ese2100.jpg" alt="ESE 2100" /></a>
+                </div>
+              </div>
+              <div class="media">
+                <div class="media-frame">
+                  <a href="ese5420/"><img loading="lazy" class="media-img" data-src="assets/courses/ese5420.jpg" alt="ESE 5420" /></a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" data-nosnippet id="modal-tools" hidden>
+      <div class="modal-backdrop" data-close></div>
+      <div class="modal-box modal-tools" role="dialog" aria-modal="true" aria-label="Tools">
+        <button class="modal-close" data-close aria-label="Close">&times;</button>
+        <div class="modal-body">
+          <div class="pane pane-left">
+            <h2 class="pane-title">tools</h2>
+            <ul class="link-list">
+              <li><a href="tools/gif-maker/"><span class="link-title">gif maker</span></a></li>
+              <li><a href="tools/webp-png/"><span class="link-title">webp &#8594; png</span></a></li>
+            </ul>
+          </div>
+          <div class="pane pane-right">
+            <div class="shot-grid">
+              <div class="media">
+                <div class="media-frame">
+                  <a href="tools/gif-maker/"><img loading="lazy" class="media-img" data-src="assets/tools/gif-maker.jpg" alt="gif maker" /></a>
+                </div>
+              </div>
+              <div class="media">
+                <div class="media-frame">
+                  <a href="tools/webp-png/"><img loading="lazy" class="media-img" data-src="assets/tools/webp-png.jpg" alt="webp &#8594; png" /></a>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

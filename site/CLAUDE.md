@@ -20,10 +20,11 @@ below.
   (`site/fonts/xkcd-script.woff2`, from ipython/xkcd-font — see **The font** below).
   Below it are **two
   labelled tile rows** — `<section class="tilerow">` each holding an
-  `<h2 class="rowlabel">` and its tiles, `ABOUT ME` over resume, whales,
-  racing, music, settings and `GAMES` over drive, ttr, ers, kot, poker. Each row is its
-  own `repeat(5, --tile)` grid, so the two line up as they did when they shared
-  one twelve-slot grid, and **five is the row width**: a sixth tile in a
+  `<h2 class="rowlabel">` and its tiles, `ABOUT ME` over resume, courses, whales,
+  racing, music, settings and `GAMES` over drive, ttr, ers, kot, poker, tools. Each row is its
+  own `repeat(6, --tile)` grid, so the two line up as they did when they shared
+  one twelve-slot grid, and **six is the row width** (back from five in Dec 2026, when
+  courses took the slot poker left): a seventh tile in a
   row wraps *within that row* rather than into the row below. **Keep `settings`
   last in the top row** — it opens the panel, not a page about Chinmay, so it
   sits at the end (see **The settings panel**) — and add new games to the
@@ -298,6 +299,70 @@ page's back link goes there. CIS 4810 is filed under its cross-listed
 handed out, so `app.py` 301s them to the new prefix, path and query kept
 (`tests/test_courses.py`). All of them are `noindex`, like the ESE 2100 pages.
 
+The landing page's `COURSES` tile (second in `ABOUT ME`, its icon a dashed
+`.tile-pending` box until Chinmay draws one) opens `#modal-courses`: the four
+courses as links on the left, coloured from the `--cis1600`-style tokens, and
+their screenshots from `site/assets/courses/` as a 2x2 grid on the right.
+
+## Tools
+
+`/tools/<name>/` holds small public utilities, each one self-contained page
+(`webp-png`, `gif-maker`), indexable and in the sitemap, unlike the coursework.
+The `TOOLS` tile (last in `GAMES`, a dashed `.tile-pending` box until it has an
+icon) opens `#modal-tools`, which shares the courses modal's `.link-list` /
+`.shot-grid` classes; its pictures are screenshots in `site/assets/tools/`. A
+new tool is a directory, an `<li>`, a screenshot and a sitemap line.
+
+### `/tools/gif-maker`
+
+Built so the tile icons stop taking an evening in GIMP: frames, layers, onion
+skin, and an export that writes the `.png` still and the `.gif` pair a tile
+needs, cropped to the drawing.
+
+- **A layer with the link toggle on is the same on every frame** (`hold`: one
+  canvas in `cels[0]` instead of one per frame). That is the time saver - the
+  body that does not move is drawn once and only the moving part is animated.
+  Turning it off copies the shared canvas into every frame.
+- **Reference images are layers of `kind: "ref"`** (paste, drop, or the picture
+  button): shown on every frame at 50%, movable and scalable, and never
+  exported. They cannot be painted on.
+- **The GIF encoder is on the page**, no library: a global palette (exact when
+  the frames use 255 colours or fewer, else median cut on a 15-bit histogram),
+  index 255 transparent (alpha < 128), disposal 2 so transparent pixels do not
+  accumulate, `NETSCAPE2.0` loop. The LZW dictionary uses a generation stamp
+  rather than clearing a Map, which is what keeps a 30-frame 800px export fast.
+  It was checked by decoding its output with Pillow.
+- **Opening a `.gif` uses `ImageDecoder`** (Chromium) and replaces the document,
+  undoably; without it the GIF comes in as a reference. Every structural change
+  is a whole-document snapshot of canvas *references*, and every stroke stores
+  only its bounding box, so undo is cheap in memory.
+- **The document autosaves to IndexedDB** (`cgovind-gif-maker`), 700ms after an
+  edit and immediately when the tab is hidden; `save` downloads a `.gifmaker`
+  JSON of PNG data URLs that `open` (or a drop) reads back.
+- **Paint.NET is the model for the layout** (Dec 2026, by request): a tool
+  options bar whose controls grey in place rather than appear and vanish, a
+  Colors panel with primary/secondary (left/right click, X swaps) and a fixed
+  24-swatch palette plus 8 recent slots, and a status bar.
+- **Every button has a one-letter key and a hover tooltip that shows it**, from
+  one `data-tip`/`data-key` pair per button. The keydown handler finds the
+  button by its `data-key` and clicks it, so a tooltip cannot disagree with the
+  key that actually works. B E F K S M H tools, X swap colors, L I D new
+  layer / reference / delete layer, V T hide / same-every-frame for the current
+  layer, A Q P U duplicate frame / delete frame / play / onion, N O W G new /
+  open / save / export, `-` `=` `0` zoom, `[` `]` size.
+- **Selections lift into a floating transform**: select (S) a box, drag inside
+  it, and the pixels come off the cel (`fl`); the box has 8 handles (Shift
+  keeps proportions) and a rotate handle (Shift snaps to 15 degrees). Enter
+  applies, Esc puts it back, Delete drops it, arrows nudge. The whole lift is
+  one undo step, a full-cel before/after. Move (M) with no selection lifts the
+  layer's content box, and **clicking with it picks the layer under the
+  cursor, paint layers before references**, because a reference usually sits
+  on top and covers the drawing. A reference image gets the same handles but
+  is transformed in place (its own `cx`/`cy`/`sx`/`sy`/`rot`), never lifted.
+- **Ctrl+V pastes an outside image as a reference, and our own Ctrl+C as
+  pixels.** Copying clears the system clipboard, so a paste event with no file
+  means the internal clipboard.
+
 ## `/ese2100`
 
 Coursework for ESE 2100, Introduction to Dynamical Systems: one simulation a
@@ -306,8 +371,8 @@ lists the weeks, and it is **the URL that gets handed in** - the assignment asks
 for a link, so there has to be one address that keeps working as weeks are added.
 Newest week first; a new week is one `<a class="week">` and a directory.
 
-**All five pages are `noindex`, in no sitemap, and nothing on the landing page
-links to them** (`/courses/` does). They are pages you send someone the URL for. `tests/test_ese2100.py`
+**All five pages are `noindex` and in no sitemap; the landing page's courses modal
+links only the index** (see **Courses**). They are pages you send someone the URL for. `tests/test_ese2100.py`
 pins the `noindex` on each, because nothing else in the suite would notice it
 going missing on the next edit.
 
@@ -1161,7 +1226,7 @@ flash the way this page used to. `drive/` is already `block`, for its own reason
 - **Links are relative** and assume `site/`-as-root; keep new ones that way. The
   only absolute paths left are `site/404.html`'s four `/audio/...` sounds, which
   are absolute so the game works whatever URL served it.
-- **Nothing on `/` links to another page on this host.** Every tile opens a modal
+- **Nothing on `/` links to another page on this host, except the courses modal's links.** Every tile opens a modal
   or points off-site (the game subdomains, the resume PDF, YouTube, PennToday).
   That was already true before the unlinked tree was deleted, and it is why
   deleting it cost nothing.
