@@ -497,7 +497,7 @@ room on another. Guests have no account, so for them it is tabs only.
     `Watcher.lap`.
   - **`nearest_station` wraps its window on a circuit.** Clipped at the last
     station it held a car that had just crossed the line on the old end of the
-    ribbon until it was `CORRIDOR` away - a 60-unit freeze on every lap. Wrapped,
+    ribbon until it was `RESCAN` away - a 60-unit freeze on every lap. Wrapped,
     a grid slot behind the line reads as nearly a lap done, so the first sample
     of a race sets `w.lap = -1` there, as `Run.update` does with `sLap`.
   - **`Watcher.prog` counts the laps too**, which is the part that is not

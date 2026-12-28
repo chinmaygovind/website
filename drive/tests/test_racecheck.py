@@ -592,7 +592,7 @@ def test_a_clean_race_flags_nobody(env):
 def test_crossing_the_line_of_a_circuit_does_not_freeze_progress():
     """The window wraps onto station 0. Clipped at the last station, it held a
     car that had crossed the line on the old end of the ribbon until it was
-    `CORRIDOR` away, then credited the sixty units all at once."""
+    `RESCAN` away, then credited the sixty units all at once."""
     ring = tracks_mod.get("silverstone")
     line = ring["line"]
     n = len(line)

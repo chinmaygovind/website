@@ -547,11 +547,16 @@ GATE_FLOOR = -2.5       # Run._withinGate - how far under a gate still counts
 # How far a frame may sit from the nearest point on the track's own ribbon.
 # Deliberately loose: running wide onto the grass, a jump, and the long way round
 # a hairpin are all ordinary driving, and this is here to catch a replay that
-# leaves the course altogether rather than to police a racing line. Measured
-# against the 82 honest laps on the board, the worst frame is **31.9** units off
-# (Cloudbreak, which is mostly gaps), so this is a little under twice the
-# furthest anybody has legitimately been.
-CORRIDOR = 60.0
+# leaves the course altogether rather than to police a racing line. It was 60
+# until Daily 93, whose first section loops wide enough that cutting across the
+# snow is 64 to 89 units from any road: three players drove it, the game took
+# every gate, and all eight laps were refused here.
+CORRIDOR = 90.0
+
+# How far off the windowed answer may be before `nearest_station` looks at the
+# whole line. Not `CORRIDOR`: a wider one leaves a car that has cut a loop
+# pinned to the old station, and its place in the standings with it.
+RESCAN = 60.0
 
 # How far a gate crossing may sit from the split that claims it.
 #
@@ -734,12 +739,12 @@ def nearest_station(track, f, hint=0):
 
     # A ring's window wraps past its last station onto its first. Clipped, it
     # held a car crossing the line on the old end of the ribbon until it was
-    # `CORRIDOR` away - a 60-unit freeze in the standings on every lap.
+    # `RESCAN` away - a 60-unit freeze in the standings on every lap.
     if track.get("closed"):
         best, bi = scan(hint - 10, hint + 40)
     else:
         best, bi = scan(max(0, hint - 10), min(n, hint + 40))
-    if best is None or best > CORRIDOR * CORRIDOR:
+    if best is None or best > RESCAN * RESCAN:
         best, bi = scan(0, len(line))
     return best, bi
 
