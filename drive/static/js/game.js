@@ -9690,6 +9690,8 @@ function ensureScenery(slug) {
   const p = new Promise((ok, fail) => {
     const s = document.createElement('script');
     s.src = '/scenery/' + encodeURIComponent(slug) + '.js';
+    // A script put in by hand is low priority, so 3KB waited behind every cover in the picker.
+    s.fetchPriority = 'high';
     // Loaded is not the same as registered - a file that parses and assigns
     // nothing leaves `buildTrack` exactly as badly off as no file at all.
     s.onload = () => (sceneryReady(slug) ? ok() : fail(new Error(slug)));
