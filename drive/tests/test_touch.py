@@ -71,6 +71,7 @@ var RECTS = {
   tRight: { left: 140, right: 240 },
   tBrake: { left: 500, right: 600 },
   tGas: { left: 620, right: 720 },
+  thumbRing: { left: 112, right: 288, top: 512, bottom: 688 },
 };
 function El(id) {
   this.id = id; this.h = {}; this.cls = {}; this.style = {};
@@ -614,3 +615,78 @@ def test_the_small_buttons_stay_live_during_a_replay():
     too, and on a phone these are the only doors to them."""
     assert run("S.watch = {}; ACTS = []; S.saveActive = -1;"
                " press('tRestart'); release('tRestart'); ACTS.join(',')") == "start"
+
+
+# --- upright, one thumb ------------------------------------------------------
+
+def run_up(script):
+    """The same bindings on a phone held upright, with `readInput` beside them."""
+    import quickjs
+    src = open(os.path.join(JS, "game.js")).read()
+    stub = STUB.replace("matchMedia: null",
+                        "matchMedia: () => ({ matches: UP, addEventListener() {} })")
+    stub = stub.replace("body: { classList: { add: function () {} } }",
+                        "body: { classList: { add() {}, contains: () => false } }")
+    return quickjs.Context().eval(
+        "var UP = true;" + stub + _input_bindings() + _fn(src, "readInput") + HARNESS + r"""
+S.touch = true; S.watch = null;
+function ev(t, x, y, id) {
+  $('thumb').fire(t, { type: t, pointerId: id || 1, clientX: x, clientY: y });
+}
+function down(x, y) { ev('pointerdown', x, y); }
+function move(x, y) { ev('pointermove', x, y); }
+function up(x, y) { ev('pointerup', x, y); }
+function mean(n) { var s = 0; for (var i = 0; i < n; i++) s += readInput().steer; return s / n; }
+""" + script)
+
+
+def test_upright_the_throttle_holds_itself_from_the_first_touch():
+    assert run_up("readInput().throttle") == 0
+    assert run_up("down(200, 600); readInput().throttle") == 1
+    assert run_up("down(200, 600); up(200, 600); readInput().throttle") == 1
+
+
+def test_upright_steering_is_proportional_out_of_nothing_but_on_and_off():
+    """The input byte has one bit per direction, so anything else would be a lap
+    the anti-cheat re-drives differently from how it was driven."""
+    assert run_up("""down(200, 600); move(200 + (THUMB_DEAD + THUMB_LOCK) / 2, 600);
+      var seen = {}; for (var i = 0; i < 50; i++) seen[readInput().steer] = 1;
+      Object.keys(seen).sort().join()""") == "0,1"
+    half = "move(200 %s (THUMB_DEAD + THUMB_LOCK) / 2, 600); mean(200)"
+    want = run_up("0.5 ** THUMB_CURVE")
+    assert abs(run_up("down(200, 600);" + half % "+") - want) < 0.02
+    assert abs(run_up("down(200, 600);" + half % "-") + want) < 0.02
+    assert run_up("down(200, 600); move(200 + THUMB_LOCK, 600); mean(20)") == 1
+    assert run_up("down(200, 600); move(320, 600); up(320, 600); mean(20)") == 0
+
+
+def test_upright_steering_is_measured_from_the_ring_and_not_from_the_landing():
+    """A stick whose middle is wherever you last touched cannot be learned."""
+    assert run_up("down(200 - THUMB_LOCK, 600); mean(20)") == -1
+    assert run_up("down(200 - THUMB_LOCK, 600); move(200, 600); mean(20)") == 0
+
+
+def test_upright_the_foot_of_the_ring_brakes_and_drops_the_throttle():
+    s = "down(200, 600); move(200, 600 + THUMB_BRAKE); var i = readInput();"
+    assert run_up(s + "[i.throttle, i.brake].join()") == "0,1"
+    assert run_up(s + "up(200, 660); i = readInput(); [i.throttle, i.brake].join()") == "1,0"
+
+
+def test_upright_past_the_edge_is_the_handbrake_and_full_lock_is_not():
+    assert run_up("down(200, 600); move(200 + THUMB_LOCK, 600); readInput().handbrake") is False
+    s = "down(200, 600); move(200 + THUMB_DRIFT, 600);"
+    assert run_up(s + "readInput().handbrake") is True
+    assert run_up(s + "move(200 + THUMB_LOCK, 600); readInput().handbrake") is False
+    assert run_up(s + "up(320, 600); readInput().handbrake") is False
+
+
+def test_upright_a_second_finger_neither_steers_nor_lets_go():
+    assert run_up("down(200, 600); ev('pointerdown', 50, 600, 2);"
+                  "ev('pointermove', 0, 600, 2); ev('pointerup', 0, 600, 2);"
+                  "move(200 + THUMB_LOCK, 600); mean(20)") == 1
+
+
+def test_the_thumb_is_dead_sideways_and_during_a_replay():
+    assert run_up("UP = false; S.thumbGo = true; UPRIGHT.matches = false;"
+                  "readInput().throttle") == 0
+    assert run_up("S.watch = {}; down(200, 600); readInput().throttle") == 0

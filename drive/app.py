@@ -643,6 +643,7 @@ def inject_globals():
             "bots_on": botsim.available(),
             "max_bots": botsim.MAX_BOTS,
             "max_room": MAX_ROOM,
+            "cover_url": _cover_url,
             "bot_levels": [(lv, bots_mod.LABEL[lv]) for lv in bots_mod.OFFERED],
             "bot_default": (bots_mod.DEFAULT_LEVEL
                             if bots_mod.DEFAULT_LEVEL in bots_mod.OFFERED
@@ -1213,6 +1214,11 @@ def _has_cover(slug):
 
 
 _COVERS = {}
+
+
+def _cover_url(slug):
+    """A track's picture, for the loading screen, or None."""
+    return "/static/img/tracks/%s.png?v=%s" % (slug, ASSET_VERSION) if _has_cover(slug) else None
 
 
 def _community_cards(pbs, ranks):
@@ -7637,6 +7643,11 @@ def on_kick(data=None):
 # and this file takes none back, which is why that section was the first one out
 # of a 5,700-line file. Keep it that way - if something here needs a name from
 # `maker.py`, that name probably belongs on this side of the line.
+#
+# Run as `python app.py` this module is `__main__`, and `from app import app` would load
+# a second copy and put every one of its routes on that: no `/scenery/`, so no switching
+# to Spa. Under gunicorn it is already `app` and this does nothing.
+sys.modules.setdefault("app", sys.modules[__name__])
 import maker            # noqa: E402,F401
 import dashboard        # noqa: E402,F401  (the same arrangement, for /admin)
 

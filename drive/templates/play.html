@@ -7,6 +7,9 @@
    ones, because the `import`s carry none and a different URL is a second
    download. `test_the_page_preloads_what_the_game_imports` keeps the list. #}
 {% block head %}
+<style>html { background: #14161c; }</style>
+{% set cover = cover_url(track.slug) %}
+{% if cover %}<link rel="preload" as="image" href="{{ cover }}" fetchpriority="high"/>{% endif %}
 <link rel="modulepreload" href="{{ url_for('static', filename='js/game.js') }}?v={{ asset_version }}"/>
 {% for m in ['vendor/three.module', 'trackmesh', 'scenery_kit', 'physics', 'course', 'render', 'sound', 'music'] %}
 <link rel="modulepreload" href="{{ url_for('static', filename='js/' ~ m ~ '.js') }}"/>
@@ -22,7 +25,15 @@
 {% set back = back_room|default(none) %}
 
 {% block body %}
+{# The loading screen, first in the page so it is in the first paint. `veil` in game.js
+   lifts it and puts it back for a switch. The timer is for a game.js that never ran. #}
+{% set cover = cover_url(track.slug) %}
+<div id="veil"><img alt="" onload="this.className='in'"{% if cover %} src="{{ cover }}"{% endif %}/><i></i><b>{{ track.name }}</b></div>
+<script>(function (i) { i.offsetWidth; i.style.transition = 'transform 4s ease-out'; i.style.transform = 'scaleX(.35)'; })(document.querySelector('#veil i'));
+setTimeout(function () { if (!window.DRIVE_BOOTED) document.getElementById('veil').classList.add('off'); }, 30000);</script>
 <canvas id="gl"></canvas>
+{# Not in `.hud`, whose stacking context put every message behind an open sheet. #}
+<div id="toast" role="status"></div>
 {% if tv %}
 <div id="tvViews"></div>
 <div class="tv-join" id="tvJoin"><div class="tv-qr" id="tvQr"></div>
@@ -342,7 +353,6 @@
   </div>
 
   <div id="wrongWay" style="display:none">WRONG WAY</div>
-  <div id="toast"></div>
   {% if mode == 'room' %}
   {# Up for as long as it is true, because what it is telling you is that the
      race you are driving is no longer the race anybody else is in. A toast
@@ -374,10 +384,11 @@
        somebody who has never driven this, and by the second run it is a label
        floating over the road telling you what you just did. -->
   <div id="startHint">
-    <span class="hint-keys">Press <b>&uarr;</b> or <b>W</b> to start &middot; <b>Space</b> drift
-      &middot; <b>R</b> restart &middot; <b>T</b> last checkpoint</span>
-    <span class="hint-touch">Hold the right pedal to start &middot; steer on the left
-      &middot; drag down the pedal to drift</span>
+    <span class="hint-keys">Press <b>&uarr;</b> or <b>W</b> to start, <b>Space</b> to drift,
+      <b>R</b> to restart, <b>T</b> for the last checkpoint</span>
+    <span class="hint-touch">Hold the right pedal to start, steer on the left,
+      drag down the pedal to drift</span>
+    <span class="hint-up">Touch to go, slide to steer</span>
   </div>
   <!-- What the game is *for*, said once, to somebody who has never seen it.
        The hint above tells you which key makes the car go; this tells you why
@@ -590,6 +601,12 @@
 <div id="padView"><b id="padName"></b><div id="padPlace"></div><div id="padLap"></div></div>
 {% endif %}
 <div id="touch">
+  {# Upright, one joystick, and it stays where it is. The whole lower screen
+     answers for it. Before the pads, so the small buttons stay on top. #}
+  <div id="thumb"><div id="thumbRing">
+    <svg viewBox="0 0 176 176" aria-hidden="true"><path d="M24 78 14 88l10 10M152 78l10 10-10 10M78 146l10 9 10-9M78 156l10 9 10-9"/></svg>
+    <i id="thumbKnob"></i>
+  </div></div>
   <div class="tpad left">
     {% if mode == 'solo' %}
     {# **The left thumb, not the right.** A phone has no C and no J, so without
@@ -750,7 +767,6 @@
     <span class="fs-go fs-ready"><span class="fs-click">Click</span><span class="fs-tap">Tap</span> to play</span>
   </div>
 </div>
-<div id="rotate">Turn your phone sideways to drive</div>
 
 <!-- The coach marks, drawn over the results sheet at the end of a first lap.
      Four labels with an arrow each, hooking up at the four buttons in the top
@@ -1215,14 +1231,18 @@
       {% endif %}
     </table>
     <table class="board controls touch-only drive-only">
-      <tr><td>Steer</td><td>Arrows, left thumb</td></tr>
-      <tr><td>Throttle / Brake</td><td>Pedals, right thumb</td></tr>
-      <tr><td>Drift</td><td>Drag down the throttle, or double-tap and hold an arrow</td></tr>
-      <tr><td>Restart Run</td><td>The arrow, above the pedals</td></tr>
-      <tr><td>Last Checkpoint</td><td>The flag, above the pedals</td></tr>
+      <tr class="up-only"><td>Steer</td><td>Left and right on the circle</td></tr>
+      <tr class="up-only"><td>Throttle</td><td>Automatic</td></tr>
+      <tr class="up-only"><td>Brake</td><td>Bottom of the circle</td></tr>
+      <tr class="up-only"><td>Drift</td><td>Push past the edge of the circle</td></tr>
+      <tr class="wide-only"><td>Steer</td><td>Arrows, left thumb</td></tr>
+      <tr class="wide-only"><td>Throttle / Brake</td><td>Pedals, right thumb</td></tr>
+      <tr class="wide-only"><td>Drift</td><td>Drag down the throttle, or double-tap and hold an arrow</td></tr>
+      <tr><td>Restart Run</td><td>The arrow, on the right</td></tr>
+      <tr><td>Last Checkpoint</td><td>The flag, on the right</td></tr>
       {% if mode != 'room' %}
-      <tr><td>Create Save State</td><td>The bookmark, above the steering</td></tr>
-      <tr><td>Manage Save States</td><td>The list, above the steering</td></tr>
+      <tr><td>Create Save State</td><td>The bookmark, on the left</td></tr>
+      <tr><td>Manage Save States</td><td>The list, on the left</td></tr>
       {% endif %}
     </table>
     {# Watching, not driving - so the sheet says so, the same way it swaps the

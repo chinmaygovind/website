@@ -378,7 +378,7 @@ under all nine is the same 3.4-long box, and nothing in `CAR_BODIES` is read by
   change the rule: the ground probe is one ray from the centre, so half the car
   is over the edge when it falls whatever the body. `test_a_body_fills_the_
   hitbox_and_stands_on_the_road` pins the size and that the tyres touch y = -0.02.
-  The kart is the exception in the other direction, a comedy car in the same box.
+  The kart is drawn small and `scaled` up 1.25 to fill the box like the rest.
 - **A body is lofted, and its first version was prisms and was rejected.**
   Side profiles extruded across the car gave slabs with fender blocks stacked on
   the bonnet and tyres half-buried in the sides - "super ass". Now a body is a

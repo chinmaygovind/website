@@ -389,10 +389,102 @@ function syncTouch() {
   if (drifting.size) touchKeys.add('drift');
 }
 
+// **A phone held upright is driven with one thumb on a joystick that never
+// moves.** The throttle holds itself from the first touch. Left and right of the
+// ring's centre steers, its edge is full lock and past the edge is the
+// handbrake; the foot of it brakes. Everything is measured from the ring and not
+// from where the thumb landed: that version's ring followed the thumb about, and
+// a stick with no fixed middle is one you cannot learn.
+//
+// The steering is proportional without the simulation knowing: `steer` is
+// still only ever -1, 0 or 1, handed over as a run of on and off frames that
+// `Car.step`'s own smoothing averages. So the input byte, the ghosts and the
+// anti-cheat are exactly what they were.
+const UPRIGHT = window.matchMedia
+  ? window.matchMedia('(orientation: portrait) and (max-width: 620px)') : null;
+const THUMB_DEAD = 8, THUMB_LOCK = 88;    // px sideways: nothing, and full lock
+const THUMB_CURVE = 1.8;                  // over 1 is gentler near the middle
+const THUMB_DRIFT = 116, THUMB_GRIP = 100; // px sideways: handbrake on, and off
+const THUMB_BRAKE = 56, THUMB_KEEP = 42;  // px down: brake on, and off again
+const thumb = { id: null, x: 0, y: 0, steer: 0, carry: 0 };
+const upright = () => !!(S.touch && UPRIGHT && UPRIGHT.matches);
+
+function thumbDown(e) {
+  if (thumb.id !== null || S.watch) return;
+  const r = $('thumbRing').getBoundingClientRect();
+  Object.assign(thumb, { id: e.pointerId, x: (r.left + r.right) / 2,
+                         y: (r.top + r.bottom) / 2 });
+  S.thumbGo = true;
+  thumbMove(e);
+}
+
+function thumbMove(e) {
+  if (e.pointerId !== thumb.id) return;
+  const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y, side = Math.abs(dx);
+  const far = Math.max(0, side - THUMB_DEAD) / (THUMB_LOCK - THUMB_DEAD);
+  thumb.steer = Math.sign(dx) * Math.min(1, far) ** THUMB_CURVE;
+  if (side >= THUMB_DRIFT) drifting.add('tThumb');
+  else if (side < THUMB_GRIP) drifting.delete('tThumb');
+  if (dy >= THUMB_BRAKE) touchDown.add('tBrake');
+  else if (dy < THUMB_KEEP) touchDown.delete('tBrake');
+  syncTouch();
+}
+
+function thumbUp(e) {
+  if (e && e.pointerId !== thumb.id) return;
+  thumb.id = null; thumb.steer = 0;
+  touchDown.delete('tBrake'); drifting.delete('tThumb');
+  syncTouch();
+}
+
+/** This frame's -1, 0 or 1, so that a run of them averages `thumb.steer`. */
+function thumbSteer() {
+  thumb.carry += thumb.steer;
+  const out = Math.max(-1, Math.min(1, Math.round(thumb.carry))) || 0;
+  thumb.carry = thumb.steer ? thumb.carry - out : 0;
+  return out;
+}
+
+function bindThumb() {
+  const el = $('thumb');
+  if (!el) return;
+  const ring = $('thumbRing'), knob = $('thumbKnob');
+  const paint = (e) => {
+    const on = thumb.id !== null;
+    ring.classList.toggle('down', on);
+    ring.classList.toggle('braking', touchDown.has('tBrake'));
+    ring.classList.toggle('drifting', drifting.has('tThumb'));
+    // The knob stops at the rim, however far past it the thumb has gone.
+    const dx = on ? e.clientX - thumb.x : 0, dy = on ? e.clientY - thumb.y : 0;
+    const k = Math.min(1, THUMB_LOCK / (Math.hypot(dx, dy) || 1));
+    knob.style.transform = on ? `translate(${dx * k}px, ${dy * k}px)` : '';
+  };
+  const on = (type, fn) => el.addEventListener(type, (e) => {
+    // Up as well as down: a finger only counts as the gesture that unlocks
+    // audio once it lifts.
+    if (type !== 'pointermove') S.sound.start();
+    fn(e); paint(e);
+  });
+  on('pointerdown', (e) => {
+    if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+    thumbDown(e);
+  });
+  on('pointermove', thumbMove);
+  on('pointerup', thumbUp);
+  on('pointercancel', thumbUp);
+  // Turning the phone, or leaving it, lets go of everything.
+  const drop = () => { S.thumbGo = false; thumbUp(); paint(); };
+  if (UPRIGHT && UPRIGHT.addEventListener) UPRIGHT.addEventListener('change', () => {
+    touchDown.clear(); drifting.clear(); drop();
+  });
+  window.addEventListener('blur', drop);
+}
+
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 function boot() {
+  if (beingPhotographed()) $('veil')?.remove();       // the shooters want the road
   // Before anything draws, and after `S` has read them: an account playing here
   // for the first time keeps the settings this browser was already holding.
   adoptLocalPrefs();
@@ -477,6 +569,8 @@ function boot() {
     window.DrivePortal.gameplayStart();
   }
   showFirstGoal();
+  window.DRIVE_BOOTED = true;
+  arrive();
   requestAnimationFrame(frame);
 }
 
@@ -904,6 +998,7 @@ function resetToStart() {
   S.car.placeAt(sp.p, sp.fwd);
   S.run.reset();
   S.started = false;
+  S.thumbGo = false;       // upright, the throttle waits for a touch again
   S.finishedPayload = null;
   hideResults();
   if (S.ghost) S.ghost.t = 0;
@@ -1661,6 +1756,7 @@ function bindInput() {
       el.addEventListener('touchcancel', end, { passive: false });
     }
   };
+  bindThumb();
   slide(['tBrake', 'tGas']);
   slide(['tLeft', 'tRight']);
   // An arrow is the one button with two meanings, so it is bound by hand: a
@@ -3541,6 +3637,7 @@ function syncPaused() {
                   $('savesOv').style.display !== 'none' ||
                   S.garageOpen;
   S.paused = anyOpen && CFG.mode === 'solo';
+  if (anyOpen) S.thumbGo = false;
   // A portal wants to know when the player is actually playing rather than
   // reading a sheet, and this is already the one place that question is
   // answered - deriving it a second time is how the two would come to disagree.
@@ -4800,6 +4897,12 @@ async function openRaceReplay() {
 // The track switcher
 // ---------------------------------------------------------------------------
 
+/** The tab with what you are driving in it. A track with no card (an old daily) leaves the last one. */
+function showYourTab() {
+  const card = (CFG.cards || []).find((c) => c.slug === S.track.slug);
+  if (card) document.querySelector(`#tTabs [data-tab="${card.tab || 'sprint'}"]:not([hidden])`)?.click();
+}
+
 function toggleTracks(force) {
   // Never on a draft. Switching track navigates away, and a draft has no
   // address to come back to - so this would quietly discard the thing being
@@ -4817,6 +4920,7 @@ function toggleTracks(force) {
     const locked = CFG.mode === 'room' && !S.isHost;
     $('tracksNote').style.display = locked ? '' : 'none';
     $('tGrid').classList.toggle('locked', locked);
+    showYourTab();
     markActiveTrack();
   }
 }
@@ -5064,7 +5168,7 @@ async function pickTrack(slug) {
   if (S.switching) return;                 // one at a time; the grid is dimmed anyway
   S.switching = slug;
   setSwitchBusy(slug, true);
-  const ok = await switchTrack(slug, { quiet: true });   // the card is the message
+  const ok = await switchTrack(slug);
   S.switching = null;
   setSwitchBusy(slug, false);
   if (ok) toggleTracks(false);
@@ -6275,6 +6379,12 @@ function readInput() {
   input.brake = on('down') ? 1 : 0;
   input.steer = (on('right') ? 1 : 0) - (on('left') ? 1 : 0);
   input.handbrake = on('drift');
+  if (upright()) {
+    if (S.thumbGo && !input.brake && !document.body.classList.contains('side-open')) {
+      input.throttle = 1;
+    }
+    input.steer = input.steer || thumbSteer();
+  }
   return input;
 }
 
@@ -6366,8 +6476,69 @@ function noteWarm(ms) {
   if (warmRun >= 12) window.DriveDoor.ready();
 }
 
+/**
+ * The loading screen: the picture and name of where you are going, over everything.
+ *
+ * The page arrives with it already up (play.html), because what it covers is a page
+ * with no world on it yet. A switch puts it back with `veil(card)`. It lifts
+ * once the game is running smoothly under it, and not when the world is built: the
+ * first frames put all of it on the GPU. `liftBy` is when it stops waiting for that,
+ * for a machine that is never smooth.
+ */
+const SMOOTH_MS = 40, SMOOTH_RUN = 20, SMOOTH_WAIT = 3000;
+let liftBy = 0, smooth = 0, veilN = 0;
+const veiled = () => { const el = $('veil'); return !!el && !el.classList.contains('off'); };
+function liftWhenSmooth(now, ms) {
+  smooth = ms < SMOOTH_MS ? smooth + 1 : 0;
+  // A race does not wait for anybody's loading screen.
+  const racing = S.racePhase === 'countdown' || S.racePhase === 'racing';
+  if (smooth >= (racing ? 3 : SMOOTH_RUN) || now > liftBy || (racing && now > liftBy - SMOOTH_WAIT + 500)) veil(null);
+}
+/** The line along the bottom of it: glide to `p` over `ms`. Stages, in order: 0-.35 the page or
+ *  the track arriving, -.5 built, -.9 its pictures, 1 as it lifts. */
+function veilBar(p, ms) {
+  const el = document.querySelector('#veil i');
+  if (!el) return;
+  if (!p) { el.style.transition = 'none'; el.style.transform = 'scaleX(0)'; el.offsetWidth; return; }
+  el.style.transition = `transform ${ms}ms ease-out`;
+  el.style.transform = `scaleX(${p})`;
+}
+function veil(card) {
+  const el = $('veil');
+  liftBy = 0; veilN++;
+  if (!el) return;
+  if (card) {
+    const pic = el.firstElementChild;
+    pic.className = '';                      // its onload puts it back, whole
+    if (card.image) pic.src = card.image; else pic.removeAttribute('src');
+    el.lastElementChild.textContent = card.name || '';
+    veilBar(0); veilBar(0.35, 1500);
+  } else veilBar(1, 250);
+  el.classList.toggle('off', !card);
+}
+
+/**
+ * The world is built: get all of it onto the GPU, then let `frame` lift the veil.
+ * It waits for the world's pictures, but not for long: on a slow connection the ones
+ * still to come are put up as they land. `?.`: both modules can be an hour-old copy.
+ */
+const ART_WAIT = 4000;
+async function arrive() {
+  const n = veilN;
+  veilBar(0.5, 300);
+  const art = buildTrack.artReady?.((f) => { if (n === veilN && !liftBy) veilBar(0.5 + 0.4 * f, 300); }) || Promise.resolve();
+  const all = await Promise.race([art.then(() => true), new Promise((ok) => setTimeout(ok, ART_WAIT))]);
+  if (n !== veilN) return;                      // on the way somewhere else already
+  S.renderer.warm?.();
+  smooth = 0;
+  liftBy = performance.now() + SMOOTH_WAIT;
+  veilBar(0.98, SMOOTH_WAIT);
+  if (!all) art.then(() => { if (n === veilN - 1) S.renderer.warm?.(); });
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
+  if (liftBy) liftWhenSmooth(now, now - lastFrame);
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   noteWarm(now - lastFrame);
   lastFrame = now;
@@ -6481,6 +6652,8 @@ function frame(now) {
 
   // Across the line in a race, the car is not yours any more - see `autopilot`.
   const inp = raceIsRun() ? autopilot() : readInput();
+  // Nobody drives behind the loading screen: a held key would start the clock unseen.
+  if (veiled() && !S.raceMode) inp.throttle = inp.brake = inp.steer = 0;
   // Still smoking from a hit: the engine is off the pace until it clears.
   // Through the input rather than the speed, so the recording and the
   // verifier see the same held-back car the screen does.
@@ -6728,7 +6901,20 @@ function reentry(car) {
   }
 }
 
+const _stepped = new THREE.Vector3();
+/**
+ * The car moves in steps of 1/120 s and a frame holds two of them, or three, so
+ * drawn where the last step left it the car hops against a camera that does not.
+ * It is drawn where it was at the frame's own moment, and put back exactly.
+ */
 function render(dt, now) {
+  const { pos, vel } = S.car;
+  _stepped.copy(pos);
+  pos.addScaledVector(vel, Math.min(0, S.stepper.acc - T.FIXED_DT));
+  try { drawFrame(dt, now); } finally { pos.copy(_stepped); }
+}
+
+function drawFrame(dt, now) {
   const car = S.car;
   hitSmoke(dt);
   reentry(car);
@@ -7516,14 +7702,14 @@ function renderMedalTable() {
       `<b>${fmt(m[k] * 1000)}</b></div>`).join('');
 }
 
-function showPb() { $('pbTime').textContent = S.bestTime ? fmt(S.bestTime) : '--:--.---'; }
+function showPb() { $('pbTime').textContent = S.bestTime ? fmt(S.bestTime) : fmt(null); }
 
-function toast(msg) {
+function toast(msg, ms = 1600) {
   const el = $('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 1600);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
 }
 
 const esc = (s) => (s + '').replace(/[&<>"]/g, (c) =>
@@ -9521,23 +9707,22 @@ const painted = () => new Promise((ok) =>
 /**
  * Change the world to `slug`.
  *
- * `quiet` is for the switcher, whose card carries its own busy state - anywhere
- * else (a room's host picking for everybody, arriving into a room already on
- * another track) nothing on screen would otherwise explain the pause.
+ * The loading screen is up for all of it, whoever asked: the switcher, a room's host
+ * picking for everybody, or arriving into a room already on another track.
  *
  * Resolves true only if the switch actually happened, which is what tells the
  * switcher whether to close.
  */
 async function switchTrack(slug, opts = {}) {
-  const card = trackCard(slug);
-  if (!opts.quiet) toast('Loading ' + (card ? card.name : 'track') + '...');
+  veil(trackCard(slug) || {});
+  let ok = false;
   // **A failure that is about to be retried says nothing.** The caller that
   // sets this is `applyTrackChange`, which tries twice and then reloads, so
   // the first attempt failing is not news - and announcing it produced the
   // worst possible order of words: "could not load that track", then
   // "loading...", then the track. Complaining and then succeeding is worse
   // than either.
-  const cry = (msg) => { if (!opts.hush) toast(msg); };
+  const cry = (msg) => { if (!opts.hush) toast(msg, 4000); };
   const phaseWas = S.racePhase;
   try {
     // Together, not in sequence. A rejection here is a scenery we could not get,
@@ -9579,7 +9764,6 @@ async function switchTrack(slug, opts = {}) {
     // lands the whole countdown inside it. Put the new car where the old one was.
     if (S.raceMode && S.raceGrid) { placeOnGrid(S.raceGrid); S.car.frozen = true; }
     else if (S.racePhase === 'qual_countdown') S.car.frozen = true;
-    toast('Track: ' + t.name);
     // Solo, the URL is one more thing naming the track, and the one people copy
     // out of the bar. `/solo/<slug>` stays a real link, so it has to name the
     // track actually on the screen.
@@ -9599,8 +9783,9 @@ async function switchTrack(slug, opts = {}) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ track: slug }),
     }).catch(() => {});
-    return true;
-  } catch (e) { cry('Could not load that track'); return false; }
+    return ok = true;
+  } catch (e) { console.error('switchTrack', slug, e); cry('Could not load that track'); return false; }
+  finally { if (ok) arrive(); else veil(null); }
 }
 
 /** How long a dead socket is given before the page reloads itself. */

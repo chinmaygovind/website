@@ -3632,9 +3632,17 @@ function artTexture(src, aspect) {
     tex.needsUpdate = true;
   };
   im.src = src;
-  _pic[src] = { tex, im };
+  const here = new Promise((ok) => { im.addEventListener('load', ok); im.addEventListener('error', ok); });
+  _pic[src] = { tex, im, here };
   return tex;
 }
+/** Resolves once every picture asked for so far has arrived, or failed to. */
+// Hung on `buildTrack` and not exported: see `tests/test_untokened_modules.py`.
+buildTrack.artReady = (tick) => {
+  const all = Object.values(_pic);
+  let n = 0;
+  return Promise.all(all.map((p) => p.here.then(() => { if (tick) tick(++n / all.length); })));
+};
 
 /**
  * Everything beside the road that is not the road: grandstands, the pit

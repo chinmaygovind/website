@@ -577,7 +577,20 @@ table.board tr.me { background: #fff6d9; }
 /* =======================================================================
    In-game
    ======================================================================= */
-body.playing { overflow: hidden; background: #9ed2f0; }
+body.playing { overflow: hidden; background: #14161c; }
+/* The loading screen: where you are going, over everything but the framed door. */
+#veil { position: fixed; inset: 0; z-index: 8000; overflow: hidden; background: #14161c;
+  display: grid; place-items: center; }
+#veil.off { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
+/* Only once it is all here, or a slow one paints in from the top. */
+#veil img { position: absolute; left: -24px; top: -24px; width: calc(100% + 48px); height: calc(100% + 48px);
+  object-fit: cover; filter: blur(7px) brightness(.55); opacity: 0; }
+#veil img.in { opacity: 1; }
+/* A transform and nothing else, so it keeps moving while the build has the main thread. */
+#veil i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .55);
+  transform: scaleX(0); transform-origin: 0 50%; will-change: transform; }
+#veil b { position: relative; padding: 0 1rem; text-align: center; color: #fff;
+  font: 700 clamp(1.8rem, 6vw, 3.4rem)/1.1 var(--display); text-shadow: 0 2px 14px rgba(0, 0, 0, .5); }
 #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--sans); }
@@ -1050,7 +1063,7 @@ body.touch #cgv-chat { --cgv-tab-top: 42%; }
 @keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
 
 #toast {
-  position: absolute; top: 16%; left: 50%; transform: translateX(-50%);
+  position: fixed; z-index: 8500; pointer-events: none; font-family: var(--sans); top: 16%; left: 50%; transform: translateX(-50%);
   background: var(--hud); color: #fff; border: 1px solid var(--hud-line);
   padding: .4rem 1rem; border-radius: 999px; font-size: .95rem;
   opacity: 0; transition: opacity .2s; white-space: nowrap;
@@ -1392,10 +1405,9 @@ body.first-result .res-next b { color: #b8860b; font-weight: 700; }
    then played with its keyboard, so the door it did not get is the focus it
    never receives and a game that ignores WASD. Costing a phone one tap is the
    cheaper mistake by a wide margin.
-   `#frameStart` is a top-level element in play.html, beside `#rotate`, so this
-   z-index is measured against the page rather than against the HUD - nested
-   inside it, an ancestor's stacking context capped it and the portrait notice
-   drew straight through the door. */
+   `#frameStart` is a top-level element in play.html, outside `.hud`, so this
+   z-index is measured against the page - nested inside the HUD, an ancestor's
+   stacking context capped it and later layers drew straight through the door. */
 #frameStart { display: none; }
 html.needs-door #frameStart {
   display: flex; position: fixed; inset: 0; z-index: 9000;
@@ -1480,7 +1492,8 @@ body.watching .splits-row { display: none; }
 body.watching .drive-only { display: none; }
 body.watching .watch-only { display: table; }
 body.watching.touch .keys-only.watch-only { display: none; }
-body:not(.touch) .touch-only.watch-only { display: none; }
+body:not(.touch) .touch-only.watch-only,
+body:not(.watching) .touch-only.watch-only { display: none; }
 .sheet .controls { margin: 0; }
 
 .overlay {
@@ -2489,7 +2502,7 @@ body.touch .saves-edit { opacity: .85; }
 }
 
 /* Preview-picture mode: the track and the sky, nothing else on the glass. */
-body.shot .hud, body.shot #touch, body.shot #rotate, body.shot .side { display: none; }
+body.shot .hud, body.shot #touch, body.shot .side { display: none; }
 
 /* --- a guest's times, saved on the way in --------------------------------- */
 .pending-note {
@@ -2843,22 +2856,69 @@ body.touch #touch { display: block; }
    otherwise float on top of it. */
 body.side-open #touch { display: none; }
 
-/* Portrait on a phone: the game is a landscape game, so say so. */
-#rotate {
-  display: none; position: fixed; inset: 0; z-index: 70;
-  background: rgba(12, 14, 20, .92); color: #fff; font-family: var(--display);
-  font-size: 1.6rem; text-align: center; padding: 2rem;
-  align-items: center; justify-content: center;
+/* --- upright, one thumb ---------------------------------------------------
+   The same media query as `UPRIGHT` in game.js, and the two have to agree: that
+   one decides who is steering, this one what is on the glass. */
+#thumb, .hint-up { display: none; }
+.up-only { display: none; }
+#thumbRing {
+  position: absolute; left: 50%; top: calc(100% - 104px - env(safe-area-inset-bottom, 0px));
+  width: 176px; height: 176px; margin: -88px 0 0 -88px; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgba(255, 255, 255, .45); background: rgba(16, 18, 26, .22);
+  display: flex; align-items: center; justify-content: center;
 }
+#thumbRing svg {
+  position: absolute; inset: 0; fill: none; stroke: rgba(255, 255, 255, .7);
+  stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+}
+#thumbKnob {
+  position: relative;
+  width: 58px; height: 58px; border-radius: 50%;
+  background: rgba(255, 255, 255, .45); border: 2px solid rgba(255, 255, 255, .8);
+}
+#thumbRing.braking { border-color: rgba(255, 150, 130, .9); }
+#thumbRing.drifting { border-color: #ffd96b; box-shadow: 0 0 14px rgba(255, 217, 107, .55); }
+
 @media (orientation: portrait) and (max-width: 620px) {
-  body.touch.playing #rotate { display: flex; }
-  /* And the start hint goes with it. It sits above the scrim, so in portrait it
-     printed "Hold the right pedal to start" straight through the middle of
-     "Turn your phone sideways to drive" - two instructions crossing each other,
-     one of them for a screen you are being asked to stop using. Everything else
-     in the HUD is behind the scrim and merely dim, which is correct: it is the
-     game you are about to play, showing through. */
-  body.touch.playing #startHint { display: none; }
+  body.touch #thumb {
+    display: block; position: fixed; inset: 42% 0 0; z-index: 34;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  body.touch .pedals, body.touch .steerpad { display: none; }
+  body.touch.watching #thumb { display: none; }
+  body.touch .hint-touch { display: none; }
+  body.touch .hint-up { display: inline; }
+  body.touch .up-only { display: table-row; }
+  body.touch .wide-only { display: none; }
+  /* The small buttons stack in the two corners, so the ring has the floor. A
+     replay has no ring, and keeps them in a row under its bar. */
+  body.touch:not(.watching) .utils:not(.item-row) { flex-direction: column; }
+  body.touch .tbtn.small { width: 52px; height: 52px; }
+  body.touch .utils { gap: 12px; }
+  /* The clock leaves the floor, which is the thumb's, for the sky beside the
+     map - under the row the song credit slides into. */
+  body.touch .hud-bc {
+    top: calc(104px + env(safe-area-inset-top, 0px)); bottom: auto;
+    left: auto; right: 14px; transform: none;
+    width: calc(100vw - 118px - 52px); max-width: none;
+  }
+  body.touch #firstBanner { top: calc(222px + env(safe-area-inset-top, 0px)); width: max-content; }
+  body.touch .hud-bc .stat { white-space: nowrap; }
+  body.touch .hud-bc .stat b { font-size: .85rem; }
+  body.touch .hud-bc .stat.spd b { font-size: 1.3rem; }
+  body.touch .hud-bc .stat span { font-size: .5rem; letter-spacing: 0; }
+  body.touch .hud-tl > .card:first-child { width: calc(100vw - 206px); }
+  /* No pads to sit between, so the replay bar has the width, above the row. */
+  body.touch #watchBar { left: 14px; right: 14px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  /* A room has more buttons up there and the standings under them, so its cards
+     start a row lower and its clock goes under the map. */
+  body.touch.room .hud-l { top: calc(58px + env(safe-area-inset-top, 0px)); }
+  body.touch.room .hud-tl > .card:first-child { width: 12rem; }
+  body.touch.room .hud-bc { top: calc(222px + env(safe-area-inset-top, 0px)); left: 14px; width: auto; }
+  body.touch.room .hud-bc .timer { font-size: 1.6rem; }
+  /* Items and the mirror take a line of their own over the ring. */
+  body.touch.room .tpad.left { bottom: calc(204px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @media (max-width: 860px) {

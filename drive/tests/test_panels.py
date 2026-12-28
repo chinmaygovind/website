@@ -86,6 +86,7 @@ var SYNCS = 0;
 function syncPaused() { SYNCS++; }
 function markActiveTrack() {}
 function renderSaves() {}
+function showYourTab() {}
 // The save-states panel says what a save state is on its first open. It is not
 // what this file is about, and it reaches for `localStorage`.
 function showSavesIntro() {}
@@ -189,3 +190,17 @@ def test_the_pause_state_is_recomputed_every_time(p):
     reach it, or the game stays paused behind a panel that is no longer up."""
     assert run("var a = SYNCS; open_('%s'); SYNCS > a;" % p) is True
     assert run("open_('%s'); var a = SYNCS; toggle_('%s'); SYNCS > a;" % (p, p)) is True
+
+
+@pytest.mark.parametrize("track,cards,want", [
+    ("{slug: 'spa'}", "[{slug: 'spa', tab: 'circuit'}]", '#tTabs [data-tab="circuit"]:not([hidden])'),
+    ("{slug: 'gone'}", "[{slug: 'spa', tab: 'circuit'}]", ""),
+])
+def test_the_picker_opens_on_the_tab_you_are_driving_in(track, cards, want):
+    import quickjs
+    src = open(os.path.join(JS, "game.js")).read()
+    got = quickjs.Context().eval(
+        "var hit = ''; var document = {querySelector: (q) => ({click() { hit = q; }})};"
+        "var S = {track: %s}, CFG = {cards: %s};" % (track, cards)
+        + _fn(src, "showYourTab") + "showYourTab(); hit")
+    assert got == want

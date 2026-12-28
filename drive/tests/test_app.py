@@ -2012,3 +2012,27 @@ def test_webrtc_signalling_goes_pad_to_tv_and_back_and_nowhere_else(env):
     assert not [e for e in tvs.get_received() if e["name"] == "rtc"]
     for s in [tvs] + pads:
         s.disconnect()
+
+
+def test_run_as_a_script_it_is_still_one_app():
+    """`python app.py` is `__main__`, and `maker.py` imports `app`: without the alias
+    its routes land on a second copy and every track with scenery fails to load."""
+    import subprocess
+    import sys
+    code = ("import runpy, sys; sys.modules.pop('app', None); import socketio, flask_socketio;"
+            "flask_socketio.SocketIO.run = lambda self, app, **k: print("
+            "'SCENERY', app.test_client().get('/scenery/spa.js').status_code);"
+            "runpy.run_path('app.py', run_name='__main__')")
+    here = os.path.join(os.path.dirname(__file__), "..")
+    out = subprocess.run([sys.executable, "-c", code], cwd=here, capture_output=True,
+                         env=dict(os.environ, DRIVE_SWEEP="0", DATABASE_URL="sqlite://"), timeout=90)
+    assert b"SCENERY 200" in out.stdout, out.stderr[-1500:]
+
+
+def test_the_loading_screen_is_up_from_the_first_paint(env):
+    """Before anything it has to cover, with the picture of where you are going."""
+    html = env.app.test_client().get("/solo/sunrise").get_data(as_text=True)
+    at = html.index('<div id="veil">')
+    assert at < html.index('id="gl"') and at < html.index('class="hud"')
+    assert "/static/img/tracks/sunrise.png" in html[at:at + 200]
+    assert env._cover_url("no-such-track") is None

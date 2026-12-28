@@ -1094,6 +1094,12 @@ const vanCab = (z, top, arch = false) =>
    top - 0.14, 0.95, top - 0.03, 0.94, top, 0.88];
 const vanBox = (z) => [z, 0.78, 0.96, 0.8, 1.0, 2.08, 1.0, 2.14, 0.98, 2.16, 0.94];
 
+// A body's whole entry - loft, wheels, parts, panel, eye - `k` times the size.
+const scaled = (k, v) => typeof v === 'number' ? v * k
+  : Array.isArray(v) ? v.map((x) => scaled(k, x))
+  : v && typeof v === 'object'
+    ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, scaled(k, x)])) : v;
+
 const CAR_BODIES = {
   // Rear-engined GT, a 911 GT3 more than anything: the round-shouldered
   // fastback, the wings standing proud of a low bonnet, swan-neck wing.
@@ -1643,9 +1649,9 @@ const CAR_BODIES = {
     shadow: 1.8, bubble: 2.4, bubbleY: 1.1, plate: 3.3,
   }),
 
-  // A kart. It is in the same hitbox as everything else, so it is the car that
-  // looks most off the road when it is not.
-  kart: car({
+  // A kart, drawn at its own size and then blown up to fill the hitbox every
+  // car shares, so it does not touch things with a gap showing.
+  kart: car(scaled(1.25, {
     eye: [1.0, 0.0],
     wheels: [{ r: 0.24, w: 0.24, x: 0.8, zf: -0.78 }, { r: 0.27, w: 0.3, x: 0.8, zr: 0.86 }],
     body: [
@@ -1671,7 +1677,7 @@ const CAR_BODIES = {
     ],
     panel: { nose: -1.3, tail: -0.62, bz: -0.96, bk: 0.42, mid: -0.3, hoop: -1.0 },
     shadow: 1.15, bubble: 1.5, bubbleY: 0.5, plate: 1.9,
-  }),
+  })),
 };
 
 /** One triangle, wound so it faces away from `ref` (a point inside the solid). */
@@ -4322,6 +4328,7 @@ export class Renderer {
     const h = c.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
+    this.shortScreen = h < 500;
     this.camera.updateProjectionMatrix();
   }
 
@@ -4467,6 +4474,20 @@ export class Renderer {
   }
 
   /**
+   * Draw everything there is once, on screen or not.
+   *
+   * `compile` builds the shaders and nothing else: a mesh's triangles and its picture
+   * go to the GPU the first time it is *on camera*. On a big track that made the first look
+   * behind you a hitch. Called behind the loading screen.
+   */
+  warm() {
+    const culled = [];
+    this.scene.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+    try { this.renderer.render(this.scene, this.camera); } catch (e) {}
+    for (const o of culled) o.frustumCulled = true;
+  }
+
+  /**
    * Chase camera. `car` is the local Car; dt is real seconds.
    *
    * `opts.first` and `opts.rear` are the two views you can hold a key for, and
@@ -4558,8 +4579,22 @@ export class Renderer {
     // of its own on top, which is most of what makes it feel like more speed
     // rather than a different number. A pad and a tow are worth the same kick
     // and never add up: two at once is one boost, not a fisheye.
-    const fov = this.baseFov + Math.min(13, speed * 0.16)
-              + (car.slipBoost > 0 || car.padBoost > 0 || car.itemBoost > 0 ? 7 : 0);
+    let fov = this.baseFov + Math.min(13, speed * 0.16)
+            + (car.slipBoost > 0 || car.padBoost > 0 || car.itemBoost > 0 ? 7 : 0);
+    // `fov` is vertical, so a phone held upright sees a slot of road and none
+    // of the next corner. Opened up as the frame narrows, up to a point: all
+    // the way back to a landscape width would be a fisheye.
+    if (this.camera.aspect < 1) {
+      const k = Math.min(1.45, 1 / this.camera.aspect);
+      fov = Math.atan(Math.tan(fov * Math.PI / 360) * k) * 360 / Math.PI;
+    }
+    // A phone on its side is the other way round: 66 up and down is 109 across at 19.5:9,
+    // and the road goes fisheye. Hold what 16:9 sees across. A short canvas only, so an
+    // ultrawide monitor keeps the view it paid for.
+    else if (this.shortScreen && this.camera.aspect > 16 / 9) {
+      const k = 16 / 9 / Math.min(2.4, this.camera.aspect);
+      fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * k) * 180 / Math.PI;
+    }
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-6 * dt));
       this.camera.updateProjectionMatrix();

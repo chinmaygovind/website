@@ -957,6 +957,8 @@ def test_a_body_fills_the_hitbox_and_stands_on_the_road(rt, model):
     x, z, y = b
     assert x <= 1.25, f"{model} is {2 * x:.2f} wide"
     assert z <= 2.0, f"{model} is {2 * z:.2f} long"
+    # And not much inside it, or it hits things with a gap showing.
+    assert x >= 0.95 and z >= 1.6, f"{model} is {2 * x:.2f} x {2 * z:.2f}"
     assert abs(y + 0.02) < 1e-6, f"{model}'s wheels bottom out at {y}"
 
 

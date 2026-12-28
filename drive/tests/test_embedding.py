@@ -241,18 +241,18 @@ def test_touch_is_decided_once(plain_env):
 
 
 def test_the_door_is_not_nested_inside_the_hud(plain_env):
-    """It has to be a sibling of `#rotate`, not a child of `.hud`.
+    """It has to be outside `.hud`, beside `#touch`, not a child of the HUD.
 
     z-index is measured within the nearest stacking context, and `.hud` makes
-    one - so the door nested in there sat at 9000 and still lost to `#rotate` at
-    70, which printed the portrait notice straight through the middle of it. The
+    one - so the door nested in there sat at 9000 and still lost to a notice
+    at 70, which printed straight through the middle of it. The
     fix was to move the element, so it is the element's *position* that has to be
     pinned; the z-index alone would pass and still be broken.
     """
     html = plain_env.app.test_client().get("/solo/sunrise").get_data(as_text=True)
     door = html.index('id="frameStart"')
-    hud_close = html.index('<div id="rotate"')
-    assert door < hud_close, "the door moved back inside the HUD"
+    after_hud = html.index('<div id="touch"')
+    assert after_hud < door, "the door moved back inside the HUD"
     # Everything the HUD owns closes before the door opens: the last `.hud`
     # descendant to appear is well above it in the document.
     assert html.index('class="hud"') < door

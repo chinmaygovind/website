@@ -44,9 +44,18 @@ function stubCar(p, f) {
   };
 }
 
+// Built without its scenery, which no gate, line or distance depends on and which was
+// all of the cost: Sahara is 2.7s with it and 0.06s without. A copy of the track, so the
+// memo never hands the bare one to a test that builds the real thing; one copy each, so it
+// still hits.
+var BARE = {};
 function makeRun(slug) {
-  var track = TRACKS.find(function (t) { return t.slug === slug; });
-  var course = new Course(buildTrack(track, T));
+  var track = BARE[slug] = BARE[slug]
+    || Object.assign({}, TRACKS.find(function (t) { return t.slug === slug; }));
+  var scenery = globalThis.DRIVE_SCENERY, built;
+  globalThis.DRIVE_SCENERY = {};
+  try { built = buildTrack(track, T); } finally { globalThis.DRIVE_SCENERY = scenery; }
+  var course = new Course(built);
   var run = new Run(course, track);
   run.start(1000);
   return { run: run, course: course, track: track };
@@ -167,9 +176,7 @@ def test_a_point_to_point_track_is_unaffected(rt):
     machine is doing rather than on either of them changing.
     """
     flags = rt.call(
-        "TRACKS.map(function (t) {"
-        "  var c = new Course(buildTrack(t, T));"
-        "  return [t.slug, !!new Run(c, t).closed]; })")
+        "TRACKS.map(function (t) { return [t.slug, !!makeRun(t.slug).run.closed]; })")
     closed = sorted(s for s, c in flags if c)
     assert closed == sorted(CLOSED), \
         "Run.closed disagrees with tracks.CLOSED: %r" % (flags,)

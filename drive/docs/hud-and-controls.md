@@ -714,7 +714,7 @@ The site's own pages — the home page, `/solo`'s track switcher, `/account` and
   - **`.hud` is what lifts over the results sheet, not `.hud-tr`.** The parent is
     `position: fixed`, so it is a stacking context and caps every z-index inside
     it - the obvious one-line fix does nothing at all. The same trap the framed
-    door fell into, and why `#tour` itself is a sibling of `#rotate` at the foot of
+    door fell into, and why `#tour` itself is outside `.hud`, at the foot of
     the page rather than a child of the HUD.
   - **Lifting the HUD means fading the rest of it and turning its clicks off.**
     `.hud-bc` is 340px across the bottom centre and `.hud-tr` is a tall
@@ -1104,6 +1104,23 @@ The site's own pages — the home page, `/solo`'s track switcher, `/account` and
   restart right, mirroring the pedals under them. You reach for them having just gone
   off, which is the moment the right thumb has stopped driving and the left one is
   still holding a corner.
+- **Upright, a phone is driven with one thumb on a joystick** (`#thumb`,
+  `UPRIGHT` and `thumb*` in `game.js`; portrait and at most 620px wide, the same
+  query in `style.css`). It replaced the "Turn your phone sideways" notice. The
+  first touch opens the throttle and it stays open, thumb or no thumb, until a
+  brake, a restart, an opened panel or a blur. The ring's edge is full lock, past
+  the edge is the handbrake, the foot of it brakes. Four things about it:
+  - **The ring never moves, and everything is measured from its centre.** The
+    first version put the ring wherever the thumb landed and dragged it along;
+    players could not find the middle of it.
+  - **The steering is proportional and the input byte is not.** `thumbSteer`
+    turns 40% into on-off frames averaging 40%, which `STEER_SMOOTH` levels out.
+    `verify.py` sees ordinary left and right. The cost is that a replay's arrows
+    flicker for a lap driven this way.
+  - **Half a slide is under a third of the lock** (`THUMB_CURVE`). Linear over
+    58px was tried and was undrivable.
+  - `Renderer.follow` widens the FOV below a 1:1 frame. `fov` is vertical, so
+    without it the next corner is off the side of the screen.
 - **Every icon is inline SVG, never a Unicode glyph.** A gear, a flag or a triangle
   from the symbol blocks renders as a full-colour emoji on some platforms and a
   hairline outline on others, so it can be neither styled nor trusted. The touch
@@ -1195,3 +1212,24 @@ The site's own pages — the home page, `/solo`'s track switcher, `/account` and
   Script. Changing the font means changing `sw.js`'s precache list too. **600 and 900 are inlined in `style.css`** and so are not in that list - see
   `pages-and-boards.md` on the home page for why.
 
+## Phones on their side
+
+`fov` is vertical, so a 19.5:9 phone in landscape saw 109 degrees across and looked fisheye.
+`follow` in `render.js` narrows it to what 16:9 sees across, on a canvas under 500px tall only
+(`shortScreen`), so an ultrawide monitor is untouched.
+
+## The loading screen
+
+`#veil` in `play.html`: the track's cover, blurred and dark, with its name on it. It is first in
+the body so it is in the first paint; before it, every page load showed the HUD on near-white paper
+until the world was built. `veil(card)` in `game.js` puts it up for a switch and `liftWhenSmooth`
+takes it down after 20 frames in a row under 40ms, or 3s, whichever is first (a race: 3 frames or
+0.5s). Solo input is ignored until then, so a held key cannot start the clock unseen. It goes **up with
+no fade**: the build locks the main thread, and a fade froze halfway with the picker showing through.
+The picture shows only once it has all arrived. The line along the bottom is `veilBar`: real stages,
+moved by a CSS transform so it glides on while the build has the main thread.
+
+**It also hides the first draw of everything.** `Renderer.precompile` builds shaders only; triangles
+and pictures go to the GPU the first time they are on camera, which made the first look
+behind you a hitch on a big track. `arrive()` waits up to 4s for the world's pictures
+(`buildTrack.artReady`), `Renderer.warm()` draws the lot once with culling off, and then the veil lifts.

@@ -604,7 +604,7 @@ def test_the_car_never_sees_the_camera_keys():
     name, so being in there costs the physics nothing."""
     import json
     ctx = _ctx("var keys = new Set(['rear', 'first']); var touchKeys = new Set();"
-               "var input = {};")
+               "var input = {}; var upright = () => false;")
     ctx.eval(_fn("readInput"))
     assert json.loads(ctx.eval("JSON.stringify(readInput())")) == {
         "throttle": 0, "brake": 0, "steer": 0, "handbrake": False}

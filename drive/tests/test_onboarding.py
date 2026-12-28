@@ -128,12 +128,12 @@ def test_the_tour_layer_is_not_inside_the_hud(env):
     hud = body.index('<div class="hud">')
     # `</div>` closing the hud is not findable by string search, so measure
     # against something known to be the first thing *after* it: the aside/overlay
-    # run at the foot of the page, of which the rotate notice is one.
-    rotate = body.index('id="rotate"')
+    # run at the foot of the page, of which the touch pad is one.
+    pad = body.index('id="touch"')
     tour = body.index('id="tour"')
     banner = body.index('id="firstBanner"')
-    assert hud < banner < rotate, "the banner belongs in the HUD"
-    assert tour > rotate, "the tour layer must be outside the HUD"
+    assert hud < banner < pad, "the banner belongs in the HUD"
+    assert tour > pad, "the tour layer must be outside the HUD"
 
 
 def test_the_marks_are_pointed_at_buttons_that_exist(env):
