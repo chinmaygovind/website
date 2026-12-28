@@ -10,9 +10,9 @@ needs no database and no checkout of the track: a daily is a row on prod, and
 the watch page is already the thing that plays a lap back. That is what lets
 it run in a GitHub Action with nothing but a browser.
 
-**The record, not the day's record.** It takes the top of `/api/board`, which is
-the all-time board. Run a few minutes after midnight Eastern, when the day has
-just closed, those are the same lap.
+**The day's winner, not the record.** `/api/board` is the all-time board and a
+daily stays drivable after its day, so a lap set at 12:01 AM topped it and #90
+and #91 named the wrong winner. `day_board` goes by the laps driven on the day.
 
 **At 1x**, the whole lap: a daily is priced at 30-40s (`gen_daily`) and records come in under that, which
 a reel can hold, and a sped-up lap looked like a toy.
@@ -226,16 +226,19 @@ def still(browser, tmpl, out, **kw):
     page.close()
 
 
-def film(browser, path, secs, d, start=0.0, hz=15, follow=None):
+def film(browser, path, secs, d, start=0.0, hz=15, follow=None, replay=None):
     """Every frame of `secs` from `start` of the replay at `path` into `d`, and
     its sound to `d/audio.wav`. `follow` is a race's car to hold the camera,
-    and a race is filmed with its HUD (`RACE_HUD`). Returns the frame count."""
+    and a race is filmed with its HUD (`RACE_HUD`). `replay` is played in place
+    of the lap the site would send. Returns the frame count."""
     if follow is None:
         page = browser.new_page(viewport={"width": W, "height": H})
     else:
         page = browser.new_page(viewport={"width": W // 2, "height": H // 2},
                                 device_scale_factor=2)
     no_tags(page)
+    if replay:
+        page.route("**/api/ghost/**", lambda route: route.fulfill(json=replay))
     page.add_init_script(OFFLINE_AUDIO % (int((secs + CARD + 10) * SR), SR))
     try:
         page.goto(BASE + path, wait_until="load", timeout=90000)
@@ -269,10 +272,35 @@ def film(browser, path, secs, d, start=0.0, hz=15, follow=None):
     return n
 
 
+def day_board(rows, cars):
+    """A finished daily's board as it stood at midnight: each driver's best lap
+    of the day, fastest first, off `/api/swarm`'s `cars`.
+
+    `rows` is the all-time board. It leaves out guests, and laps the anti-cheat
+    refused: an account's all-time best is never slower than a lap that counted.
+    A driver who has gone faster since has only that later lap to watch, so
+    their row carries the day's own replay as `replay`.
+    """
+    best = {r["name"]: r for r in rows}
+    out = {}
+    for c in sorted(cars, key=lambda c: c["ms"]):
+        r = best.get(c["name"])
+        if not r or r["time_ms"] > c["ms"] or c["name"] in out:
+            continue
+        out[c["name"]] = r if r["time_ms"] == c["ms"] else dict(
+            r, time_ms=c["ms"], has_ghost=True, replay={
+                "ok": True, "id": r["id"], "time_ms": c["ms"], "splits": [], "who": c["name"],
+                "color": c["color"], "livery": c["livery"], "hz": c["hz"], "ghost": c["frames"]})
+    return list(out.values())
+
+
 def lap_shot(slug, lap_id, rank):
-    """A daily's record, or one lap off a pool track's board."""
+    """A daily's winning lap, or one lap off a pool track's board."""
     track = get("/api/track/" + slug)
     rows = get("/api/board/" + slug)["rows"]
+    if slug.startswith("daily-") and lap_id is None:
+        # Dailies from before the day's laps were kept have only the board.
+        rows = day_board(rows, get("/api/swarm/" + slug)["cars"]) or rows
     lap = next((r for r in rows if r["has_ghost"] and (lap_id in (None, r["id"]))), None)
     if not lap:
         raise SystemExit("%s has no lap with a replay" % slug)
@@ -282,7 +310,7 @@ def lap_shot(slug, lap_id, rank):
     print("%s: %s %s (lap %d)" % (track["name"], lap["name"], fmt(lap["time_ms"]), lap["id"]))
     return {"name": slug if lap_id is None else "%s-%d" % (slug, lap["id"]),
             "path": "/solo/%s?watch=%d" % (slug, lap["id"]), "secs": lap["time_ms"] / 1000.0,
-            "banner": track["name"],
+            "replay": lap.get("replay"), "banner": track["name"],
             "url": "drive.cgovind.com/daily" if daily else "drive.cgovind.com/solo/" + slug,
             "card": {"day": track["name"], "rec": "%s: %s" % (label, fmt(lap["time_ms"])),
                      "who": "by " + html.escape(lap["name"]),
@@ -388,7 +416,7 @@ def main():
                   **shot["card"])
             still(browser, BANNER_PAGE, banner, day=shot["banner"])
             n = film(browser, shot["path"], shot["secs"], work, shot.get("start", 0.0),
-                     shot.get("hz", 15), shot.get("follow"))
+                     shot.get("hz", 15), shot.get("follow"), shot.get("replay"))
         finally:
             browser.close()
 
