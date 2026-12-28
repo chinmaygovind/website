@@ -2774,17 +2774,28 @@ function buildTerrain(track, CELL, bbox, apron, drop) {
 
   // A flush road (`terrain.drop` under the usual 1.2) has no slack for this
   // grid's bilinear cells, which stand proud of the tarmac wherever the road
-  // curves upward - the foot of a jump ramp. So under and beside the road each
-  // cell takes the lowest of itself and its neighbours; the swept apron, which
-  // is exact, is what shows there.
+  // curves upward - the foot of a jump ramp. So wherever the field comes out
+  // above the road surface, the four nodes round that point are pushed down by
+  // exactly the excess. A blanket lowest-of-neighbours was the first version
+  // and dug a two-unit trench beside every climb.
   if (drop < 1.2) {
-    const H0 = H.slice(), lim = apron * 0.6;
-    for (let ix = 1; ix < nx - 1; ix++) {
-      for (let iz = 1; iz < nz - 1; iz++) {
-        const idx = ix * nz + iz;
-        if (D[idx] > lim) continue;
-        H[idx] = Math.min(H0[idx], H0[idx - 1], H0[idx + 1], H0[idx - nz], H0[idx + nz],
-                          H0[idx - nz - 1], H0[idx - nz + 1], H0[idx + nz - 1], H0[idx + nz + 1]);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < line.length; i++) {
+        const e = line[i];
+        if (e.air) continue;
+        for (let s = -1; s <= 1; s += 0.5) {
+          const off = e.hw * s;
+          const fx = (e.p[0] + e.lat[0] * off - x0) / CELL;
+          const fz = (e.p[2] + e.lat[2] * off - z0) / CELL;
+          const ix = Math.floor(fx), iz = Math.floor(fz);
+          if (ix < 0 || iz < 0 || ix >= nx - 1 || iz >= nz - 1) continue;
+          const tx = fx - ix, tz = fz - iz, k = ix * nz + iz;
+          const h = (H[k] * (1 - tx) + H[k + nz] * tx) * (1 - tz)
+                  + (H[k + 1] * (1 - tx) + H[k + nz + 1] * tx) * tz;
+          const over = h - (e.p[1] + e.lat[1] * off - drop);
+          if (over <= 0) continue;
+          H[k] -= over; H[k + nz] -= over; H[k + 1] -= over; H[k + nz + 1] -= over;
+        }
       }
     }
   }
@@ -4592,6 +4603,9 @@ function addScenery(buf, track, pal, bbox, CELL, terrain, world = bbox) {
         const hgt = 11 + rnd() * 9;
         const tw = 0.4 + rnd() * 0.26;
         buf.box(px, baseY + hgt * 0.4, pz, tw, hgt * 0.4, tw, 0x5f4830);
+  // `terrain.solid` also collides the field's steep cells as wall (dailies).
+  // Opt-in, so no pool track's board moves.
+  const steep = pal.terrain && pal.terrain.solid ? CELL * Math.tan(50 * Math.PI / 180) : 0;
         const tiers = 5 + Math.floor(rnd() * 3);
         const base = 2.8 + rnd() * 1.8;
         const y0 = baseY + hgt * 0.22, step = (hgt * 0.74) / tiers;
@@ -4613,6 +4627,9 @@ function addScenery(buf, track, pal, bbox, CELL, terrain, world = bbox) {
           if (rnd() < 0.5) {
             const a = rnd() * Math.PI * 2, d = w * (0.55 + rnd() * 0.45);
             buf.box(px + ox + Math.cos(a) * d, cy - th * 0.25, pz + oz + Math.sin(a) * d,
+      if (steep && Math.max(a[1], b[1], c[1], d[1]) - Math.min(a[1], b[1], c[1], d[1]) > steep) {
+        col.addQuad(a, b, c, d, KIND.WALL);
+      }
                     w * 0.5, th * 0.6, w * 0.5, shade(col, -0.06));
           }
         }

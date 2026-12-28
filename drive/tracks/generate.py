@@ -186,7 +186,7 @@ STUNT_TRICKS = (("wall", 3), ("jump", 5), ("gap", 4),
 # on height - the land rises and falls with the road instead of the road
 # climbing off a flat plate on its own.
 HILLS = 0.4
-HILL_TERRAIN = {"apron": 30, "gravel": 12, "armco": 0, "clear": 30}
+HILL_TERRAIN = {"apron": 30, "gravel": 12, "armco": 0, "clear": 30, "solid": True}
 # Looks whose water can be dived under (`_plunge`), half the time, with the
 # sea at Sandy Cove's height. Harbor and Monument were tried and rejected: on
 # hill terrain their ground reads as bare slabs.
