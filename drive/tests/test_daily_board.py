@@ -231,7 +231,7 @@ def test_a_live_daily_takes_one_picture_from_chinmay_only(env, tmp_path, monkeyp
     assert c.post("/api/cover/" + slug, json={"png": "data:image/png;base64,aGk="}).status_code == 400
     assert c.post("/api/cover/nope", json={"png": _png_url()}).status_code == 404
     r = c.post("/api/cover/" + slug, json={"png": _png_url(b"one")})
-    assert r.status_code == 200 and r.json["image"].startswith("/static/img/tracks/%s.png" % slug)
+    assert r.status_code == 200 and r.json["image"].startswith("/thumb/%s.webp" % slug)
     assert c.post("/api/cover/" + slug, json={"png": _png_url(b"two")}).status_code == 404
     assert (tmp_path / (slug + ".png")).read_bytes().endswith(b"one")
     with A.app.app_context():

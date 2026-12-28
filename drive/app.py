@@ -18,7 +18,7 @@ from urllib import parse as urlparse
 from dotenv import load_dotenv
 load_dotenv()
 
-from flask import (Flask, render_template, request, jsonify, Response,
+from flask import (Flask, send_file, render_template, request, jsonify, Response,
                    redirect, url_for, session, send_from_directory, abort,
                    has_request_context)
 from engineio.payload import Payload
@@ -1177,7 +1177,7 @@ def _track_cards():
                         # rather than from a list anybody maintains, so the next
                         # circuit lands in the right tab by being a circuit.
                         tab=("circuit" if t.get("closed") else "sprint"),
-                        image="/static/img/tracks/%s.png?v=%s" % (slug, ver),
+                        image="/thumb/%s.webp?v=%s" % (slug, ver),
                         pb_ms=(pb.time_ms if pb else None),
                         pb_medal=(pb.medal_shown if pb else None),
                         # How many laps you have finished here, for the "most
@@ -1217,8 +1217,28 @@ _COVERS = {}
 
 
 def _cover_url(slug):
-    """A track's picture, for the loading screen, or None."""
-    return "/static/img/tracks/%s.png?v=%s" % (slug, ASSET_VERSION) if _has_cover(slug) else None
+    """A track's small picture, for a card and the loading screen, or None."""
+    return "/thumb/%s.webp?v=%s" % (slug, ASSET_VERSION) if _has_cover(slug) else None
+
+
+@app.route("/thumb/<slug>.webp")
+def track_thumb(slug):
+    """A cover at 640px, 17KB against 200. Made the first time it is asked for, and
+    again when the cover is newer: a daily's cover is shot here and never committed."""
+    src = os.path.join(_COVER_DIR, "%s.png" % slug)
+    out = os.path.join(_COVER_DIR, "sm", "%s.webp" % slug)
+    if not re.fullmatch(r"[a-z0-9-]+", slug) or not os.path.exists(src):
+        abort(404)
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src):
+        from PIL import Image
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        tmp = "%s.%d.tmp" % (out, os.getpid())
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            im.thumbnail((640, 640))
+            im.save(tmp, "WEBP", quality=78)
+        os.replace(tmp, out)              # never half a picture
+    return send_file(out, mimetype="image/webp", max_age=30 * 86400)
 
 
 def _community_cards(pbs, ranks):
@@ -1272,8 +1292,7 @@ def _community_cards(pbs, ranks):
             # otherwise. Checked on disk rather than assumed: a card pointing at
             # an image that is not there is worse than one that never claimed to
             # have a picture.
-            "image": ("/static/img/tracks/%s.png?v=%s" % (r.slug, ASSET_VERSION)
-                      if _has_cover(r.slug) else None),
+            "image": _cover_url(r.slug),
             "plan": r.plan_path or None,
             "tint": "#%06x" % int(pal.get("road") or 0x4d5464),
             "sky": "#%06x" % int(pal.get("fog") or pal.get("ground")

@@ -38,6 +38,8 @@ drive/tools/views/
 # serves it (`maker.api_cover`), so prod's live only on prod and a local one is
 # a picture of a local database's track under a slug prod gives to another.
 drive/static/img/tracks/daily-*.png
+# Small copies of every cover, made on demand by `/thumb/` in drive/app.py.
+drive/static/img/tracks/sm/
 
 # Intermediate frames from `drive/tools/shoot_video.py`. The script renders each
 # beat to a few hundred PNGs and ffmpeg stitches them into the mp4s beside them,

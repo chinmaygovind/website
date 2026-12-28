@@ -306,7 +306,7 @@ def test_a_pb_never_appears_without_its_rank(env):
         records = A._records()
     card = cards["sunrise"]
     assert card["pb_rank"] == 2 and card["pb_ms"] == 25000
-    assert card["image"].startswith("/static/img/tracks/sunrise.png")
+    assert card["image"].startswith("/thumb/sunrise.webp")
     # The record deliberately is not on a switcher card - picking a track should
     # not be a comparison with somebody else. It still reaches the home page.
     assert "wr_ms" not in card and "wr_by" not in card
@@ -2034,5 +2034,21 @@ def test_the_loading_screen_is_up_from_the_first_paint(env):
     html = env.app.test_client().get("/solo/sunrise").get_data(as_text=True)
     at = html.index('<div id="veil">')
     assert at < html.index('id="gl"') and at < html.index('class="hud"')
-    assert "/static/img/tracks/sunrise.png" in html[at:at + 200]
+    assert "/thumb/sunrise.webp" in html[at:at + 200]
     assert env._cover_url("no-such-track") is None
+
+
+def test_a_card_gets_a_small_picture_and_only_of_a_real_cover(env, tmp_path, monkeypatch):
+    import io
+    import shutil
+    from PIL import Image
+    shutil.copy(os.path.join(env._COVER_DIR, "sunrise.png"), tmp_path / "sunrise.png")
+    monkeypatch.setattr(env, "_COVER_DIR", str(tmp_path))
+    c = env.app.test_client()
+    r = c.get("/thumb/sunrise.webp")
+    assert r.status_code == 200 and len(r.data) < 60000
+    assert Image.open(io.BytesIO(r.data)).size[0] == 640
+    assert "max-age" in r.headers["Cache-Control"]
+    assert (tmp_path / "sm" / "sunrise.webp").exists()
+    for bad in ("nope", "..", "SUNRISE"):
+        assert c.get("/thumb/%s.webp" % bad).status_code == 404

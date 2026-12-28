@@ -1210,7 +1210,7 @@ def api_cover(slug):
         abort(404)
     if not _save_cover(slug, (request.get_json(silent=True) or {}).get("png")):
         abort(400)
-    return jsonify(image="/static/img/tracks/%s.png?v=%s" % (slug, ASSET_VERSION))
+    return jsonify(image="/thumb/%s.webp?v=%s" % (slug, ASSET_VERSION))
 
 
 def _number_daily(row):
