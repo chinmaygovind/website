@@ -108,6 +108,9 @@ def init_app(app: Flask):
     from .superlatives import bp as superlatives_bp
     app.register_blueprint(superlatives_bp)
 
+    from .progress import bp as progress_bp
+    app.register_blueprint(progress_bp)
+
     with app.app_context():
         # Creates `user_profiles` and nothing else that isn't already there -
         # CREATE TABLE IF NOT EXISTS, so the shared `users` table is untouched,

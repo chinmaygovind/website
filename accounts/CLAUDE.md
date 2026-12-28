@@ -375,3 +375,12 @@ with `ast` - milliseconds, against the 1.7s of importing the pool - and reads
 again whenever the `drive/tracks/` folder's mtime moves, because a drive-only
 deploy does not restart `website`. Adding a track needs nothing here.
 
+
+## Study progress
+
+`progress.py` keeps one JSON blob per account and page (`study_progress`) at
+`/accounts/api/progress/<page>`, for `/per/guide`. The page is gitignored
+because this repo is public: it is built in `~/PER/knowledge/car-course` and
+copied to `site/per/guide/index.html` here and on the box with
+`~/PER/knowledge/car-course/deploy.sh`. A deploy's `git reset --hard` leaves it
+alone; `git clean -x` would delete it.

@@ -101,3 +101,7 @@ backups/
 # Daily reels: rendered by .github/workflows/daily-reel.yml, never committed
 drive/static/reels/
 drive/media/video/daily/
+
+# The PER car guide holds REV 12 design details, needs a login, and this repo is
+# public: it is copied to the box by hand and never committed.
+site/per/guide/
