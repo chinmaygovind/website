@@ -33,6 +33,7 @@ the request path: it is cheap, it is synchronous, and it answers with a reason.
 
 import base64
 import json
+import time
 import zlib
 
 import tuning as T
@@ -551,7 +552,20 @@ GATE_FLOOR = -2.5       # Run._withinGate - how far under a gate still counts
 # until Daily 93, whose first section loops wide enough that cutting across the
 # snow is 64 to 89 units from any road: three players drove it, the game took
 # every gate, and all eight laps were refused here.
+#
+# 93 itself stays at 60 for good, because most of its board was driven under
+# that, and everything else moves to 90 when 94 opens: midnight Eastern.
 CORRIDOR = 90.0
+CORRIDOR_WAS = 60.0
+WIDER_FROM = 1798520400     # 2026-12-29 05:00 UTC
+
+
+def corridor(track):
+    """How far off the road a lap of this track may go, today."""
+    if track.get("slug") == "daily-93" or time.time() < WIDER_FROM:
+        return CORRIDOR_WAS
+    return CORRIDOR
+
 
 # How far off the windowed answer may be before `nearest_station` looks at the
 # whole line. Not `CORRIDOR`: a wider one leaves a car that has cut a loop
@@ -750,7 +764,7 @@ def nearest_station(track, f, hint=0):
 
 
 def leaves_course(track, frames):
-    """Does any frame sit further than `CORRIDOR` from the ribbon?
+    """Does any frame sit further than `corridor(track)` from the ribbon?
 
     Factored out of `validate` because a room needs exactly this question of a
     recording that never goes near a leaderboard - a race replay, a pole lap -
@@ -758,7 +772,7 @@ def leaves_course(track, frames):
     """
     if not (track.get("line") or []):
         return False
-    lim = CORRIDOR * CORRIDOR
+    lim = corridor(track) ** 2
     idx = 0
     off = False                 # off the course, waiting to see if it is a fall
     held = 0                    # frames in the current respawn

@@ -685,6 +685,18 @@ def test_leaving_the_course_without_a_respawn_is_still_caught():
     assert runcheck.leaves_course(TRACK, frames)
 
 
+def test_the_wider_corridor_starts_with_daily_94_and_never_reaches_93(monkeypatch):
+    frames = [f + [0] for f in synth_run(TRACK)]
+    frames[len(frames) // 2][1] -= 75           # between the old limit and the new
+    ninety_three = dict(TRACK, slug="daily-93")
+    monkeypatch.setattr(runcheck.time, "time", lambda: runcheck.WIDER_FROM - 1)
+    assert runcheck.leaves_course(TRACK, frames)
+    assert runcheck.leaves_course(ninety_three, frames)
+    monkeypatch.setattr(runcheck.time, "time", lambda: runcheck.WIDER_FROM)
+    assert not runcheck.leaves_course(TRACK, frames)
+    assert runcheck.leaves_course(ninety_three, frames)
+
+
 def test_a_respawn_cannot_last_the_whole_lap():
     frames = [f + [4] for f in synth_run(TRACK)]
     for f in frames:

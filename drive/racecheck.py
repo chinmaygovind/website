@@ -116,11 +116,11 @@ PROG_LEAD = T.MAX_SPEED * 0.5
 PROG_SAMPLE_MS = 200
 
 # How far off the ribbon a *live* pose may sit before it counts against the car.
-# Deliberately wider than `runcheck.CORRIDOR`: this fires during a race, where
+# Deliberately wider than `runcheck.corridor`: this fires during a race, where
 # the cost of being wrong is somebody's afternoon rather than a rejected POST,
 # and the thorough version of this question is asked once at the flag by
 # `scan_race` where being sure is affordable.
-LIVE_CORRIDOR = runcheck.CORRIDOR * 1.5
+LIVE_CORRIDOR = 1.5       # times `runcheck.corridor`
 
 # How many strikes a car may take before its result stops being rated.
 #
@@ -333,7 +333,7 @@ def sample_progress(w, track, p, now_ms):
     best, w.hint = runcheck.nearest_station(track, p, w.hint)
     if best is None:
         return None
-    if best > LIVE_CORRIDOR * LIVE_CORRIDOR:
+    if best > (LIVE_CORRIDOR * runcheck.corridor(track)) ** 2:
         return w.strike("%.0f units off the course" % (best ** 0.5))
     arc = station_arc(track, w.hint)
     length = station_arc(track, len(track.get("line") or []))
@@ -395,7 +395,7 @@ def scan_race(track, frames, hz):
         and the measurement behind that number are in `runcheck`, where it was
         set for the same job on a solo lap.
       * **the corridor**, over every frame rather than every fifth one, at
-        `runcheck.CORRIDOR` rather than the wider live figure.
+        `runcheck.corridor` rather than the wider live figure.
 
     A respawn frame is skipped rather than counted, the same exception the live
     check makes, and for the same reason: it is a real jump. Here it is cheaper
