@@ -1,5 +1,5 @@
-"""The Christmas 2026 daily: the shift that makes room for it, the track itself,
-and who is allowed to wear the lights."""
+"""The special dailies: the shift that makes room for one, the tracks themselves,
+and who is allowed to wear the Christmas lights."""
 
 import copy
 import json
@@ -19,12 +19,15 @@ import garage                                                 # noqa: E402
 import tracks as tracks_mod                                   # noqa: E402
 from tracks import special_dailies                            # noqa: E402
 
+SPECIALS = list(special_dailies.SPECIALS)
 XMAS = date(2026, 12, 25)
 EVE = date(2026, 12, 24)
 
 
 @pytest.fixture()
-def env():
+def env(monkeypatch):
+    # Christmas alone, but for the one test that asks for both.
+    monkeypatch.setattr(special_dailies, "SPECIALS", special_dailies.SPECIALS[:1])
     A, path = boot_app(verify="0")
     with A.app.app_context():
         for n in ("chinmay", "ada", "bob"):
@@ -107,20 +110,55 @@ def test_lights_go_by_place_on_the_christmas_board(env, monkeypatch):
         assert garage.resolve({"lights": "golden"}, "bob", have)["lights"] == "off"
 
 
-@pytest.mark.parametrize("day,old,xmas", [(24, True, False), (25, False, True),
-                                          (26, False, False)])
-def test_the_banner_is_up_for_christmas_day_only(env, monkeypatch, day, old, xmas):
-    monkeypatch.setattr(env, "daily_date", lambda at=None: date(2026, 12, day))
+def test_new_year_prizes_go_by_place_and_leave_christmas_alone(env, monkeypatch):
+    A, day = env, garage.NEW_YEAR_DAY
+    with A.app.app_context():
+        for n in "cdef":
+            A.db.session.add(A.User(username=n * 3, email=n + "@example.com"))
+        A.db.session.commit()
+        for uid in range(1, 8):
+            A.db.session.add(A.DriveDailyTime(day=day, user_id=uid, track="daily-97",
+                                              time_ms=30000 + uid))
+        A.db.session.commit()
+        won = lambda uid: {g for g in garage.earned(A.db.session.get(A.User, uid))   # noqa: E731
+                           if g.startswith(("ny_", "lights_"))}
+        monkeypatch.setattr(garage, "_today", lambda: day)
+        assert won(1) == won(7) == {"ny_badge"}
+        monkeypatch.setattr(garage, "_today", lambda: date(2027, 1, 2))
+        top = {"ny_badge", "ny_sparklers"}
+        assert [won(u) for u in range(1, 8)] == [
+            top | {"ny_confetti"}, top, top, top, top, {"ny_badge"}, {"ny_badge"}]
+        want = {"badge": "newyear", "lights": "sparklers", "trail": "confetti"}
+        worn = lambda uid: [garage.resolve(want, "x", won(uid))[k] for k in want]   # noqa: E731
+        assert worn(1) == ["newyear", "sparklers", "confetti"]
+        assert worn(2) == ["newyear", "sparklers", "none"]
+        assert worn(7) == ["newyear", "off", "none"]
+
+
+@pytest.mark.parametrize("day,up", [(date(2026, 12, 31), False), (date(2027, 1, 1), True),
+                                    (date(2027, 1, 2), False)])
+def test_the_banner_is_up_for_new_years_day_only(env, monkeypatch, day, up):
+    monkeypatch.setattr(env, "daily_date", lambda at=None: day)
     page = env.app.test_client().get("/privacy").get_data(as_text=True)
-    assert ("PLAY THE CHRISTMAS DAILY" in page) is xmas
-    assert ("NEW TRACKS:" in page) is old
-    assert ('class="newsbar"' in page) is (old or xmas)
+    assert ("PLAY THE NEW YEAR DAILY" in page) is up
+    assert ('class="newsbar"' in page) is up
+
+
+DOCS = pytest.mark.parametrize("name", ["CHRISTMAS", "NEWYEAR"])
 
 
 @pytest.mark.slow
-def test_the_track_passes_what_every_daily_has_to():
+@DOCS
+def test_the_track_passes_what_every_daily_has_to(name, monkeypatch):
     import gen_daily
-    doc = copy.deepcopy(special_dailies.CHRISTMAS)
+    if name == "NEWYEAR":
+        # Its strokes run close to each other with drops between them. Cutting
+        # one is allowed; `test_every_stroke_of_the_year_has_a_checkpoint` is
+        # what stops a cut from missing one out.
+        monkeypatch.setattr(gen_daily.checks, "shortcuts", lambda *a, **k: [])
+    doc = copy.deepcopy(getattr(special_dailies, name))
+    # Its own slug: the bots keep a racing line per slug for the whole process.
+    doc["generated"]["seed"] = name
     n = len(doc["moves"])
     track, why = gen_daily.judge(doc)
     assert not why
@@ -128,10 +166,130 @@ def test_the_track_passes_what_every_daily_has_to():
     assert len(doc["moves"]) == n
 
 
-def test_the_road_lies_nearly_level_with_the_snow():
+def test_the_road_lies_nearly_level_with_the_ground():
     """So a car that runs wide drives back on. `judge` sets its own ground, so
     the one that ships is checked here."""
-    doc = special_dailies.CHRISTMAS
-    track = tracks_mod.from_document("daily-90", doc, timed=False)
+    track = tracks_mod.from_document("daily-90", special_dailies.CHRISTMAS, timed=False)
     low = min(e["p"][1] for e in track["line"])
     assert 0.1 <= low - track["ground"] <= 0.5
+
+
+def _newyear(slug="daily-97", timed=False):
+    return tracks_mod.from_document(slug, copy.deepcopy(special_dailies.NEWYEAR), timed=timed)
+
+
+def test_every_stroke_of_the_year_has_a_checkpoint():
+    """The road is the digits, so a stroke left out is most of the point left
+    out. The 2s are gated after the bowl and after the foot, the 0 on the way in
+    and past the drum on the way out."""
+    track = _newyear()
+    gates = [g["si"] for g in track["gates"]]
+    line = track["line"]
+    wall = [i for i, e in enumerate(line) if e.get("wrad")]
+    drum = [i for i, e in enumerate(line) if e.get("bn")]
+    curved = [any(r for _, r in e.get("pf") or ()) for e in line]
+    turns = [i for i in range(1, len(line)) if curved[i] and not curved[i - 1]]
+    assert any(turns[0] < g < turns[1] for g in gates)
+    assert any(turns[1] < g < wall[0] for g in gates)
+    assert any(drum[-1] < g < turns[2] for g in gates)
+    assert any(turns[2] < g < turns[3] for g in gates)
+    assert any(turns[3] < g < turns[4] for g in gates)
+
+
+def test_special_scenery_reaches_every_place_a_track_is_built(env):
+    """The page, the switcher's fetch and the anti-cheat. One without the drum
+    is a lap that falls into the bay."""
+    A = env
+    with A.app.app_context():
+        A.db.session.add(A.DriveUserTrack(
+            slug="daily-97", name="Daily #97", author_id=1, status="live", difficulty=4,
+            daily_on=date(2026, 12, 23), doc_json=json.dumps(special_dailies.NEWYEAR)))
+        A.db.session.commit()
+    c = A.app.test_client()
+    for url in ("/solo/daily-97", "/scenery/daily-97.js"):
+        page = c.get(url)
+        assert page.status_code == 200
+        assert b"DRIVE_SCENERY['newyear-2027']" in page.data, url
+    import botsim
+    tris = botsim.runtime().ctx.eval(
+        "(() => { const b = buildTrack(%s, T); return JSON.stringify("
+        "[(b.sceneryProblems || []).length, b.collider.k.length]); })()" % json.dumps(_newyear()))
+    problems, count = json.loads(tris)
+    assert problems == 0 and count > 1000
+
+
+def test_only_a_special_gets_special_scenery():
+    assert tracks_mod.special_scenery("../app") is None
+    assert tracks_mod.special_scenery("nothing-here") is None
+
+
+def test_new_year_follows_christmas_a_week_later(env, monkeypatch):
+    A = env
+    monkeypatch.setattr(special_dailies, "SPECIALS", SPECIALS)
+    with A.app.app_context():
+        assert A.maker.schedule_specials(EVE) == ["christmas-2026", "newyear-2027"]
+        rows = {r.daily_on: r for r in A.DriveUserTrack.query}
+        assert rows[date(2027, 1, 1)].doc["special"] == "newyear-2027"
+
+
+def _from_checkpoint(k):
+    """The rest of the course, starting stood still at checkpoint `k`."""
+    import math
+    full, doc = _newyear(), copy.deepcopy(special_dailies.NEWYEAR)
+    at = [i for i, m in enumerate(doc["moves"]) if m["t"] == "cp"][k - 1]
+    cp, gate = doc["moves"][at], full["gates"][k]["si"]
+    p, q = full["line"][gate]["p"], full["line"][gate + 1]["p"]
+    d = [q[0] - p[0], q[2] - p[2]]
+    m = math.hypot(*d)
+    # A start gate stands 14 in from where the road begins.
+    doc["origin"] = [p[0] - 14 * d[0] / m, p[1], p[2] - 14 * d[1] / m,
+                     math.degrees(math.atan2(d[1], d[0]))]
+    doc["moves"] = [{"t": "start", "run": 17, "w": cp.get("w", 28),
+                     "skin": cp.get("skin", False)}] + doc["moves"][at + 1:]
+    track = tracks_mod.from_document("daily-cand-from-%d" % k, doc)
+    assert math.dist(track["line"][-1]["p"], full["line"][-1]["p"]) < 0.5
+    return track
+
+
+@pytest.mark.slow
+def test_new_year_can_be_finished_from_a_standstill_at_every_checkpoint():
+    """A car that falls in the bay is put back at the last gate, stopped, so
+    everything ahead of one has to be possible from there or it is stuck."""
+    import botsim
+    rt = botsim.runtime()
+    try:
+        for k in range(1, len(_newyear()["gates"]) - 1):
+            track = _from_checkpoint(k)
+            tracks_mod.set_resolver(lambda s: track if s == track["slug"] else None)
+            rt.ctx.eval("TRACKS.push(%s);" % json.dumps(track))
+            for level in ("max", "easy"):
+                lap = botsim.solo_lap(track["slug"], level, max_t=60)
+                assert lap["finished"] and not lap["fell"], (k, level)
+    finally:
+        tracks_mod.set_resolver(None)
+
+
+def test_the_drum_throws_a_car_that_lands_past_the_ribbon():
+    """The ribbon's cap is a rectangle and the drum is round and longer. What is
+    drawn has to be what a car lands on."""
+    import botsim
+    track = _newyear("daily-cand-drum")
+    cap = [e for e in track["line"] if e.get("bn")]
+    a, b = cap[0]["p"], cap[-1]["p"]
+    mid = [(a[k] + b[k]) / 2 for k in range(3)]
+    d = [(b[k] - a[k]) for k in range(3)]
+    m = (d[0] ** 2 + d[2] ** 2) ** 0.5
+    # On the drum, short of where the cap begins.
+    at = [mid[0] - d[0] / m * (m / 2 + 4), mid[1] + 6, mid[2] - d[2] / m * (m / 2 + 4)]
+    up = botsim.runtime().ctx.eval("""(() => {
+      const c = new Car(T, buildTrack(%s, T));
+      c.placeAt(%s, [%f, 0, %f]);
+      let top = 0;
+      for (let i = 0; i < 200; i++) {
+        c.step(1 / 120, { up: false, down: false, left: false, right: false, drift: false,
+                          throttle: 0, brake: 0, steer: 0 });
+        top = Math.max(top, c.vel.y);
+      }
+      return top;
+    })()""" % (json.dumps(track), json.dumps(at), d[0] / m, d[2] / m))
+    assert up > 15

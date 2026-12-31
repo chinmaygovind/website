@@ -32,6 +32,7 @@ const BADGE_COLOR = {
   podium: 0xc98b4b,        // bronze
   ribbon: 0xd8dee8,        // road grey
   shield: 0xc9ced6,        // silver
+  newyear: 0xffbe28,       // the 2027, lit gold
   // The one badge that is two colours. Its dark squares take the colour - so a
   // picked colour gives you red-and-white checkers - and the light ones are always
   // white, because a chequered flag with two custom colours is not one.
@@ -89,8 +90,11 @@ function liveryOf(spec) {
     badge: spec.badge || 'none',
     // Which body, out of `CAR_BODIES`. Anything unknown is the classic car.
     model: spec.model || 'classic',
-    // Christmas lights: 'off', 'white', 'color' or 'golden'. See `lightString`.
+    // The decoration: Christmas lights ('white', 'color', 'golden', `lightString`)
+    // or 'sparklers'. Or 'off'.
     lights: spec.lights || 'off',
+    // What it leaves in the air behind it: 'none' or 'confetti'.
+    trail: spec.trail || 'none',
   };
 }
 
@@ -477,7 +481,8 @@ function loftDecals(buf, K, LIFT) {
 
 function decalMesh(L, K = CLASSIC_PANEL) {
   const striped = L.livery && L.livery !== 'none';
-  const badged = L.badge && L.badge !== 'none';
+  // The 2027 is lit and has a height, so it is not a decal: see `raisedYear`.
+  const badged = L.badge && L.badge !== 'none' && L.badge !== 'newyear';
   if (!striped && !badged) return null;
   const buf = new MeshBuf();
   const S = linear(L.stripe.getHex()), B = linear(L.body.getHex());
@@ -1861,17 +1866,7 @@ function lightString(shell, kind) {
         // whatever is behind it, so it reads from any side with no texture.
         // Gold's is round, smaller and much fainter, a warmth and not a sparkle.
         const r = gold ? 0.12 : 0.15, dim = mixTo(c, gold ? 0.1 : 0.42);
-        const N = gold ? 10 : 4;
-        const P = [[r, 0, 0], [0, r, 0], [0, 0, r]];
-        for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
-          const q = [];
-          for (let e = 0; e < N; e++) {
-            const s = Math.cos(e / N * Math.PI * 2), t = Math.sin(e / N * Math.PI * 2);
-            q.push([x + P[i][0] * s + P[j][0] * t, y + P[i][1] * s + P[j][1] * t,
-                    z + P[i][2] * s + P[j][2] * t]);
-          }
-          for (let e = 0; e < N; e++) B.halo.triV([x, y, z], q[e], q[(e + 1) % N], dim, 0, 0);
-        }
+        glowFan(B.halo, x, y, z, r, dim, gold ? 10 : 4);
         n++;
         owed += gap;
       }
@@ -1892,6 +1887,223 @@ function lightString(shell, kind) {
     hang(pts);
   }
   return { bulbs, wire };
+}
+
+/** The classic car's outline, which is meshes rather than a `CAR_BODIES` loft. */
+function classicShell() {
+  const b = new MeshBuf();
+  b.box(0, 0.28, 0, 0.95, 0.275, 1.7, 0);
+  b.box(0, 0.78, 0.375, 0.775, 0.25, 0.525, 0);
+  b.quad([-0.75, 0.55, -0.75], [0.75, 0.55, -0.75], [0.75, 1.03, -0.15],
+         [-0.75, 1.03, -0.15], 0);
+  return [b];
+}
+
+// A scrap's two triangles, as corners.
+const SCRAP = [1, 1, 1, -1, -1, -1, 1, 1, -1, -1, -1, 1];
+const CONFETTI = [0xe8352c, 0xf2b21c, 0x1fa53a, 0x2478e0, 0xa03ad0, 0xffffff, 0xff5aa8];
+
+/** Points all over the shell's skin, close enough together to measure it by. */
+function skin(shell) {
+  const out = [], N = 8;
+  for (const { pos: p } of shell) {
+    for (let i = 0; i + 8 < p.length; i += 9) {
+      for (let a = 0; a <= N; a++) {
+        for (let b = 0; a + b <= N; b++) {
+          const u = a / N, v = b / N, w = 1 - u - v;
+          out.push([0, 1, 2].map((k) => p[i + k] * w + p[i + 3 + k] * u + p[i + 6 + k] * v));
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The 2027 badge: on the bonnet where every badge goes (`badgeShape` has the
+ *  axes), but in blocks that stand a little proud of it, and lit. */
+function raisedYear(K, color) {
+  const year = new MeshBuf(), glow = new MeshBuf(), side = mixTo(color, 0.3);
+  const y = K.loft ? loftDecals(year, K, 0.01).badgeY : () => K.deck + 0.02;
+  const k = K.bk, tall = 0.085 * Math.max(k, 0.55), w = 0.086 * k, h = 0.096 * k;
+  const P = (u, v, up) => {
+    if (K.bface) return [-u, K.bface[1] + v, K.bface[0] - up];
+    const z = K.bz + v * STRETCH;
+    return [-u, y(z) + up, z];
+  };
+  const rows = { 2: '###..#####..###', 0: '####.##.##.####', 7: '###..#..#..#..#' };
+  [...'2027'].forEach((d, n) => {
+    for (let i = 0; i < 15; i++) {
+      if (rows[d][i] !== '#') continue;
+      const u = (n * 4 + i % 3 - 7.5) * w, v = (1.5 - Math.floor(i / 3)) * h;
+      const at = [[u, v], [u + w, v], [u + w, v + h], [u, v + h]];
+      year.quad(...at.map(([a, b]) => P(a, b, tall)), color);
+      for (let e = 0; e < 4; e++) {
+        const [a, b] = at[e], [c, f] = at[(e + 1) % 4];
+        year.quad(P(a, b, 0), P(c, f, 0), P(c, f, tall), P(a, b, tall), side);
+      }
+    }
+  });
+  // The light it throws on the paint round it, and a little into the air.
+  const N = 24, R = [0, 0.35, 0.7, 1], lit = [0.32, 0.2, 0.06, 0].map((q) => mixTo(color, q));
+  for (let e = 0; e < N; e++) {
+    const q = (r, t) => P(Math.cos(t / N * TAU) * r * 0.95 * k, Math.sin(t / N * TAU) * r * 0.5 * k, tall * 0.3);
+    for (let r = 0; r < 3; r++) {
+      glow.quadV(q(R[r], e), q(R[r], e + 1), q(R[r + 1], e + 1), q(R[r + 1], e),
+                 lit[r], lit[r], lit[r + 1], lit[r + 1]);
+    }
+  }
+  const [cx, cy, cz] = P(0, 0, tall);
+  glowFan(glow, cx, cy, cz, 0.6 * k, mixTo(color, 0.02), N, 1);
+  return { year, glow };
+}
+
+/** Two sparklers stood on the tail, and four bursts for them to flicker through. */
+function sparklers(shell) {
+  const pts = skin(shell), rnd = mulberry(2027);
+  const back = Math.max(...pts.map((p) => p[2])) - 0.3;
+  const near = pts.filter((p) => Math.abs(p[2] - back) < 0.2 && Math.abs(p[0]) < 0.8);
+  const y0 = near.length ? Math.max(...near.map((p) => p[1])) : 0.5;
+  const sticks = new MeshBuf(), glow = new MeshBuf();
+  const bursts = [0, 1, 2, 3].map(() => new MeshBuf());
+  for (const s of [-1, 1]) {
+    const x = s * 0.6, y = y0 + 0.75;
+    sticks.box(x, y0 + 0.35, back, 0.016, 0.4, 0.016, 0x6c727c);
+    glowFan(glow, x, y, back, 0.8, mixTo(0xff8a20, 0.03), 18, 2);
+    glowFan(glow, x, y, back, 0.42, mixTo(0xff8a20, 0.12), 18, 2);
+    for (const b of bursts) {
+      for (let i = 0; i < 30; i++) {
+        const t = rnd() * Math.PI * 2, h = rnd() * 2 - 1, q = Math.sqrt(1 - h * h);
+        const d = [q * Math.cos(t), h, q * Math.sin(t)], l = 0.2 + rnd() * 0.42, w = 0.011;
+        const at = (r) => [x + d[0] * r, y + d[1] * r, back + d[2] * r];
+        const a = at(l * 0.25), e = at(l), col = rnd() < 0.4 ? 0xffffff : 0xffc040;
+        // Two crossed slivers, so a spark has a width from every side.
+        const u = [-Math.sin(t) * w, 0, Math.cos(t) * w];
+        const v = [-h * Math.cos(t) * w, q * w, -h * Math.sin(t) * w];
+        for (const k of [u, v]) {
+          b.tri([a[0] - k[0], a[1] - k[1], a[2] - k[2]],
+                [a[0] + k[0], a[1] + k[1], a[2] + k[2]], e, col);
+        }
+      }
+    }
+  }
+  return { sticks, glow, bursts };
+}
+
+/** Two party poppers low on the tail, like a pair of exhausts, and where each
+ *  one's mouth is. */
+function poppers(shell) {
+  const all = skin(shell), high = 0.68 * Math.max(...all.map((p) => p[1]));
+  // Below the driver's head, which on a kart is the furthest back there is.
+  const pts = all.filter((p) => Math.abs(p[0]) < 0.6 && p[1] < high), buf = new MeshBuf();
+  const tail = Math.max(...pts.map((p) => p[2]));
+  const y0 = Math.min(...pts.filter((p) => p[2] > tail - 0.12).map((p) => p[1])) + 0.12;
+  const N = 10, long = 0.36, rise = 0.12, mouths = [];
+  for (const s of [-1, 1]) {
+    const x = s * 0.42, z = tail - 0.06;
+    const ring = (u, e) => {
+      const r = 0.05 + 0.085 * u, t = e / N * Math.PI * 2;
+      return [x + Math.cos(t) * r, y0 + rise * u + Math.sin(t) * r, z + long * u];
+    };
+    for (let e = 0; e < N; e++) {
+      for (let k = 0; k < 4; k++) {
+        buf.quad(ring(k / 4, e), ring(k / 4, e + 1), ring((k + 1) / 4, e + 1),
+                 ring((k + 1) / 4, e), k % 2 ? 0xffffff : 0xe89a10);
+      }
+      buf.tri([x, y0 + rise * 0.8, z + long * 0.8], ring(0.98, e), ring(0.98, e + 1), 0x2a1a08);
+    }
+    mouths.push([x, y0 + rise, z + long]);
+  }
+  return { buf, mouths };
+}
+
+/**
+ * The winner's confetti: fired out of the two poppers and left hanging there.
+ *
+ * In the world and not on the car, so the trail bends round the corner you just
+ * took. A piece leaves the mouth small and at the car's own speed, and it is the
+ * air that takes it away: given a slower start it was simply there, behind you.
+ * One mesh whose corners are moved, so it is one draw however much is in the
+ * air. Kept low, small and short-lived: it goes past your own camera and the
+ * driver behind has to see the road through it.
+ */
+class Confetti {
+  constructor(material, mouths, count = 900) {
+    this.mouths = mouths;
+    this.bits = Array.from({ length: count }, () => ({ life: 0, p: [0, 0, 0], v: [0, 0, 0] }));
+    const buf = new MeshBuf(), o = [0, 0, 0];
+    for (let i = 0; i < count; i++) buf.quad(o, o, o, o, CONFETTI[i % CONFETTI.length]);
+    this.mesh = buf.toMesh(material);
+    this.mesh.frustumCulled = false;
+    this.next = 0;
+    this.owed = 0;
+    this.last = null;
+  }
+
+  update(car) {
+    const now = performance.now() / 1000, c = car.position;
+    const L = this.last || { t: now, x: c.x, y: c.y, z: c.z };
+    const dt = Math.min(0.05, Math.max(0, now - L.t));
+    this.last = { t: now, x: c.x, y: c.y, z: c.z };
+    if (!dt) return;
+    const move = [c.x - L.x, c.y - L.y, c.z - L.z];
+    const far = Math.hypot(...move);
+    const back = new THREE.Vector3(0, 0, 1).applyQuaternion(car.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(car.quaternion);
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(car.quaternion);
+    // Further than a car goes in a frame is a respawn: no paper along the way.
+    const drive = far < 8 ? Math.min(1, far / dt / 30) : 0;
+    this.owed += dt * (50 + 560 * drive);
+    for (; this.owed >= 1; this.owed--) {
+      const b = this.bits[this.next = (this.next + 1) % this.bits.length];
+      const s = Math.random() * 2 - 1, h = Math.random(), u = far < 8 ? Math.random() : 0;
+      const m = this.mouths[this.next % this.mouths.length], kick = 4 + Math.random() * 4;
+      b.life = b.full = 1 + Math.random() * 0.55;
+      b.turn = Math.random() * 6.3;
+      b.rate = 5 + Math.random() * 9;
+      ['x', 'y', 'z'].forEach((k, i) => {
+        b.v[i] = (far < 8 ? move[i] / dt : 0) + back[k] * kick + side[k] * (s * 3.4 + m[0])
+          + up[k] * (0.8 + h * 4);
+        // Let go `u` of a frame ago, so it is out of the mouth by that much.
+        b.p[i] = c[k] - move[i] * u + side[k] * m[0] + up[k] * m[1] + back[k] * m[2]
+          + b.v[i] * u * dt;
+      });
+    }
+    const pos = this.mesh.geometry.attributes.position, A = pos.array;
+    this.bits.forEach((b, i) => {
+      b.life -= dt;
+      const r = b.life > 0 ? 0.1 * Math.min(1, b.life * 5, 0.25 + (b.full - b.life) * 5) : 0;
+      if (r) {
+        b.turn += b.rate * dt;
+        for (let k = 0; k < 3; k++) { b.v[k] *= 1 - 3.2 * dt; b.p[k] += b.v[k] * dt; }
+        b.v[1] -= 3 * dt;
+      }
+      const s = Math.sin(b.turn || 0) * r, t = Math.cos(b.turn || 0) * r;
+      const g = Math.sin((b.turn || 0) * 0.6) * r, h = Math.cos((b.turn || 0) * 0.6) * r;
+      // Corners of a tumbling scrap: +-(t, s, 0) and +-(-g/2, 0, h) from its middle.
+      for (let q = 0; q < 6; q++) {
+        const m = SCRAP[q * 2], n = SCRAP[q * 2 + 1], o = i * 18 + q * 3;
+        A[o] = b.p[0] + t * m - g * 0.6 * n;
+        A[o + 1] = b.p[1] + s * m;
+        A[o + 2] = b.p[2] + h * 0.6 * n;
+      }
+    });
+    pos.needsUpdate = true;
+  }
+}
+
+/** A soft round glow with no texture: a fan in each of the three planes, or two to
+ *  leave out the flat one (a streak from behind), or one to face front. */
+function glowFan(buf, x, y, z, r, c, N, planes = 3) {
+  const P = [[r, 0, 0], [0, r, 0], [0, 0, r]];
+  for (const [i, j] of [[0, 1], [1, 2], [0, 2]].slice(0, planes)) {
+    const q = [];
+    for (let e = 0; e < N; e++) {
+      const s = Math.cos(e / N * Math.PI * 2), t = Math.sin(e / N * Math.PI * 2);
+      q.push([x + P[i][0] * s + P[j][0] * t, y + P[i][1] * s + P[j][1] * t,
+              z + P[i][2] * s + P[j][2] * t]);
+    }
+    for (let e = 0; e < N; e++) buf.triV([x, y, z], q[e], q[(e + 1) % N], c, 0, 0);
+  }
 }
 
 /** `c` scaled toward black by `k`, for something drawn additively. */
@@ -2171,7 +2383,8 @@ export class CarView {
       const m = deco.toMesh(decoMat);
       this.body.add(m);
     }
-    if (L.lights !== 'off') this._hangLights(L, M);
+    if (L.badge === 'newyear' || L.trail === 'confetti' || L.lights === 'sparklers') this._dressUp(L, M);
+    if (L.lights !== 'off' && L.lights !== 'sparklers') this._hangLights(L, M);
     this._plateY = M ? M.plate : 2.5;
     this._bubbleR = M ? M.bubble : 1.85;
     this._bubbleY = M ? M.bubbleY : 0.55;
@@ -2254,6 +2467,7 @@ export class CarView {
     this._bubbleBase = 0.22;
 
     scene.add(this.group);
+    if (this.confetti) scene.add(this.confetti.mesh);
     this.scene = scene;
     this.color = '#' + col.getHexString();
     this.label = null;
@@ -2318,6 +2532,12 @@ export class CarView {
         for (const x of m) x.color.setScalar(v);
       });
     }
+    if (this._bursts) {
+      // One burst at a time, swapped fast: that is the whole of the fizz.
+      const k = Math.floor(performance.now() / 55) % this._bursts.length;
+      this._bursts.forEach((m, i) => { m.visible = i === k; });
+    }
+    if (this.confetti) this.confetti.update(this.group);
     this.setShield(!!opts.shield, !!opts.star);
     if (this.bubble && this.bubble.visible) {
       // Turning slowly, so one on a car sitting still still reads as on - and
@@ -2335,6 +2555,45 @@ export class CarView {
     }
   }
 
+  /** An unlit material `setGhostly` can reach. */
+  _unlit(opt) {
+    const m = new THREE.MeshBasicMaterial(Object.assign(
+      { transparent: this._solid < 1, opacity: this._solid }, opt));
+    this._mats.push(m);
+    return m;
+  }
+
+  /** The New Year's three: the badge, the sparklers and the trail. */
+  _dressUp(L, M) {
+    const paint = this._unlit({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+    const shell = this._shell || classicShell();
+    if (L.trail === 'confetti') {
+      const { buf, mouths } = poppers(shell);
+      this.body.add(buf.toMesh(paint));
+      this.confetti = new Confetti(paint, mouths);
+    }
+    if (L.badge !== 'newyear' && L.lights !== 'sparklers') return;
+    const add = this._unlit({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
+                              blending: THREE.AdditiveBlending, depthWrite: false });
+    const hang = (buf, mat) => {
+      const m = buf.toMesh(mat);
+      this.body.add(m);
+      return m;
+    };
+    if (L.badge === 'newyear') {
+      const c = linear(L.badgeColor ? L.badgeColor.getHex() : BADGE_COLOR.newyear);
+      const { year, glow } = raisedYear(M ? M.panel : CLASSIC_PANEL, c);
+      hang(year, paint);
+      hang(glow, add);
+    }
+    if (L.lights === 'sparklers') {
+      const { sticks, glow, bursts } = sparklers(shell);
+      hang(sticks, paint);
+      hang(glow, add);
+      this._bursts = bursts.map((b) => hang(b, paint));
+    }
+  }
+
   /**
    * A string of Christmas lights over the car: one along each side, one along
    * each edge of the roof, and a swag across the nose and the tail.
@@ -2343,22 +2602,8 @@ export class CarView {
    * bulbs, because they blink in turn, one wire, and one glow per circuit.
    */
   _hangLights(L, M) {
-    let shell = this._shell;
-    if (!M) {
-      const b = new MeshBuf();
-      b.box(0, 0.28, 0, 0.95, 0.275, 1.7, 0);
-      b.box(0, 0.78, 0.375, 0.775, 0.25, 0.525, 0);
-      b.quad([-0.75, 0.55, -0.75], [0.75, 0.55, -0.75], [0.75, 1.03, -0.15],
-             [-0.75, 1.03, -0.15], 0);
-      shell = [b];
-    }
-    const { bulbs, wire } = lightString(shell, L.lights);
-    const own = (opt) => {
-      const m = new THREE.MeshBasicMaterial(Object.assign(
-        { transparent: this._solid < 1, opacity: this._solid }, opt));
-      this._mats.push(m);
-      return m;
-    };
+    const { bulbs, wire } = lightString(this._shell || classicShell(), L.lights);
+    const own = (opt) => this._unlit(opt);
     this.body.add(wire.toMesh(own({ color: 0x1c3a26, side: THREE.DoubleSide })));
     // Gold is the prize and burns steadily: blinking, it read as glitter.
     this._steady = L.lights === 'golden';
@@ -2438,11 +2683,16 @@ export class CarView {
   setVisible(v) {
     this.group.visible = v;
     this.shadow.visible = v && this.shadow.visible;
+    if (this.confetti) this.confetti.mesh.visible = v;
   }
 
   dispose() {
     this.scene.remove(this.group);
     this.scene.remove(this.shadow);
+    if (this.confetti) {
+      this.scene.remove(this.confetti.mesh);
+      this.confetti.mesh.geometry.dispose();
+    }
   }
 }
 
@@ -3490,6 +3740,172 @@ class Puddles {
   }
 }
 
+// Fireworks
+//
+// Turned on by a `fireworks` block in a palette: `spots` are where the shells go
+// up from, by fraction of the lap and signed offset, with a height and a spread.
+// Every shell runs its own loop - a climb, a burst, a fall - off one clock, so
+// nothing is random per load. The clock is all that is worked out here; the
+// stars are one buffer of points moved in the vertex shader, one draw call.
+// `lit` is what `Water` reflects. Visual only, like the rain.
+const FW_COLORS = [[0xff3b30, 0xffd9a0], [0xffc247, 0xfff1c4], [0x3f8cff, 0xe8f2ff],
+                   [0x37e08a, 0xf4ffd0], [0xc65bff, 0xffb0e8], [0xffffff, 0xffc861],
+                   [0xff5fa2, 0x9fe4ff]];
+const FW_RISE = 1.15;
+
+class Fireworks {
+  constructor(scene, cfg, line, y, density) {
+    const n = line.length;
+    this.shells = cfg.spots.map((s, k) => {
+      const e = line[Math.max(0, Math.min(n - 1, Math.round(s.at * (n - 1))))];
+      // `out` is further on past the station, for shells beyond the flag.
+      const b = line[Math.max(0, Math.round(s.at * (n - 1)) - 1)], o = s.out || 0;
+      const fx = e.p[0] - b.p[0], fz = e.p[2] - b.p[2], fl = Math.hypot(fx, fz) || 1;
+      return { x: e.p[0] + e.lat[0] * s.off + fx / fl * o,
+               z: e.p[2] + e.lat[2] * s.off + fz / fl * o, y,
+               h: s.h, r: s.r, period: 4.3 + (k * 0.37) % 1.3, phase: k * 1.618 };
+    });
+    const S = this.shells.length;
+    const stars = Math.max(30, Math.round((cfg.stars || 170) * density)), lags = 8;
+    const N = S * stars * lags;
+    const dir = new Float32Array(N * 3), info = new Float32Array(N * 3);
+    let s0 = 0x2f0a27;
+    const rnd = () => {
+      s0 = (s0 + 0x6d2b79f5) | 0;
+      let t = Math.imul(s0 ^ (s0 >>> 15), 1 | s0);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    let j = 0;
+    for (let k = 0; k < S; k++) {
+      for (let q = 0; q < stars; q++) {
+        // An even spread over the sphere, nudged, so a burst reads as a ball.
+        const v = 1 - 2 * (q + 0.5) / stars, a = q * 2.39996 + rnd() * 0.3;
+        const c = Math.sqrt(1 - v * v), out = 0.92 + rnd() * 0.12, tag = rnd();
+        for (let l = 0; l < lags; l++, j++) {
+          dir[j * 3] = Math.cos(a) * c * out;
+          dir[j * 3 + 1] = v * out;
+          dir[j * 3 + 2] = Math.sin(a) * c * out;
+          info[j * 3] = k; info[j * 3 + 1] = l / lags; info[j * 3 + 2] = tag;
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(dir, 3));
+    geo.setAttribute('info', new THREE.BufferAttribute(info, 3));
+    const vec = (C) => this.shells.map(() => new C());
+    this.uniforms = {
+      uBase: { value: this.shells.map(b => new THREE.Vector3(b.x, b.y, b.z)) },
+      uApex: { value: vec(THREE.Vector4) },      // where it breaks, and its age
+      uShape: { value: vec(THREE.Vector3) },     // spread, trail, how it falls
+      uColA: { value: vec(THREE.Color) }, uColB: { value: vec(THREE.Color) },
+      uPx: { value: 700 },
+    };
+    this.lit = { pos: vec(THREE.Vector4), col: vec(THREE.Color) };
+    this.mesh = new THREE.Points(geo, new THREE.ShaderMaterial({
+      uniforms: this.uniforms, defines: { SHELLS: S, RISE: FW_RISE.toFixed(2) },
+      vertexShader: FW_VERT, fragmentShader: FW_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    this.geo = geo;
+    this.scene = scene;
+    this.t = 20;
+    this.onburst = null;
+    this.cycle = this.shells.map(() => -1);
+    scene.add(this.mesh);
+    this.update(0, null, 700);
+  }
+
+  update(dt, camera, px) {
+    if (dt > 0 && dt < 1) this.t += dt;
+    const U = this.uniforms;
+    U.uPx.value = px;
+    this.shells.forEach((b, k) => {
+      const at = this.t + b.phase, c = Math.floor(at / b.period);
+      const age = at - c * b.period - FW_RISE;
+      const h = (m) => { const q = Math.sin((c * 7 + k) * 12.9898 + m * 78.233) * 43758.5453;
+                         return q - Math.floor(q); };
+      const pair = FW_COLORS[Math.floor(h(1) * FW_COLORS.length)];
+      const willow = h(2) < 0.3, r = b.r * (0.85 + h(3) * 0.35);
+      const x = b.x + (h(4) - 0.5) * 22, z = b.z + (h(5) - 0.5) * 22;
+      const y = b.y + b.h * (0.88 + h(6) * 0.24);
+      U.uApex.value[k].set(x, y, z, age);
+      U.uShape.value[k].set(r, willow ? 0.95 : 0.5, willow ? 5.5 : 2.6);
+      U.uColA.value[k].setHex(willow ? 0xffb84a : pair[0]);
+      U.uColB.value[k].setHex(willow ? 0xffe2a0 : pair[1]);
+      const life = b.period - FW_RISE;
+      const glow = age < 0 ? 0 : Math.min(1, age * 9) * Math.pow(1 - age / life, 1.6);
+      this.lit.pos[k].set(x, y - 2 * age, z, r);
+      this.lit.col[k].copy(U.uColA.value[k]).multiplyScalar(glow);
+      if (age >= 0 && this.cycle[k] !== c) {
+        if (this.cycle[k] >= 0 && camera && this.onburst) {
+          this.onburst(Math.hypot(camera.position.x - x, camera.position.y - y,
+                                  camera.position.z - z), willow);
+        }
+        this.cycle[k] = c;
+      }
+    });
+  }
+
+  dispose() {
+    this.scene.remove(this.mesh);
+    this.geo.dispose();
+    this.mesh.material.dispose();
+  }
+}
+
+const FW_VERT = `
+uniform vec3 uBase[SHELLS], uShape[SHELLS], uColA[SHELLS], uColB[SHELLS];
+uniform vec4 uApex[SHELLS];
+uniform float uPx;
+attribute vec3 info;
+varying vec3 vCol;
+void main() {
+  int k = int(info.x + 0.5);
+  vec4 apex = uApex[k];
+  vec3 shape = uShape[k];
+  float lag = info.y, tag = info.z, size = 0.0;
+  vec3 p = apex.xyz;
+  if (apex.w < 0.0) {
+    // The climb: a few of the stars make its tail, the rest wait.
+    float u = clamp(1.0 + apex.w / RISE - (lag + tag * 2.0) * 0.12, 0.0, 1.0);
+    p = mix(uBase[k], apex.xyz, 1.0 - (1.0 - u) * (1.0 - u));
+    p.xz += position.xz * lag * 0.5;
+    if (tag < 0.12) size = 0.8 * (1.0 - lag);
+    vCol = vec3(1.0, 0.72, 0.36);
+  } else {
+    float a = apex.w - lag * shape.y;
+    float inner = step(0.68, tag);
+    p += position * shape.x * mix(1.0, 0.5, inner) * (1.0 - exp(-2.3 * max(a, 0.0)));
+    p.y -= shape.z * a * a * 0.5;
+    float fade = pow(clamp(1.0 - apex.w / 3.1, 0.0, 1.0), 1.1);
+    // The stars start to gutter as they die.
+    float gutter = mix(1.0, 0.35 + 0.65 * step(0.5, fract(tag * 91.0 + apex.w * 7.0)),
+                       smoothstep(1.4, 2.4, apex.w));
+    size = a < 0.0 ? 0.0 : 1.55 * (1.0 - lag * 0.6) * (0.45 + 0.55 * fade);
+    float flash = exp(-7.0 * apex.w);
+    vCol = (mix(uColA[k], uColB[k], inner) + flash) * fade * gutter * (1.0 - lag * 0.7) * 1.25;
+  }
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float px = size * uPx / max(1.0, -mv.z);
+  // Under two pixels a star is dimmed instead of shrunk, or it flickers.
+  gl_PointSize = clamp(px, 2.0, 22.0);
+  vCol *= size > 0.0 ? clamp(px / 2.0, 0.25, 1.0) : 0.0;
+  if (size <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
+const FW_FRAG = `
+varying vec3 vCol;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float a = max(0.0, 1.0 - d);
+  gl_FragColor = vec4(vCol * (a * a * 1.3) + vCol.g * pow(a, 6.0) * 0.6, 1.0);
+  #include <colorspace_fragment>
+}`;
+
 // Water
 //
 // A sea that moves, turned on by a `water` block in a palette. Every other
@@ -3514,7 +3930,7 @@ class Puddles {
 // it looks like. Visual only: `verify.py` has no renderer, and nothing here is
 // in the collider.
 class Water {
-  constructor(scene, cfg, line, pal, segments) {
+  constructor(scene, cfg, line, pal, segments, fireworks) {
     const c = cfg || {};
     let minY = Infinity;
     for (const e of line || []) minY = Math.min(minY, e.p[1]);
@@ -3586,11 +4002,22 @@ class Water {
     }]);
     this.uniforms.uMurk = { value: murk.clone() };
     this.uniforms.uSubK = { value: SUB_K };
+    const defines = this.submerged ? { SUBMERGED: '' } : {};
+    // A lit city all round the horizon, mirrored as columns of light.
+    if (c.city) {
+      defines.CITY = '';
+      this.uniforms.uCity = { value: c.city.h };
+    }
+    if (fireworks) {
+      defines.FIREWORKS = fireworks.shells.length;
+      this.uniforms.uFw = { value: fireworks.lit.pos };
+      this.uniforms.uFwCol = { value: fireworks.lit.col };
+    }
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, fog: true,
       vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
-      ...(this.submerged ? { defines: { SUBMERGED: '' }, transparent: true,
-                             side: THREE.DoubleSide } : {}),
+      defines,
+      ...(this.submerged ? { transparent: true, side: THREE.DoubleSide } : {}),
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.y = this.y;
@@ -3656,6 +4083,13 @@ uniform float uTime;
 uniform vec3 uDeep, uShallow, uHorizon, uZenith, uGlint, uSun, uMurk;
 uniform float uGlintPower, uFoam, uRipple, uCrest, uSubK;
 uniform vec3 uHole[2];
+#ifdef CITY
+uniform float uCity;
+#endif
+#ifdef FIREWORKS
+uniform vec4 uFw[FIREWORKS];
+uniform vec3 uFwCol[FIREWORKS];
+#endif
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vCrest;
@@ -3696,6 +4130,26 @@ void main() {
   float nh = max(dot(N, H), 0.0);
   col += uGlint * (pow(nh, uGlintPower) * 3.0 + pow(nh, uGlintPower * 0.08) * 0.22);
   col = mix(col, vec3(0.85, 0.9, 0.92), smoothstep(0.72, 0.95, vCrest / uCrest) * uFoam * 0.45);
+#ifdef CITY
+  // The mirrored ray's bearing picks a tower, and its height is where that ends.
+  float cx = atan(R.z, R.x) * 34.0, id = floor(cx);
+  float h1 = fract(sin(id * 12.9898) * 43758.5453), h2 = fract(sin(id * 78.233) * 24634.6345);
+  float edge = 1.0 - abs(fract(cx) * 2.0 - 1.0);
+  vec3 lamp = mix(vec3(1.0, 0.62, 0.28), vec3(0.55, 0.75, 1.0), step(0.72, h2));
+  col += lamp * edge * h1 * h1 * (1.0 - smoothstep(0.0, uCity * (0.4 + h2), max(R.y, 0.0)))
+       * (0.10 + 0.5 * fres);
+#endif
+#ifdef FIREWORKS
+  // Each burst laid on the water as a streak toward the eye: tight across,
+  // loose up and down, which is what small waves do to a mirror.
+  vec2 Rh = normalize(R.xz + 1e-5);
+  for (int i = 0; i < FIREWORKS; i++) {
+    vec3 L = uFw[i].xyz - vWorld;
+    float d = length(L), across = length(Rh - L.xz / max(length(L.xz), 1.0));
+    float wide = 0.04 + 0.5 * uFw[i].w / d, up = (R.y - L.y / d) / 0.42;
+    col += uFwCol[i] * exp(-across * across / (wide * wide) - up * up) * (0.10 + 0.5 * fres);
+  }
+#endif
   float alpha = 1.0;
 #ifdef SUBMERGED
   if (!gl_FrontFacing) {
@@ -4426,8 +4880,15 @@ export class Renderer {
     this.moverQuiet = 0;
     if (this.lamps) this.lamps.onlight = this.onCandle || null;
     if (this.water) { this.water.dispose(); this.water = null; }
+    if (this.fireworks) { this.fireworks.dispose(); this.fireworks = null; }
+    if (pal.fireworks) {
+      const sea = pal.water && pal.water.y != null ? pal.water.y : 0;
+      this.fireworks = new Fireworks(this.scene, pal.fireworks, built.line, sea + 2,
+                                     QUALITY[this.quality].rain);
+      this.fireworks.onburst = (d, long) => this.onFirework && this.onFirework(d, long);
+    }
     if (pal.water) this.water = new Water(this.scene, pal.water, built.line, pal,
-                                          QUALITY[this.quality].water);
+                                          QUALITY[this.quality].water, this.fireworks);
     const S = this.subU, w = this.water;
     S.uSubOn.value = w && w.submerged ? 1 : 0;
     if (S.uSubOn.value) {
@@ -4714,6 +5175,9 @@ export class Renderer {
     if (this.puddles) this.puddles.update(dt, this.target, this.camera);
     if (this.lamps) this.lamps.update(this.camera, dt);
     if (this.storm) this.storm.update(dt, this.camera);
+    if (this.fireworks) {
+      this.fireworks.update(dt, this.camera, this.renderer.domElement.height * 0.77);
+    }
     if (this.water) this.water.update(dt, this.camera);
     if (this.subU.uSubOn.value) {
       const S = this.subU, w = this.water;

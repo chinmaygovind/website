@@ -112,9 +112,10 @@ export function palette(track) {
 // rather than meshes, and why its clock is an integer.
 const SCENERY_HOOKS = ['props', 'movers'];
 
-function sceneryFor(slug) {
+function sceneryFor(track) {
   const all = (typeof globalThis !== 'undefined' && globalThis.DRIVE_SCENERY) || {};
-  return all[slug] || null;
+  // A hand-made daily's is registered under its key: see `special_scenery`.
+  return all[track.slug] || all[track.special] || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1691,7 +1692,7 @@ export function buildTrack(track, T) {
     // rest of its scenery on it plus a message about the one that is wrong.
     sceneryProblems = placeAll(sctxFull, track.placed);
   }
-  const sc = sceneryFor(track.slug);
+  const sc = sceneryFor(track);
   if (sc && sc.props) {
     sc.props({
       solid, bright, soft, glass, signs, col, track: scenic, pal, bbox, CELL, terrain,

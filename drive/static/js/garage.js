@@ -119,6 +119,7 @@ const PARTS = {
   finish:    { at: [0, 0.62, 0],     yaw: 2.0,  pitch: 0.32, zoom: 1.1 },
   badge:     { at: [0, 0.6, -1.2],   yaw: Math.PI, pitch: 0.8, zoom: 0.5 },
   lights:    { at: [0, 0.7, 0],      yaw: 2.35, pitch: 0.3, zoom: 1.15 },
+  trail:     { at: [0, 0.6, 1],      yaw: 0.75, pitch: 0.26, zoom: 1.3 },
 };
 
 function disposeView(v) {
@@ -514,7 +515,8 @@ const TITLE = {
   rally: 'Rally', muscle: 'Muscle', monster: 'Monster Truck', proto: 'Prototype',
   bigrig: 'Big Rig', f1: 'Formula',
   off: 'Off', white: 'White lights', color: 'Colored lights',
-  golden: 'Gold lights',
+  golden: 'Gold lights', sparklers: 'Sparklers',
+  newyear: '2027', confetti: 'Confetti',
 };
 const label = (v) => TITLE[v] || v;
 
@@ -632,8 +634,9 @@ const TABS = [
   // anybody who does not go looking.
   ['badge', 'Badge', (L) => [chips('badge', G.badges, L.badge),
     colorSlot('badge_color', L.badge_color, '', 'Auto', !L.badge || L.badge === 'none')]],
-  // Things hung on the car rather than painted on it. One slot so far.
+  // Things hung on the car rather than painted on it.
   ['lights', 'Decorations', (L) => chips('lights', G.lights, L.lights || 'off')],
+  ['trail', 'Trails', (L) => chips('trail', G.trails, L.trail || 'none')],
 ];
 
 /**

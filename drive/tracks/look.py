@@ -76,6 +76,9 @@ KNOWN = REQUIRED + (
                       # ripples, fresnel and a glint toward the sky's sun.
                       # Lives in render.js beside `rain`; visual only, so no
                       # lap and no medal moves. See `Water`.
+    "fireworks",      # shells going up from `spots` ({at, off, h, r}), one point
+                      # buffer moved on the GPU, reflected by `water`. render.js,
+                      # visual only. See `Fireworks`.
     "reentry",        # true: a car falling into the void burns up like a
                       # capsule coming in. Particles in game.js, visual only.
     "lamps",          # local point lights - candles, a lamp over a door. Lives

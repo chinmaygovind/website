@@ -58,11 +58,14 @@ then ``slug``, never by whatever the filesystem happened to return, and a
 duplicate slug is an error rather than a coin flip.
 """
 
+import glob
 import hashlib
 import importlib
+import json
 import logging
 import os
 import pickle
+import re
 import tempfile
 
 from tracks import look, solver
@@ -621,6 +624,19 @@ def scenery_path(slug):
     return p if os.path.exists(p) else None
 
 
+def special_scenery(key):
+    """The mesh code of a hand-made daily (`special_dailies.py`), or None.
+
+    `tracks/special_<key>.js`, registered under the key because the track's own
+    slug is a number it is only given when it is scheduled.
+    """
+    p = os.path.join(HERE, "special_%s.js" % key)
+    if not key or not re.fullmatch(r"[a-z0-9-]+", str(key)) or not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return f.read()
+
+
 def scenery_source(slug):
     """A track's `scenery.js`, as text, or None.
 
@@ -630,7 +646,10 @@ def scenery_source(slug):
     """
     p = scenery_path(slug)
     if p is None:
-        return None
+        key = slug not in BY_SLUG and (get(slug) or {}).get("special")
+        # Under the slug as well, which is the name the browser looks for.
+        return key and "%s\nDRIVE_SCENERY[%s] = DRIVE_SCENERY[%s];\n" % (
+            special_scenery(key), json.dumps(slug), json.dumps(key)) or None
     with open(p) as f:
         return f.read()
 
@@ -668,7 +687,7 @@ def stamp(t, scenery=None):
         return _STAMPS[slug]
     h = hashlib.sha1()
     h.update(moves.fingerprint(t, scenery).encode())
-    src = scenery_source(slug) if pool else None
+    src = scenery_source(slug) if pool else special_scenery(t.get("special"))
     if src:
         h.update(src.encode())
     got = h.hexdigest()[:16]
@@ -691,6 +710,9 @@ def all_scenery():
         src = scenery_source(t["slug"])
         if src is not None:
             out.append((t["slug"], src))
+    for p in sorted(glob.glob(os.path.join(HERE, "special_*.js"))):
+        key = os.path.basename(p)[len("special_"):-len(".js")]
+        out.append((key, special_scenery(key)))
     return out
 
 
@@ -829,6 +851,7 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
     """
     from tracks import moves
 
+    special = doc.get("special") if special_scenery(doc.get("special")) else None
     entry = {
         "slug": slug,
         "name": doc.get("name") or slug,
@@ -843,8 +866,9 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
         "surface": "ice" if doc.get("surface") == "ice" else None,
         "taper": bool(doc.get("taper")),
         # A user track never ships a `scenery.js`; what it has instead is baked
-        # geometry on the document, which needs no fetch and no bundle.
-        "wants_scenery": False,
+        # geometry on the document, which needs no fetch and no bundle. A
+        # hand-made daily may: see `special_scenery`.
+        "wants_scenery": bool(special),
         # **`placed`, and not `scenery`.** `t["scenery"]` is already a boolean -
         # does this track have a `scenery.js` next to it - so putting the
         # placement list there would be read by `buildTrack` as `true.length`,
@@ -865,6 +889,8 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
     }
     t = _one(entry)
     t["wide_gates"] = slug in WIDE_GATES
+    if special:
+        t["special"] = special
     if timed:
         _time_it(t)
     else:

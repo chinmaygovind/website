@@ -608,10 +608,9 @@ def inject_globals():
             # shared profile - so there is one thing to check when the question
             # is "what does a CrazyGames player see".
             "portal": portal_mode(),
-            # The banner's one-day message (`_nav.html`): the day the Christmas
+            # The banner's one-day message (`_nav.html`): the day the New Year
             # daily is today's, by the same Eastern clock the dailies turn on.
-            "christmas": ("today" if daily_date() == garage_mod.XMAS_DAY else
-                          "over" if daily_date() > garage_mod.XMAS_DAY else None),
+            "new_year": daily_date() == garage_mod.NEW_YEAR_DAY,
             "track_names": {t["slug"]: t["name"] for t in tracks_mod.TRACKS},
             # Where the flag art lives. It is one copy on the main site
             # rather than four, so a game refers to it by absolute URL - see

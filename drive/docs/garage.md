@@ -286,15 +286,21 @@ over a rule that actually wants three is worse than no text at all.
 
 ## Decorations
 
-The last tab, one slot: `lights`, which is `off`, `white`, `color` or `golden`. Christmas
+One slot: `lights`, which is `off`, one of the Christmas lights (`white`, `color`,
+`golden`) or `sparklers`. Christmas
 lights strung over the car (`lightString` in render.js), blinking in two
 circuits - except gold, which is steady. **Nothing is placed per body**: the shell's own triangles are cut
 across from nose to tail and the string sits on the outermost point of each
 section, so a new body is lit the day it is added. White is for finishing the
-Christmas 2026 daily on its day, colored for the top five and gold for winning it (`garage.xmas_lights`,
+Christmas 2026 daily on its day, colored for the top five and gold for winning it (`garage.daily_prizes`,
 read off `drive_daily_times`, which is frozen once the day is over). An unlit
 colour is lifted on the way to the screen, so the bulb colours are typed deeper
 than they look.
+
+`sparklers` is in the same slot, for the top five on the New Year 2027 daily. The other two
+New Year's prizes are elsewhere: the `newyear` badge (finishing it), and the **Trails** tab,
+one slot, `trail`, which is `none` or `confetti` (winning it). The confetti is one mesh in
+the *world*, not on the car, so it bends round a corner.
 
 ## The badge case
 

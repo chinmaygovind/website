@@ -590,6 +590,8 @@ def api_make_save():
     doc = body.get("doc")
     if not isinstance(doc, dict) or not (doc.get("moves") or ()):
         return jsonify({"error": "That is not a track document."}), 400
+    if not _is_admin(user):
+        doc.pop("special", None)         # a hand-made daily's own mesh code
 
     track, err = _draft_track(doc)
     if err:
@@ -964,8 +966,11 @@ def api_make_fork(slug):
         origin = tracks_mod.get(slug)["name"]
     doc["forked_from"] = slug
     doc["name"] = "%s (fork)" % (doc.get("name") or origin)
-    # Never inherit the parent's address or its board.
+    # Never inherit the parent's address or its board, or a special's city.
     doc.pop("slug", None)
+    if doc.pop("special", None):
+        for m in doc.get("moves") or ():
+            m.pop("skin", None)          # the scenery drew that road
     token = _stash_draft(doc)
     return jsonify({"token": token, "dropped": dropped, "origin": origin,
                     "url": url_for("make_edit", token=token)})
@@ -1401,8 +1406,14 @@ def track_scenery(slug):
     them, only on a switch onto one of them, and a 304 after the first. Move it
     if a third and fourth track ship one.
     """
-    if not tracks_mod.get(slug) or tracks_mod.scenery_path(slug) is None:
+    if not tracks_mod.get(slug):
         abort(404)
+    if tracks_mod.scenery_path(slug) is None:
+        src = tracks_mod.scenery_source(slug)
+        if src is None:
+            abort(404)
+        return app.response_class(src, mimetype="text/javascript",
+                                  headers={"Cache-Control": "max-age=3600"})
     return send_from_directory(os.path.join(tracks_mod.HERE, slug), "scenery.js",
                                mimetype="text/javascript", max_age=3600)
 

@@ -1097,6 +1097,37 @@ export class Sound {
   }
 
   /**
+   * A shell breaking `d` units away: a dull thump, late and quiet with distance,
+   * and for a long-falling one the crackle after it.
+   */
+  firework(d, long) {
+    if (!this.ready || d > 420) return;
+    const ctx = this.ctx, t = ctx.currentTime + d / 340;
+    const loud = 0.34 * Math.pow(1 - d / 420, 1.5);
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = whiteNoise(ctx, long ? 1.7 : 0.8);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(900, t);
+    f.frequency.exponentialRampToValueAtTime(90, t + 0.5);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(loud + 0.0002, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    src.connect(f).connect(g).connect(this.sfx);
+    if (long) {
+      const hp = ctx.createBiquadFilter(), cg = ctx.createGain();
+      hp.type = 'highpass'; hp.frequency.value = 3200;
+      cg.gain.setValueAtTime(0, t);
+      for (let k = 0; k < 18; k++) {
+        const at = t + 0.5 + Math.random() * 1.1;
+        cg.gain.setValueAtTime(loud * 0.3 * Math.random(), at);
+        cg.gain.setValueAtTime(0, at + 0.012);
+      }
+      src.connect(hp).connect(cg).connect(this.sfx);
+    }
+    src.start(t);
+  }
+
+  /**
    * Thunder: a strike that is close, and then a roll that takes six seconds to
    * get out of the churchyard.
    *

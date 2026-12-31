@@ -471,6 +471,14 @@ carries `special: <key>`), never on a day somebody has already raced, and never
 after the day is over. Until its day starts, a deploy with a changed document
 updates the stored one. Tests: `test_special_daily.py`.
 
+**A special can have mesh code of its own**: `"special": "<key>"` in the document
+reads `tracks/special_<key>.js`, a `scenery.js` registered under the key, since
+the slug is a number it only gets when it is scheduled. `scenery_source` adds a
+line aliasing it to the slug, for a browser holding an older `trackmesh.js`. New
+Year 2027 is one: its road spells the year, and the drum it bounces off is a
+`skin` cap drawn and collided by that file.
+Only an admin's save keeps the key, and a fork drops it along with `skin`.
+
 ## Traps
 
 * **`track["scenery"]` is a boolean** — does this track have a `scenery.js`. The

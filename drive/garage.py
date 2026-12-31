@@ -229,11 +229,13 @@ RIM_STYLES = ("stock", "spoke5", "spoke6", "mesh", "dish", "forged")
 MODELS = ("classic", "kart", "van", "pickup", "beetle", "gt", "sixties", "bubble", "rally",
           "muscle", "monster", "proto", "bigrig", "f1")
 BADGES = ("none", "laurel", "checkers", "chevrons", "crown", "podium",
-          "sunburst", "ribbon", "shield")
-# Decorations: strings of Christmas lights over the car (`lightString` in
-# render.js). All three are earned on one day and kept for good, and `off` is how
-# they are taken down. See `XMAS_DAY`.
-LIGHTS = ("off", "white", "color", "golden")
+          "sunburst", "ribbon", "shield", "newyear")
+# Decorations, one at a time: strings of Christmas lights (`lightString` in
+# render.js) or sparklers. Each is earned on one day and kept for good, and `off`
+# is how they are taken down. See `XMAS_DAY`.
+LIGHTS = ("off", "white", "color", "golden", "sparklers")
+# What the car leaves in the air behind it.
+TRAILS = ("none", "confetti")
 
 DEFAULTS = {
     "body": None,          # None -> color_for(username)
@@ -260,6 +262,7 @@ DEFAULTS = {
     "badge": "none",
     "model": "classic",
     "lights": "off",
+    "trail": "none",
 }
 
 FREE_HEX = ("trim", "roof", "rim", "glass", "stripe", "badge_color")
@@ -308,6 +311,8 @@ def validate(raw):
         out["model"] = raw["model"]
     if raw.get("lights") in LIGHTS:
         out["lights"] = raw["lights"]
+    if raw.get("trail") in TRAILS:
+        out["trail"] = raw["trail"]
     return out
 
 
@@ -436,6 +441,16 @@ GATES = {
     "lights_golden": {"slot": "lights", "value": "golden",
                       "text": "Win the Christmas 2026 daily",
                       "done": "winning the Christmas 2026 daily"},
+    # The New Year 2027 daily, on the same terms.
+    "ny_badge": {"slot": "badge", "value": "newyear",
+                 "text": "Finish the New Year 2027 daily on New Year's Day",
+                 "done": "finishing the New Year 2027 daily"},
+    "ny_sparklers": {"slot": "lights", "value": "sparklers",
+                     "text": "Finish top 5 on the New Year 2027 daily",
+                     "done": "a top 5 finish on the New Year 2027 daily"},
+    "ny_confetti": {"slot": "trail", "value": "confetti",
+                    "text": "Win the New Year 2027 daily",
+                    "done": "winning the New Year 2027 daily"},
 }
 
 # The gates whose condition can stop being true, and which are therefore written
@@ -653,10 +668,11 @@ def time_trial_leaders():
     return {r["user"].id for r in time_trial_board() if r["pos"] == 1}
 
 
-# The day the Christmas lights were raced for. Read off `drive_daily_times`,
-# which nothing can write to once its day is over, so these three gates need no
+# The days the decorations were raced for. Read off `drive_daily_times`,
+# which nothing can write to once its day is over, so these gates need no
 # `KEPT`: the answer is frozen by the table it comes from.
 XMAS_DAY = date(2026, 12, 25)
+NEW_YEAR_DAY = date(2027, 1, 1)
 _DAILY_TZ = ZoneInfo("America/New_York")      # `app.DAILY_TZ`
 
 
@@ -664,31 +680,31 @@ def _today():
     return datetime.now(_DAILY_TZ).date()
 
 
-# How far down the Christmas board the colored lights go.
-XMAS_COLOR_TOP = 5
+# How far down the day's board the second prize goes.
+PRIZE_TOP = 5
 
 
-def xmas_lights(user):
-    """`(finished, top five, won)` for this account on the Christmas 2026 daily.
+def daily_prizes(user, day):
+    """`(finished, top five, won)` for this account on `day`'s daily.
 
     The last two are false until the day is over: whoever leads at noon has not
     won it. A place is one more than the number of faster people, so a tie
-    shares it - and two people tied for fifth both have colored lights.
+    shares it - and two people tied for fifth both get the prize.
     """
     from models import db, DriveDailyTime, User
-    if _today() < XMAS_DAY:
+    if _today() < day:
         return False, False, False
-    mine = db.session.get(DriveDailyTime, (XMAS_DAY, user.id))
+    mine = db.session.get(DriveDailyTime, (day, user.id))
     if mine is None or getattr(user, "is_bot", False):
         return False, False, False
-    if _today() == XMAS_DAY:
+    if _today() == day:
         return True, False, False
     faster = (DriveDailyTime.query
               .join(User, User.id == DriveDailyTime.user_id)
-              .filter(DriveDailyTime.day == XMAS_DAY,
+              .filter(DriveDailyTime.day == day,
                       DriveDailyTime.time_ms < mine.time_ms,
                       User.is_bot.isnot(True)).count())
-    return True, faster < XMAS_COLOR_TOP, faster == 0
+    return True, faster < PRIZE_TOP, faster == 0
 
 
 def _counts(user, holders, leaders):
@@ -713,7 +729,8 @@ def _counts(user, holders, leaders):
     except Exception:
         ever = 0
     records = max(ever, held)
-    lit, top, won = xmas_lights(user)
+    lit, top, won = daily_prizes(user, XMAS_DAY)
+    ny_lit, ny_top, ny_won = daily_prizes(user, NEW_YEAR_DAY)
     return {
         "shield":    (min(golds, 3), 3),
         "pinstripe": (min(golds, n), n),
@@ -759,6 +776,9 @@ def _counts(user, holders, leaders):
         "lights_white": (int(lit), 1),
         "lights_color": (int(top), 1),
         "lights_golden": (int(won), 1),
+        "ny_badge": (int(ny_lit), 1),
+        "ny_sparklers": (int(ny_top), 1),
+        "ny_confetti": (int(ny_won), 1),
     }
 
 
@@ -845,6 +865,7 @@ def payload(user, livery, got, prog=None):
         "badges": list(BADGES),
         "models": list(MODELS),
         "lights": list(LIGHTS),
+        "trails": list(TRAILS),
         "defaults": dict(DEFAULTS),
         "record_green": RECORD_GREEN,
         # Every gate, whether it is open, the words for it, and how far along it
@@ -1031,7 +1052,7 @@ def bot_livery(seed, body):
 # The names are the garage's (`TITLE` in garage.js); a test keeps the two equal.
 UNLOCK_KIND = {"model": "New car", "badge": "New badge", "livery": "New livery",
                "rim_style": "New rims", "finish": "New finish",
-               "lights": "New decoration"}
+               "lights": "New decoration", "trail": "New trail"}
 UNLOCK_NAME = {
     "pinstripe": "Pinstripe", "forged": "Split 5", "laurel": "Laurel",
     "checkers": "Checkers", "podium": "Podium", "chevrons": "Chevrons",
@@ -1042,6 +1063,8 @@ UNLOCK_NAME = {
     "rusted": "Rusted", "chrome": "Chrome", "glow": "Glow", "radiant": "Radiant",
     "lights_white": "White lights", "lights_color": "Colored lights",
     "lights_golden": "Gold lights",
+    "ny_badge": "2027", "ny_sparklers": "Sparklers",
+    "ny_confetti": "Confetti",
 }
 
 

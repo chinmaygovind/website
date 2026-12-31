@@ -504,6 +504,7 @@ function boot() {
   // on `sfx`, so the mute switch covers them, and both are quiet enough that a
   // track without them sounds like this one with the volume down rather than
   // like a different track.
+  S.renderer.onFirework = (d, long) => S.sound.firework?.(d, long);
   S.renderer.onCandle = () => S.sound.candle();
   S.renderer.onGhostNear = () => S.sound.ghost();
   // `?.` because sound.js is cached without a token: an hour-old copy has no

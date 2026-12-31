@@ -669,6 +669,8 @@ def test_every_badge_in_the_vocabulary_has_a_colour_and_a_shape(rt):
         if badge == "none":
             continue
         assert rt.call(f"BADGE_COLOR['{badge}'] !== undefined") is True, badge
+        if badge == "newyear":      # blocks, not a decal: see the New Year's test
+            continue
         n = rt.call(f"decalMesh(liveryOf({{badge: '{badge}'}})).pos.length")
         assert n and n % 9 == 0, f"{badge} draws {n} floats"
 
@@ -1000,6 +1002,27 @@ def test_lights_hang_on_every_body_and_stay_near_it(rt, model, lights):
     assert rt.ctx.eval("_b.every((p) => p.every((x, i) => Math.abs(x) < 3))")
     got = rt.call("census({body: '#e8453c', model: '%s', lights: '%s'})" % (model, lights))
     assert got["untracked"] == 0
+
+
+@pytest.mark.parametrize("model", __import__("garage").MODELS)
+def test_the_new_year_prizes_sit_on_every_body(rt, model):
+    """The 2027 and the sparklers are finite, on the car and above its floor,
+    and `setGhostly` reaches every material."""
+    rt.ctx.eval("""var _sh = (function () {
+        const v = new CarView(new THREE.Scene(), {model: %r, lights: 'off'});
+        return v._shell || classicShell(); })();
+      var _g = raisedYear((CAR_BODIES[%r] || {panel: CLASSIC_PANEL}).panel, 0xffbe28).year.pos, _s = sparklers(_sh).sticks.pos;""" % (model, model))
+    rt.ctx.eval("var _p = poppers(_sh).buf.pos;")
+    for name in ("_g", "_s", "_p"):
+        pos = rt.call(name)
+        assert len(pos) > 100
+        for i in range(0, len(pos), 3):
+            x, y, z = pos[i:i + 3]
+            assert abs(x) < 1.1 and (0 if name == "_p" else 0.2) < y < 4.5 and abs(z) < 3.5, (model, name, x, y, z)
+    for kind in ("badge: 'newyear'", "lights: 'sparklers'", "trail: 'confetti'",
+                 "badge: 'newyear', lights: 'sparklers', trail: 'confetti'"):
+        got = rt.call("census({body: '#e8453c', model: '%s', %s})" % (model, kind))
+        assert got["untracked"] == 0
 
 
 def test_a_car_with_its_lights_off_is_the_car_it_was(rt):

@@ -122,7 +122,8 @@ def self_proximity(track, clearance=None):
             dz = a["p"][2] - b["p"][2]
             plan = math.hypot(dx, dz)
             reach = a["hw"] + b["hw"]
-            if plan > reach:
+            # The second half: a deck wider than `near` is not close to itself.
+            if plan > reach or run[j] - run[i] < 1.25 * reach:
                 continue
             dy = abs(a["p"][1] - b["p"][1])
             if dy < clearance:

@@ -21,6 +21,11 @@ rather than a choice between them. A fully loaded car went from 20 meshes to 19.
 | `sunburst` | a gold on every track | 12 rays and a hub, gold |
 | `ribbon` | 100 km driven | a road's markings opening out toward you, grey |
 | `shield` | a gold on any 3 tracks | a crest, chief and field split by a gap, steel |
+| `newyear` | finish the New Year 2027 daily on its day | **2027**, raised and glowing, gold |
+
+**`newyear` is the one badge that is not a decal.** It lies on the bonnet like the rest, but in
+blocks that stand a little proud of it and glow (`raisedYear` in render.js), so it has two
+meshes of its own and is not in `badgeShape`.
 
 - **Every badge has a default colour and every badge can be recoloured.**
   `BADGE_COLOR` is the default per badge, because a bronze podium and a gold

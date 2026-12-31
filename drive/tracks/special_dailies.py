@@ -143,4 +143,125 @@ CHRISTMAS = {
                   "signature": "christmas", "by_hand": True},
 }
 
-SPECIALS = [{"day": date(2026, 12, 25), "key": "christmas-2026", "doc": CHRISTMAS}]
+# New Year's on Marina Bay, out on the water with the city all the way round.
+# The middle of the lap is an arena: `skin` stations cross it twice, and the
+# floor, its rim and the year standing in it are `special_newyear-2027.js`, which
+# places them by the world coordinates this layout comes out at. A test holds the
+# two together.
+NEWYEAR_MOVES = [
+    # The first 2: off a hotel roof, round, over a gap, and back on yourself.
+    {"t": "start", "run": 20, "w": 22, "rail": "r"},
+    {"t": "straight", "len": 14, "w": 24, "rail": "r"},
+    {"t": "gap", "len": 38, "drop": 15, "bow": 4.5, "w": 28, "rail": ""},
+    {"t": "straight", "len": 18, "w": 34, "rail": "r"},
+    {"t": "pipe", "depth": 7, "floor": 0.5, "side": "l"},
+    {"t": "arc", "deg": 180, "rad": 36, "w": 38, "rail": "r"},
+    {"t": "flat"},
+    {"t": "cp", "w": 32, "rail": "r"},
+    {"t": "crest", "rise": 3, "len": 12, "w": 32, "rail": "r"},
+    {"t": "gap", "len": 40, "drop": 8, "w": 32, "rail": ""},
+    {"t": "straight", "len": 20, "w": 32},
+    {"t": "pipe", "depth": 10, "floor": 0.5, "side": "r"},
+    {"t": "arc", "deg": -130, "rad": 21, "w": 38},
+    {"t": "flat"},
+    {"t": "straight", "len": 18, "w": 34},
+    {"t": "boost", "len": 26, "w": 28},
+    {"t": "straight", "len": 22, "w": 28},
+    {"t": "cp", "w": 28},
+    # The 0: the whole way round the wall, and out over where you came in.
+    {"t": "wall", "deg": -400, "rad": 52, "bank": 85, "ramp": 92, "rise": 38, "w": 26},
+    {"t": "straight", "len": 14, "w": 26},
+    {"t": "boost", "len": 24, "w": 26},
+    # Off the top onto the drum, and off the drum into the second 2.
+    {"t": "gap", "len": 52, "drop": 22, "w": 30, "bow": 7.3},
+    {"t": "bounce", "len": 34, "w": 38, "skin": True},
+    {"t": "gap", "len": 40, "drop": 2, "w": 36, "bow": 10.0},
+    {"t": "straight", "len": 16, "w": 38},
+    {"t": "cp", "w": 38},
+    {"t": "pipe", "depth": 8, "floor": 0.3, "side": "lr"},
+    {"t": "arc", "deg": 170, "rad": 36, "w": 42, "rise": -3},
+    {"t": "flat"},
+    {"t": "cp", "w": 34},
+    {"t": "gap", "len": 36, "drop": 14, "w": 30, "bow": 4.0},
+    {"t": "straight", "len": 22, "w": 36},
+    {"t": "pipe", "depth": 10, "floor": 0.5, "side": "r"},
+    {"t": "arc", "deg": -130, "rad": 21, "w": 38},
+    {"t": "flat"},
+    {"t": "straight", "len": 8, "w": 34},
+    {"t": "jump", "rise": 3, "gap": 32, "drop": 3, "kick": 12, "land": 10, "w": 32},
+    {"t": "cp", "w": 30},
+    # The 7, from its foot: a pad, the big jump, and the bar home.
+    {"t": "arc", "deg": -68, "rad": 36, "w": 34},
+    {"t": "boost", "len": 22, "w": 26},
+    {"t": "boost", "len": 4, "rise": 0.4, "ease": False, "w": 26},
+    {"t": "boost", "len": 4, "rise": 1.0, "ease": False, "w": 26},
+    {"t": "boost", "len": 6.5, "rise": 2.6, "ease": False, "w": 26},
+    {"t": "gap", "len": 80, "drop": 14, "bow": 15.5, "w": 26},
+    {"t": "straight", "len": 40, "w": 34},
+    {"t": "pipe", "depth": 10, "floor": 0.5, "side": "r"},
+    {"t": "arc", "deg": -112, "rad": 22, "w": 38},
+    {"t": "flat"},
+    {"t": "straight", "len": 46, "w": 32},
+    {"t": "finish", "w": 40},
+]
+
+# Where the shells go up from: a rank up the bay behind the standing year, a few
+# to the south, and two close over the middle.
+NY_SHELLS = [
+    {"at": 0.566, "off": -235, "h": 78, "r": 46},
+    {"at": 0.088, "off": -140, "h": 92, "r": 54},
+    {"at": 0.604, "off": -190, "h": 70, "r": 44},
+    {"at": 0.767, "off": -300, "h": 88, "r": 50},
+    {"at": 0.986, "off": 130, "h": 104, "r": 60},
+    {"at": 0.944, "off": 105, "h": 82, "r": 48},
+    {"at": 0.663, "off": -215, "h": 74, "r": 46},
+    {"at": 0.498, "off": 140, "h": 80, "r": 48},
+    {"at": 0.255, "off": 110, "h": 70, "r": 46},
+    {"at": 0.727, "off": -205, "h": 84, "r": 50},
+    {"at": 0.124, "off": 220, "h": 76, "r": 46},
+    {"at": 0.620, "off": -90, "h": 96, "r": 56},
+]
+
+NIGHT = 0x0d1424
+NEWYEAR_PAL = {
+    "road": 0x434a62, "kerb": 0xffc860, "kerb2": 0xffc860,
+    "ground": 0x37343a, "rail": 0xe8b04a, "prop": 0x2f4a3c, "prop2": 0x3a3f4a,
+    "deco": 0xffc94a, "pad": 0xffc94a, "padBase": 0x33280e,
+    "fog": NIGHT, "density": 0.0, "legs": 0, "caps": 0,
+    # The bay. Touch it and you are back at the last checkpoint.
+    "below": {"kind": "lava", "deck": 6.0, "kill": True, "reach": 500,
+              "crustCover": 0.0, "spireDensity": 0.0, "lava": 0x02080e},
+    "water": {"chop": 0.2, "lift": 0.36, "deep": 0x04202C, "shallow": 0x116070,
+              "glint": 0xF0C878, "foam": 0, "city": {"h": 0.42}},
+    "fireworks": {"spots": NY_SHELLS},
+    # Singapore's sky: one navy from the horizon up.
+    "sky": {
+        "stops": [[0.00, 0x05070d], [0.44, 0x0b1220], [0.50, 0x1a2640],
+                  [0.54, 0x131d33], [0.62, 0x0d1528], [0.78, 0x070c1a],
+                  [1.00, 0x03060f]],
+        "stars": {"count": 380, "seed": 65, "size": 1.6},
+        "sun": {"az": 2.4, "el": 0.55, "color": 0xdfe6f0, "size": 40},
+        "light": {"color": 0xf4f6ff, "intensity": 1.15, "dir": [0.16, 0.97, 0.18]},
+        "hemi": {"sky": 0x6a748c, "ground": 0x34343c, "intensity": 0.85},
+        "fog": NIGHT, "fogNear": 420, "fogFar": 1900,
+    },
+}
+
+NEWYEAR = {
+    "name": "New Year Daily",
+    "special": "newyear-2027",
+    "moves": NEWYEAR_MOVES,
+    "width": 22.0,
+    "ground": None,
+    "origin": [0.0, 60.0, 0.0, -50.0],
+    "exposed": True,
+    "rails": False,
+    "difficulty": 4,
+    "pal": NEWYEAR_PAL,
+    "music": "singapore",
+    "generated": {"look": "singapore", "kind": "sprint",
+                  "signature": "newyear", "by_hand": True},
+}
+
+SPECIALS = [{"day": date(2026, 12, 25), "key": "christmas-2026", "doc": CHRISTMAS},
+            {"day": date(2027, 1, 1), "key": "newyear-2027", "doc": NEWYEAR}]
