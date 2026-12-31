@@ -718,12 +718,19 @@ const SWARM_BACK = 34, SWARM_UP = 24, SWARM_LEAD = 0.7;
 // Where the road passes over itself the camera comes down under the upper deck,
 // which would otherwise be between it and the cars.
 const SWARM_UNDER = 14;
+// At least this far above the leaders, and how far behind them it ends up over
+// the last SWARM_CLOSE of road.
+const SWARM_OVER = 20, SWARM_END_BACK = 10, SWARM_CLOSE = 90;
+// How far up the road it looks for a climb to be over already.
+const SWARM_AHEAD = 90;
 
 /** Is there road overhead anywhere from the camera to just past the cars? */
 function roadOver(s) {
   for (let d = -SWARM_BACK; d <= 60; d += 8) {
     const a = linePoint(s + d);
-    if (S.built.line.some(e => e.p[1] > a.y + 6 && e.p[1] < a.y + 40
+    // Not the stretch it is on: a steep climb is above itself within a few units.
+    if (S.built.line.some((e, i) => Math.abs(S.course.s[i] - s - d) > 50
+                               && e.p[1] > a.y + 6 && e.p[1] < a.y + 40
                                && Math.hypot(e.p[0] - a.x, e.p[2] - a.z) < 14)) return true;
   }
   return false;
@@ -758,37 +765,56 @@ function linePoint(s) {
 }
 
 /**
- * The runs that never finished: a couple of thousand plain two-box cars in their
- * drivers' colours, in two draw calls. Each shrinks away where its run ended.
+ * The runs that never finished: a couple of thousand of them, each in its
+ * driver's real car. One `CarView` per livery, every mesh of it instanced over
+ * that driver's runs, so it is draw calls per driver rather than per run. Each
+ * shrinks away where its run ended.
  */
 class Unfinished {
   constructor(runs) {
-    this.g = runs.filter(r => r.frames && r.frames.length > 1)
-      .map(r => Object.assign(new Ghost(r.frames, r.hz), { color: r.color }));
-    const n = this.g.length;
-    this.body = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.55, 3.4)
-      .translate(0, 0.28, 0),
-      new THREE.MeshLambertMaterial({ flatShading: true }), n);
-    this.cabin = new THREE.InstancedMesh(new THREE.BoxGeometry(1.55, 0.45, 1.7)
-      .translate(0, 0.78, 0.2), new THREE.MeshLambertMaterial({ color: 0x1c1f26 }), n);
-    const c = new THREE.Color();
-    this.g.forEach((g, i) => this.body.setColorAt(i, c.set(g.color)));
-    this.meshes = [this.body, this.cabin];
-    for (const m of this.meshes) { m.frustumCulled = false; S.renderer.scene.add(m); }
+    const by = new Map();
+    for (const r of runs) {
+      if (!r.frames || r.frames.length < 2) continue;
+      const look = r.livery || r.color, key = JSON.stringify(look);
+      if (!by.has(key)) by.set(key, { look, g: [] });
+      by.get(key).g.push(new Ghost(r.frames, r.hz));
+    }
+    this.sets = [...by.values()].map(({ look, g }) => {
+      // Never drawn itself: it is the pattern, and what blinks its lights.
+      const view = new CarView(new THREE.Scene(), look);
+      view.group.updateMatrixWorld(true);
+      const at = new THREE.InstancedBufferAttribute(new Float32Array(g.length * 16), 16);
+      const meshes = [];
+      // ponytail: baked in place, so the wheels do not turn or steer. A matrix
+      // per wheel if a swarm is ever filmed from close enough to tell.
+      view.group.traverse(o => {
+        if (!o.isMesh) return;
+        const m = new THREE.InstancedMesh(o.geometry.clone().applyMatrix4(o.matrixWorld),
+                                          o.material, g.length);
+        m.instanceMatrix = at;
+        m.frustumCulled = false;
+        S.renderer.scene.add(m);
+        meshes.push(m);
+      });
+      return { view, g, at, meshes };
+    });
   }
   update(t) {
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(),
           k = new THREE.Vector3();
-    this.g.forEach((g, i) => {
-      const f = g.at(t);
-      const s = Math.max(0, Math.min(1, 1 - (t - g.duration) / 0.4));
-      m.compose(p.set(f[0], f[1], f[2]), q.set(f[3], f[4], f[5], f[6]).normalize(), k.setScalar(s));
-      for (const mesh of this.meshes) mesh.setMatrixAt(i, m);
-    });
-    for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true;
+    for (const { view, g, at } of this.sets) {
+      g.forEach((run, i) => {
+        const f = run.at(t);
+        const s = Math.max(0, Math.min(1, 1 - (t - run.duration) / 0.4));
+        m.compose(p.set(f[0], f[1], f[2]), q.set(f[3], f[4], f[5], f[6]).normalize(), k.setScalar(s));
+        m.toArray(at.array, i * 16);
+      });
+      at.needsUpdate = true;
+      view.update(p, q);
+    }
   }
   dispose() {
-    for (const m of this.meshes) {
+    for (const { meshes } of this.sets) for (const m of meshes) {
       S.renderer.scene.remove(m); m.geometry.dispose(); m.material.dispose(); m.dispose();
     }
   }
@@ -803,11 +829,28 @@ function swarmCam(dt) {
   const lead = front.length ? front.reduce((t, c) => t + at(c), 0) / front.length : mid;
   const want = mid + (lead - mid) * SWARM_LEAD;
   w.camS = w.camS == null ? want : w.camS + (want - w.camS) * (1 - Math.exp(-4 * dt));
-  const pos = linePoint(w.camS - SWARM_BACK).add(new THREE.Vector3(0, roadOver(w.camS) ? SWARM_UNDER : SWARM_UP, 0));
+  // Into the line it closes up, or the pack parks far off down an empty road.
+  const end = S.course.s[S.course.s.length - 1];
+  const near = Math.max(0, Math.min(1, 1 - (end - lead) / SWARM_CLOSE));
+  const back = SWARM_BACK + (SWARM_END_BACK - SWARM_BACK) * near;
+  const under = roadOver(w.camS);
+  const pos = linePoint(w.camS - back).add(new THREE.Vector3(0, under ? SWARM_UNDER : SWARM_UP, 0));
   // Aimed at the leaders, or a hairpin puts them out of a tall frame.
   const look = linePoint(lead);
+  // Over the cars and not only over the road: on a climb or off a jump they are
+  // well above the road behind them, and it would look up at their floors.
+  const fly = front.length
+    ? front.reduce((t, c) => t + c.view.group.position.y, 0) / front.length : look.y;
+  look.y = Math.max(look.y, fly);
+  // The road ahead counts too, so it is already up there when they climb.
+  let top = look.y;
+  if (!under) for (let d = 10; d <= SWARM_AHEAD; d += 10) top = Math.max(top, linePoint(lead + d).y);
+  if (!under) pos.y = Math.max(pos.y, top + SWARM_OVER);
   if (!w.camPos) { w.camPos = pos; w.camLook = look; }
-  w.camPos.lerp(pos, 1 - Math.exp(-2 * dt));
+  // Quicker up than along, so a climb does not leave it behind.
+  const y = w.camPos.y + (pos.y - w.camPos.y) * (1 - Math.exp(-(pos.y > w.camPos.y ? 5 : 2) * dt));
+  w.camPos.lerp(pos, 1 - Math.exp(-(2 + 2 * near) * dt));
+  w.camPos.y = y;
   w.camLook.lerp(look, 1 - Math.exp(-5 * dt));
   R.camera.position.copy(w.camPos);
   R.camera.up.set(0, 1, 0);

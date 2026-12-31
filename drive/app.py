@@ -3365,9 +3365,9 @@ def api_swarm(slug):
         for lap in (DriveUnfinishedLap.query.filter_by(track=slug)
                     .filter(DriveUnfinishedLap.day < daily_date())):
             if lap.user_id not in paint:
-                paint[lap.user_id] = ((_livery_for(lap.user) or {}).get("body")
-                                      if lap.user else None)
-            left.append({"color": paint[lap.user_id] or color_for("guest-%d" % lap.id),
+                paint[lap.user_id] = _livery_for(lap.user) if lap.user else None
+            left.append({"color": color_for("guest-%d" % lap.id),
+                         "livery": paint[lap.user_id],
                          "hz": runcheck.ghost_hz(lap.ghost),
                          "frames": runcheck.unpack_ghost(lap.ghost)})
     return jsonify({"ok": True, "cars": cars, "unfinished": left,

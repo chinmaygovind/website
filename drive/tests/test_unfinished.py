@@ -97,6 +97,15 @@ def test_the_swarm_only_sends_them_where_it_is_filmed(env, monkeypatch):
     assert get() == []
     monkeypatch.setenv("DRIVE_SWARM_ALL", "1")
     assert len(get()[0]["frames"]) == len(GHOST)
+    # A guest has no garage, so the reel draws theirs from the color alone.
+    assert get()[0]["livery"] is None and get()[0]["color"].startswith("#")
+    with A.app.app_context():
+        user = A.User(username="reel", email="reel@example.com", password_hash="x")
+        A.db.session.add(user)
+        A.db.session.flush()
+        A.DriveUnfinishedLap.query.update({"user_id": user.id})
+        A.db.session.commit()
+    assert get()[0]["livery"]["body"]
 
 
 def test_a_run_is_handed_over_once_and_only_if_it_never_finished():
