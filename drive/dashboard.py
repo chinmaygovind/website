@@ -55,7 +55,7 @@ def _q(sql, **params):
     return db.session.execute(text(sql), params).fetchall()
 
 
-_floods = {"at": 0.0, "keys": []}
+_floods = {"at": float("-inf"), "keys": []}
 
 
 def _flood_keys():
