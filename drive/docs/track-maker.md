@@ -487,6 +487,9 @@ colors, landmarks and the horizon. Its picture ships as
 `static/img/tracks/special-<key>.png` and follows the row when it is numbered.
 To move one to another day, reorder `SPECIALS`: until a day starts, its row keeps
 its number and takes the track and picture the list now gives it.
+Three checkpoints on a lap, as the generated dailies have: nearly every record
+there cuts somewhere, and each checkpoint more forbids it. `_mark` is a
+checkpoint's road without the checkpoint.
 An arch needs its crossing 40 units clear of both ends, or the upper ground leaks
 onto the road below. `test_an_open_daily_can_be_driven_and_its_lap_stands` drives
 each one and puts the lap past the anti-cheat.

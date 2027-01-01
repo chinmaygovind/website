@@ -26,7 +26,7 @@
     F.trail(0xfffbea, 0x7f6c48, 9, 3, 0.32);
     F.banners(0xe8a21e, 0xd83a30);
     const tree = (x, y, z, h, i) => {
-      F.post(x, y - 0.4, z, 0.32, 0.2, h, 4, 0x6a5238, false);
+      F.post(x, y - 0.4, z, 0.32, 0.2, h, 4, 0x6a5238, true);
       for (let k = 0; k < 3; k++) F.rock(x + (hash(i, k) - 0.5) * h * 0.5, y + h * (0.75 + k * 0.13), z + (hash(k, i) - 0.5) * h * 0.5, h * (0.42 - k * 0.07), LEAF[(i + k) % 4], false, i + k);
     };
     // A tower in the crook of each hairpin.

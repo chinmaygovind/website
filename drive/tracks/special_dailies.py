@@ -274,11 +274,11 @@ REDROCK_MOVES = [dict(m, skin=True) for m in [
     {"t": "straight", "len": 26, "w": 22},
     {"t": "straight", "len": 56, "rise": -9, "w": 22},
     {"t": "arc", "deg": 75, "rad": 44, "rise": -3, "w": 22},
-    {"t": "cp", "w": 20},
+    {"t": "straight", "len": 34, "w": 20},
     # Out to the point and back round it.
     {"t": "arc", "deg": -150, "rad": 17, "w": 20},
     {"t": "straight", "len": 14, "w": 20},
-    {"t": "cp", "w": 20},
+    {"t": "straight", "len": 34, "w": 20},
     {"t": "crest", "rise": 3, "len": 13, "w": 20},
     {"t": "gap", "len": 38, "drop": 7, "w": 20},
     {"t": "straight", "len": 34, "w": 20},
@@ -289,7 +289,7 @@ REDROCK_MOVES = [dict(m, skin=True) for m in [
     # The bowl.
     {"t": "arc", "deg": 135, "rad": 22, "rise": -2, "w": 22},
     # Wide, for a car coming off the wall flat out.
-    {"t": "cp", "pre": 26, "w": 34},
+    {"t": "straight", "len": 43, "w": 34},
     # The slot.
     {"t": "arc", "deg": -62, "rad": 26, "rise": -4, "w": 14},
     {"t": "arc", "deg": 74, "rad": 24, "rise": -5, "w": 14},
@@ -298,7 +298,7 @@ REDROCK_MOVES = [dict(m, skin=True) for m in [
     # The beach.
     {"t": "arc", "deg": -112, "rad": 23, "w": 18},
     {"t": "straight", "len": 16, "w": 18},
-    {"t": "cp", "w": 20},
+    {"t": "straight", "len": 34, "w": 20},
     {"t": "straight", "len": 16, "w": 20},
     {"t": "crest", "rise": 4, "len": 17, "w": 20},
     {"t": "gap", "len": 34, "drop": 5, "w": 20},
@@ -309,7 +309,7 @@ REDROCK_MOVES = [dict(m, skin=True) for m in [
     {"t": "arc", "deg": -84, "rad": 52, "rise": 9, "w": 18},
     {"t": "straight", "len": 12, "w": 18},
     {"t": "arc", "deg": 165, "rad": 18, "rise": 1, "w": 20},
-    {"t": "cp", "w": 20},
+    {"t": "straight", "len": 34, "w": 20},
     {"t": "arc", "deg": -88, "rad": 31, "rise": -5, "w": 18},
     {"t": "straight", "len": 58, "rise": -8, "w": 18},
     {"t": "crest", "rise": 3, "len": 14, "w": 20},

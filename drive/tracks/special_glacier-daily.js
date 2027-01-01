@@ -7,7 +7,7 @@
     const line = ctx.track.line;
     // Bare ice, where the wind has had the snow off it: the ice road's own paint
     // (`mudColor` in trackmesh.js), and as slippery. In gates, so it stays put.
-    const BARE = [[2.3, 2.96], [3.12, 3.97], [5.1, 5.97]], WIDE = 9.5;
+    const BARE = [[1.697, 1.792], [1.822, 1.994], [3.042, 3.406]], WIDE = 9.5;
     let span = null;
     const bare = (s) => (span = span || BARE.map((b) => b.map(F.S))).some((b) => s > b[0] && s < b[1]);
     const ice = (m, q) => bare(q.s) && Math.abs(q.u) < WIDE;

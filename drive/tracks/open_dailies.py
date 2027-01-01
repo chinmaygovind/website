@@ -32,6 +32,12 @@ def _cp(lie=BOTH, w=20, pre=17, post=17):
     return {"t": "cp", "pre": pre, "post": post, "w": w}, lie
 
 
+def _mark(lie=BOTH, w=20, pre=17, post=17):
+    """A checkpoint's stretch of road without the checkpoint. Three on a lap is
+    plenty: each one more forbids a cut."""
+    return {"t": "straight", "len": pre + post, "rise": 0, "w": w}, lie
+
+
 def _jump(rise, run, gap, drop, w=20, lie=BOTH):
     return [({"t": "crest", "rise": rise, "len": run, "w": w}, lie),
             ({"t": "gap", "len": gap, "drop": drop, "w": w}, None)]
@@ -128,9 +134,9 @@ GLACIER = _doc("glacier-daily", "Glacier Daily", _pal(
     _go(14), _jump(2, 11, 15, 3), _go(30), _jump(2, 11, 15, 3), _go(30), _jump(2, 11, 16, 3), _go(28),
     # Sideways, round the face of it.
     _wall(200, 48, 76, 82, -2),
-    _cp((12, 9, 12, 9), w=26, pre=44),
+    _mark((12, 9, 12, 9), w=26, pre=44),
     _go(8), _turn(-140, 20, 0, (13, E, 13, E)),
-    _cp(),
+    _mark(),
     _turn(56, 32, -3, SLOT, 14), _turn(-72, 27, -3, SLOT, 14), _turn(46, 34, -2, SLOT, 14),
     _cp(),
     _go(10), _jump(3.5, 16, 32, 7), _go(42),
@@ -138,7 +144,7 @@ GLACIER = _doc("glacier-daily", "Glacier Daily", _pal(
     _cp(),
     _turn(-78, 46, 6, (9, E, 9, 12), 18), _go(12),
     _turn(135, 19, 0, (12, E, 13, E)),
-    _cp(),
+    _mark(),
     _go(58, -9, (10, E, 10, E)), _jump(3, 14, 32, 7), _go(42), _turn(-52, 36),
 ])
 
@@ -149,18 +155,18 @@ VOLCANO = _doc("volcano-daily", "Volcano Daily", _pal(
     below={"kind": "lava", "deck": 9.0, "kill": True, "reach": 600, "crustStep": 3,
            "crustCover": 0.42, "spireDensity": 0.0, "lava": 0xff5a14, "crust": 0x2a1a18}), "citadel", [
     _go(112, 0, (13, 8, 13, 8)), _turn(-40, 48, 5, (12, E, 12, 8)),
-    _cp(),
+    _mark(),
     # Round the crater on its rim.
     _turn(104, 54, 8, (8.5, E, 8.5, E), 16), _cp(), _turn(92, 48, 5, (8.5, E, 8.5, E), 16),
     _go(10), _jump(3, 14, 30, 3), _go(32),
-    _cp(),
+    _mark(),
     _turn(116, 24, 1, (12, E, 12, E)), _go(12),
     # An arch of old lava, back over the way in.
     _slab(_go(120, 0, w=16)),
     _go(66, -15, (8, 13, 8, 13)),
     _cp(),
     _turn(-66, 27, -3, SLOT, 14), _turn(80, 25, -3, SLOT, 14),
-    _cp(),
+    _mark(),
     # Stepping stones over the flow.
     _go(16), _jump(2.6, 13, 20, 4), _go(32), _jump(2.6, 13, 20, 4), _go(30),
     _turn(-116, 22, 0, (10, E, 7, 17)),
@@ -179,16 +185,16 @@ LAGOONS = _doc("lagoons-daily", "Lagoons Daily", _pal(
     _cp(),
     _hump(3, 32), _turn(-84, 34, 0, (12, E, 9, 14)), _go(28),
     _jump(3, 15, 28, 5), _go(36),
-    _cp(),
+    _mark(),
     # Bowl into bowl.
     _turn(-122, 25, 0, (11, E, 7, 16)), _turn(104, 28, 0, (7, 16, 11, E)),
     _cp(w=34, pre=26),
     # Along the crest of the tallest one, and down its face.
     _turn(46, 48, 8, FIN, 14), _turn(-46, 48, 4, FIN, 14),
-    _cp(),
+    _mark(),
     _go(56, -14, (13, E, 13, E)), _jump(3, 14, 32, 4), _go(44),
     _turn(152, 21, 0, (13, E, 13, E)),
-    _cp(),
+    _mark(),
     _hump(2.4, 28), _turn(-72, 36, 0, (12, E, 9, 13)), _go(34),
     _jump(3.5, 16, 31, 8), _go(42), _turn(-104, 27, 0, (12, E, 8, 15)),
     _cp(w=30, pre=24), _hump(2.6, 30), _turn(74, 40),
@@ -203,20 +209,20 @@ KARST = _doc("karst-daily", "Karst Daily", _pal(
     _turn(70, 30, 0, (12, E, 11, E)),
     _cp(),
     _go(8), _jump(2.4, 12, 22, 1), _go(24), _turn(-96, 20), _go(14),
-    _cp(),
+    _mark(),
     _turn(-42, 44, 0, FIN, 14), _turn(62, 40, 1, FIN, 14),
     _cp(),
     _turn(-76, 28, 8, SLOT, 14), _turn(120, 28, 8, SLOT, 14),
-    _cp(),
+    _mark(),
     _turn(160, 24, 0, (7, 17, 10, E)),
-    _cp(w=34, pre=26, post=4),
+    _mark(w=34, pre=26, post=4),
     # A limestone arch, over the causeway.
     _slab(_go(96, 0, w=16)), _go(12),
     _jump(3.5, 16, 34, 9), _go(38),
     _turn(140, 22),
     _cp(),
     _go(12), _jump(2.6, 13, 20, 4), _go(32), _jump(2.6, 13, 20, 4), _go(30), _turn(-62, 32),
-    _cp(), _turn(126, 21), _go(30),
+    _mark(), _turn(126, 21), _go(30),
 ])
 
 # --- granite ridges standing out of a sea of cloud ----------------------------------
@@ -225,10 +231,10 @@ CLOUDS = _doc("clouds-daily", "Cloud Sea Daily", _pal(
     0xdfeaf4, 300, 1400, (5.2, 0.36, 0xfff0cc),
     below={"kind": "void"}), "clouds", [
     _go(44, -5, (12, 8, 12, 8)), _turn(-46, 40, -1, (9, E, 9, E)),
-    _cp(),
+    _mark(),
     # Switchbacks down the face.
     _turn(162, 18), _go(38, -7, (10, E, 10, E)),
-    _cp(),
+    _mark(),
     _turn(-166, 18), _go(28, -6, (10, E, 10, E)),
     _cp(),
     _turn(50, 46, -1, FIN, 14), _turn(-60, 38, -2, FIN, 14), _turn(70, 40, -1, FIN, 14),
@@ -240,7 +246,7 @@ CLOUDS = _doc("clouds-daily", "Cloud Sea Daily", _pal(
     # Giant's stairs.
     _go(10), _jump(0.8, 7, 14, 4), _go(28), _jump(0.8, 7, 14, 4), _go(28), _jump(0.8, 7, 14, 4), _go(30),
     _turn(122, 21),
-    _cp(),
+    _mark(),
     _go(42, 2, (10, E, 10, E)), _jump(3.5, 16, 34, 8), _go(44), _turn(86, 32),
 ])
 
@@ -256,16 +262,16 @@ REEF = _doc("reef-daily", "Reef Daily", _pal(
     _go(10), _jump(3, 14, 40, 5), _go(40),
     # The canyon, and straight out of it onto the knife.
     _turn(-140, 21, 0, (12, E, 12, E)),
-    _cp(),
+    _mark(),
     _turn(74, 21, -2, SLOT, 14), _turn(-92, 19, -2, SLOT, 14), _turn(66, 22, -2, SLOT, 14),
     _cp(),
     _turn(-64, 30, 4, FIN, 14), _turn(72, 28, 3, FIN, 14), _turn(-50, 30, 2, FIN, 14),
     _cp(),
     _go(10), _jump(3.5, 16, 44, 10), _go(42),
     _turn(158, 15, 0, (12, E, 12, E)),
-    _cp(),
+    _mark(),
     _go(16), _jump(2.6, 13, 23, 3), _go(32), _jump(2.6, 13, 23, 3), _go(34), _turn(-128, 16, 0, (12, E, 12, E)),
-    _cp(), _turn(104, 19, 0, (11, E, 11, E)), _turn(-66, 26, 0, FIN, 14), _go(16),
+    _mark(), _turn(104, 19, 0, (11, E, 11, E)), _turn(-66, 26, 0, FIN, 14), _go(16),
 ])
 
 ALL = {d["special"]: d for d in (GLACIER, VOLCANO, LAGOONS, KARST, CLOUDS, REEF)}

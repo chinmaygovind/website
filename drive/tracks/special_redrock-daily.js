@@ -59,9 +59,9 @@
         .forEach((q) => { F.post(p[0], y + v, p[1], q[0], q[1], h * q[2], 7, q[3], true); v += h * q[2]; });
       F.rock(p[0], y + v, p[1], 2.7, 0xe0a680, false, Math.round(k * 10));
     };
-    hoodoo(1.32, -11, 13); hoodoo(1.5, -12.5, 17); hoodoo(1.68, -11, 11);
-    hoodoo(5.3, -14, 11); hoodoo(5.46, -14.5, 15);
-    hoodoo(7.72, 11.5, 14); hoodoo(7.8, 13, 18);
+    hoodoo(0.448, -11, 13); hoodoo(0.484, -12.5, 17); hoodoo(0.52, -11, 11);
+    hoodoo(2.103, -14, 11); hoodoo(2.158, -14.5, 15);
+    hoodoo(3.287, 11.5, 14); hoodoo(3.319, 13, 18);
     F.scatter(260, 60, 14, (x, y, z, i) => {
       const r = 0.7 + hash(i, 14) * 0.8;
       F.post(x, y - 0.3, z, r, r * 0.35, r * 1.3, 5, i % 3 ? 0x6f7a45 : 0x8c8a55, false);

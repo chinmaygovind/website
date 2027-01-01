@@ -34,7 +34,7 @@
     F.banners(0xd8402e, 0xe8a21e);
     const pine = (x, y, z, h, i) => {
       const a = hash(i, 5) * 6.28, lx = Math.cos(a) * h * 0.16, lz = Math.sin(a) * h * 0.16;
-      F.post(x, y - 0.5, z, 0.34, 0.22, h * 0.62, 4, 0x5a4434, false);
+      F.post(x, y - 0.5, z, 0.34, 0.22, h * 0.62, 4, 0x5a4434, true);
       F.post(x + lx * 0.5, y + h * 0.5, z + lz * 0.5, 0.24, 0.1, h * 0.45, 4, 0x5a4434, false);
       for (let k = 0; k < 3; k++) {     // flat tiers, leaning out over the drop
         const w = h * (0.52 - k * 0.12), v = y + h * (0.56 + k * 0.17);
