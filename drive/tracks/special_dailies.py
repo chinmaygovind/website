@@ -10,6 +10,8 @@ way: same board, same points, same numbering.
 import math
 from datetime import date
 
+from tracks import open_dailies
+
 MOON_AZ = 0.05
 FOG = 0x1a2a48
 
@@ -263,5 +265,99 @@ NEWYEAR = {
                   "signature": "newyear", "by_hand": True},
 }
 
+# Open terrain laid out like any other daily: `free` takes the road away and
+# `special_redrock-daily.js` builds the rock. `w` is only how wide the
+# checkpoints hang.
+REDROCK_AZ = 0.7
+REDROCK_MOVES = [dict(m, skin=True) for m in [
+    {"t": "start", "run": 20, "w": 22},
+    {"t": "straight", "len": 26, "w": 22},
+    {"t": "straight", "len": 56, "rise": -9, "w": 22},
+    {"t": "arc", "deg": 75, "rad": 44, "rise": -3, "w": 22},
+    {"t": "cp", "w": 20},
+    # Out to the point and back round it.
+    {"t": "arc", "deg": -150, "rad": 17, "w": 20},
+    {"t": "straight", "len": 14, "w": 20},
+    {"t": "cp", "w": 20},
+    {"t": "crest", "rise": 3, "len": 13, "w": 20},
+    {"t": "gap", "len": 38, "drop": 7, "w": 20},
+    {"t": "straight", "len": 34, "w": 20},
+    # The fin.
+    {"t": "arc", "deg": 52, "rad": 40, "rise": 4, "w": 16},
+    {"t": "arc", "deg": -52, "rad": 40, "rise": 4, "w": 16},
+    {"t": "cp", "w": 26},
+    # The bowl.
+    {"t": "arc", "deg": 135, "rad": 22, "rise": -2, "w": 22},
+    # Wide, for a car coming off the wall flat out.
+    {"t": "cp", "pre": 26, "w": 34},
+    # The slot.
+    {"t": "arc", "deg": -62, "rad": 26, "rise": -4, "w": 14},
+    {"t": "arc", "deg": 74, "rad": 24, "rise": -5, "w": 14},
+    {"t": "arc", "deg": -50, "rad": 29, "rise": -4, "w": 14},
+    {"t": "cp", "w": 18},
+    # The beach.
+    {"t": "arc", "deg": -112, "rad": 23, "w": 18},
+    {"t": "straight", "len": 16, "w": 18},
+    {"t": "cp", "w": 20},
+    {"t": "straight", "len": 16, "w": 20},
+    {"t": "crest", "rise": 4, "len": 17, "w": 20},
+    {"t": "gap", "len": 34, "drop": 5, "w": 20},
+    {"t": "straight", "len": 44, "w": 20},
+    {"t": "arc", "deg": 82, "rad": 25, "rise": 3, "w": 20},
+    {"t": "cp", "w": 20},
+    # Up the shoulder, round the top, and back down to the water.
+    {"t": "arc", "deg": -84, "rad": 52, "rise": 9, "w": 18},
+    {"t": "straight", "len": 12, "w": 18},
+    {"t": "arc", "deg": 165, "rad": 18, "rise": 1, "w": 20},
+    {"t": "cp", "w": 20},
+    {"t": "arc", "deg": -88, "rad": 31, "rise": -5, "w": 18},
+    {"t": "straight", "len": 58, "rise": -8, "w": 18},
+    {"t": "crest", "rise": 3, "len": 14, "w": 20},
+    {"t": "gap", "len": 32, "drop": 8, "w": 20},
+    {"t": "straight", "len": 42, "w": 20},
+    {"t": "arc", "deg": -58, "rad": 34, "w": 20},
+    {"t": "finish", "w": 22},
+]]
+REDROCK_PAL = {
+    "road": 0xd2906a, "kerb": 0xf4efe4, "kerb2": 0xd2906a, "ground": 0xc47a50,
+    "rail": 0xe8d8bc, "prop": 0x6f7a45, "deco": 0x19b5c9, "fog": 0xc6dcea,
+    "density": 0.0, "gate": "free", "legs": 0, "caps": 0,
+    "below": {"kind": "lava", "deck": 6.0, "kill": True, "reach": 500,
+              "crustCover": 0.0, "spireDensity": 0.0, "lava": 0x11636c},
+    "water": {"deck": 6.0, "chop": 0.3, "deep": 0x0b4f63, "shallow": 0x2fa39a,
+              "horizon": 0x8fc0d6, "zenith": 0x3f86bd, "glintPower": 260},
+    "sky": {
+        "stops": [[0.00, 0xa9c6d8], [0.46, 0xc6dcea], [0.50, 0xc6dcea],
+                  [0.60, 0x95c3e8], [0.78, 0x4b90d6], [1.00, 0x2463b4]],
+        "glow": 0xfff4d8, "glowStrength": 0.4, "glowMode": "radial", "glowFocus": 7,
+        "sun": {"az": REDROCK_AZ, "el": 0.6, "color": 0xfff3d6, "size": 220},
+        "light": {"color": 0xfff0d6, "intensity": 2.0,
+                  "dir": [math.sin(REDROCK_AZ) * 0.9, 0.66, math.cos(REDROCK_AZ) * 0.9]},
+        "hemi": {"sky": 0xd4e6fa, "ground": 0xd8926a, "intensity": 1.2},
+        "fog": 0xc6dcea, "fogNear": 380, "fogFar": 1700,
+    },
+}
+REDROCK = {
+    "name": "Redrock Daily",
+    "special": "redrock-daily",
+    "free": True,
+    "moves": REDROCK_MOVES,
+    "width": 20.0,
+    "ground": None,
+    "exposed": True,
+    "rails": False,
+    "difficulty": 5,
+    "pal": REDROCK_PAL,
+    "music": "sahara",
+    "generated": {"look": "redrock", "kind": "sprint",
+                  "signature": "redrock", "by_hand": True},
+}
+
 SPECIALS = [{"day": date(2026, 12, 25), "key": "christmas-2026", "doc": CHRISTMAS},
             {"day": date(2027, 1, 1), "key": "newyear-2027", "doc": NEWYEAR}]
+
+# The open-terrain week. The two with a wall in them, and the two that cross over
+# themselves, are kept off neighboring days.
+SPECIALS += [{"day": date(2027, 1, 2 + n), "key": d["special"], "doc": d} for n, d in enumerate(
+    [REDROCK] + [open_dailies.ALL[k + "-daily"]
+                 for k in ("glacier", "lagoons", "volcano", "clouds", "reef", "karst")])]

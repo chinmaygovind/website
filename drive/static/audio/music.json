@@ -214,6 +214,9 @@
     },
     "rally1": {
       "playlist": "rally"
+    },
+    "clouds": {
+      "playlist": "clouds"
     }
   },
   "playlists": {
@@ -585,6 +588,20 @@
         "artist": "MK8",
         "title": "Dolphin Shoals",
         "url": "https://www.youtube.com/watch?v=HJELQq5hIbI"
+      }
+    ],
+    "clouds": [
+      {
+        "file": "cloudtop_cruise.mp3",
+        "artist": "MK8DX",
+        "title": "Cloudtop Cruise",
+        "url": "https://www.youtube.com/watch?v=t1771Qo2CU8"
+      },
+      {
+        "file": "starport-gusty.mp3",
+        "artist": "Qumu",
+        "title": "Gusty Garden Galaxy",
+        "url": "https://www.youtube.com/watch?v=KgJtpH3_4Hk"
       }
     ]
   }

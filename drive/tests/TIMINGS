@@ -17,6 +17,7 @@
 74353 test_app.py
 71000 test_bounce.py
 59295 test_verify.py
+58000 test_special_daily.py
 55000 test_closed_lap.py
 53554 test_tracks.py
 43199 test_admin_review.py
@@ -34,7 +35,6 @@
 16974 test_backfill.py
 16639 test_portal.py
 15977 test_geysers.py
-14992 test_special_daily.py
 14138 test_embedding.py
 12956 test_garage.py
 11930 test_share.py

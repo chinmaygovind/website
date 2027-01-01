@@ -477,6 +477,18 @@ the slug is a number it only gets when it is scheduled. `scenery_source` adds a
 line aliasing it to the slug, for a browser holding an older `trackmesh.js`. New
 Year 2027 is one: its road spells the year, and the drum it bounces off is a
 `skin` cap drawn and collided by that file.
+
+**An open-terrain daily is ground instead of road** (Redrock, and the six in
+`tracks/open_dailies.py`). Every station is `skin` and the document says `free`,
+so `buildTrack` collides none of the ribbon, and `DRIVE_LEDGE` in
+`tracks/free.js` builds the ground from `pal.lie` (how far it is level each side,
+then a bank or an edge) and `pal.slab` (arches and walls). The theme file is
+colors, landmarks and the horizon. Its picture ships as
+`static/img/tracks/special-<key>.png` and follows the row when it is numbered.
+An arch needs its crossing 40 units clear of both ends, or the upper ground leaks
+onto the road below. `test_an_open_daily_can_be_driven_and_its_lap_stands` drives
+each one and puts the lap past the anti-cheat.
+
 Only an admin's save keeps the key, and a fork drops it along with `skin`.
 
 ## Traps

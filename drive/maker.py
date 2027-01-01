@@ -30,6 +30,7 @@ module left out of that list contaminates the next test.
 """
 
 import os
+import shutil
 import re
 import math
 import base64
@@ -1258,7 +1259,9 @@ def _reslug(row, slug):
     db.session.flush()
     src = os.path.join(_COVER_DIR, old + ".png")
     if os.path.exists(src):
-        os.replace(src, os.path.join(_COVER_DIR, slug + ".png"))
+        # A special daily's picture is committed, so it is copied and not moved.
+        (shutil.copyfile if old.startswith("special-") else os.replace)(
+            src, os.path.join(_COVER_DIR, slug + ".png"))
     for s in (old, slug):
         _forget_track(s)
         _COVERS.pop(s, None)

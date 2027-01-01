@@ -1265,7 +1265,9 @@ export function buildTrack(track, T) {
       // Wound so the surface normal comes out along `n`, which is what lets the
       // ground query find the road while the car is upside down inside a
       // corkscrew - or high on the wall of a pipe.
-      col.addQuad(p0, p1, q1, q0,
+      // Open terrain (`free`): the scenery's ground is the only surface, and the
+      // ribbon is just where the gates hang and where the bots aim.
+      if (!(track.free && a.skin)) col.addQuad(p0, p1, q1, q0,
                   a.bp ? KIND.BOOST : a.bn ? KIND.BOUNCE
                   : track.surface === 'ice' ? KIND.ICE : KIND.ROAD);
       if (a.skin) continue;
@@ -1293,6 +1295,7 @@ export function buildTrack(track, T) {
     // stands on are one surface. The collider quad stays because it is the one
     // guarantee that does not depend on a track's own file being right: the
     // centre of the road is solid whatever the scenery does or fails to do.
+    if (track.free) { note(aL); note(aR); }   // the kill line and the map need the extent
     if (a.skin) continue;
     note(aL); note(aR);
 
@@ -1472,6 +1475,7 @@ export function buildTrack(track, T) {
     const n = st.n;
     gates.push({ kind: g.kind, gi: g.gi, p: g.p, f: g.f, r: g.r, hw: g.hw, y: g.p[1],
                  wl: !!st.wl, wr: !!st.wr });
+    if (g.kind !== 'start' && pal.gate === 'free') continue;   // tracks/free.js draws them
     if (g.kind === 'cp' && pal.gate === 'torii') { torii(g, n); continue; }
     // The posts are solid, so clipping a checkpoint on the way through costs you
     // the same as clipping a barrier. They sit just *outside* the kerb rather

@@ -115,6 +115,18 @@ DEFAULT = dict(at=None, azimuth=2.05, pitch=0.38, pad=0.52, fov=50, span=0.16,
 # what the other seven were losing, because that is the part that is expensive
 # to work out twice.
 FRAMES = {
+    # The open-terrain dailies, under the slug each waits at before it has a
+    # number. Each is pinned to the one thing its lap is for: a jump, the wall
+    # ridden on its side, the arch over the lap.
+    "special-redrock-daily": dict(at=0.50, azimuth=5.11, pitch=0.36, pad=0.50),
+    "special-glacier-daily": dict(at=0.36, azimuth=2.755, pitch=0.36, pad=0.52),
+    "special-volcano-daily": dict(at=0.47, azimuth=1.97, pitch=0.34, pad=0.48),
+    "special-lagoons-daily": dict(at=0.55, azimuth=2.755, pitch=0.32, pad=0.46),
+    "special-karst-daily": dict(at=0.56, azimuth=1.97, pitch=0.34, pad=0.56),
+    "special-clouds-daily": dict(at=0.54, azimuth=2.755, pitch=0.36, pad=0.52),
+    # Close and low: under the sea anything further off is murk.
+    "special-reef-daily": dict(at=0.50, azimuth=2.30, pitch=0.30, pad=0.30, span=0.07,
+                               cars=7, air=0.0),
     # **The animal, because that is what the track is for.** The scan lands on
     # the falls' ledge, and from an establishing height the ledge is the top of
     # a cliff - a flat brown slab with jungle behind it, and the water is on the

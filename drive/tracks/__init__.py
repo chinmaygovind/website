@@ -321,6 +321,9 @@ def _meta(mod, folder):
         "surface": getattr(mod, "surface", None),
         "taper": bool(getattr(mod, "taper", False)),
         "wants_scenery": bool(getattr(mod, "scenery", False)),
+        # Open terrain: tracks/free.js builds the ground, and `skin` road is not
+        # collided at all.
+        "free": bool(getattr(mod, "free", False)),
         # Who made it, for a track adopted from a player: shown as "by X" on
         # its card, the way a community track's is. None for our own.
         "author": getattr(mod, "author", None),
@@ -487,6 +490,7 @@ def _one(e):
          "ground": e["ground"], "difficulty": e["difficulty"],
          "exposed": e["exposed"], "closed": e["closed"],
          "surface": e.get("surface"),
+         "free": e.get("free", False),
          # Whether this track ships a `scenery.js`. On the track rather than
          # left in `_meta` because the *browser* needs the answer: the switcher
          # swaps the world in place, so it has to know to go and fetch the
@@ -634,7 +638,15 @@ def special_scenery(key):
     if not key or not re.fullmatch(r"[a-z0-9-]+", str(key)) or not os.path.exists(p):
         return None
     with open(p) as f:
-        return f.read()
+        return _with_kit(f.read())
+
+
+def _with_kit(src):
+    """Open terrain is built by `tracks/free.js`, which goes in front."""
+    if "DRIVE_FREE(" not in src and "DRIVE_LEDGE(" not in src:
+        return src
+    with open(os.path.join(HERE, "free.js")) as f:
+        return f.read() + "\n" + src
 
 
 def scenery_source(slug):
@@ -651,7 +663,7 @@ def scenery_source(slug):
         return key and "%s\nDRIVE_SCENERY[%s] = DRIVE_SCENERY[%s];\n" % (
             special_scenery(key), json.dumps(slug), json.dumps(key)) or None
     with open(p) as f:
-        return f.read()
+        return _with_kit(f.read())
 
 
 _STAMPS = {}
@@ -869,6 +881,8 @@ def from_document(slug, doc, order=DEFAULT_ORDER, timed=True, spans=None):
         # geometry on the document, which needs no fetch and no bundle. A
         # hand-made daily may: see `special_scenery`.
         "wants_scenery": bool(special),
+        # Only where there is a mesh file to build the ground it takes away.
+        "free": bool(special and doc.get("free")),
         # **`placed`, and not `scenery`.** `t["scenery"]` is already a boolean -
         # does this track have a `scenery.js` next to it - so putting the
         # placement list there would be read by `buildTrack` as `true.length`,

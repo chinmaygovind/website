@@ -52,7 +52,7 @@ function autopilot(car, course, T, rl, opts) {
 
     let steer, throttle = 0, brake = 0;
 
-    if (sample.fix && !sample.air) {
+    if (sample.fix && !sample.air && !opts.tilt) {
       // Inside a corkscrew the road spirals about the direction of travel, so a
       // point up the road swings from side to side in plan view and pure
       // pursuit chases its own tail. Hold it centred and flat, which is what a
@@ -76,6 +76,16 @@ function autopilot(car, course, T, rl, opts) {
       const cross = (fx / fl) * dz - (fz / fl) * dx;   // >0: target is to our right
       const dot = (fx / fl) * dx + (fz / fl) * dz;
       steer = clamp(Math.atan2(cross, dot) * 2.4, -1, 1);
+      let tilted = false;
+      const lean = (k) => course.line[clamp(k, 0, n - 1)];
+      if (opts.tilt && [-12, 0, 8].some((k) => lean(i + k).n[1] < 0.98)) {
+        // On its side: aim down the middle, along the surface and not the map.
+        tilted = true;
+        const F = car.fwd, U = car.up, q = lean(i + 6).p;
+        const d = [q[0] - car.pos.x, q[1] - car.pos.y, q[2] - car.pos.z];
+        const side = d[0] * (F.y * U.z - F.z * U.y) + d[1] * (F.z * U.x - F.x * U.z) + d[2] * (F.x * U.y - F.y * U.x);
+        steer = clamp(Math.atan2(side, d[0] * F.x + d[1] * F.y + d[2] * F.z) * 2.4, -1, 1);
+      }
 
       // The profile already did the braking maths, so holding its speed
       // reproduces its braking points. A little under it, because the profile
@@ -85,7 +95,8 @@ function autopilot(car, course, T, rl, opts) {
       else if (car.speed > want * 1.05) brake = 1;
       else throttle = 0.35;
 
-      if (loc.dist > 6) { throttle = car.speed > 20 ? 0 : 0.5; brake = 0; }
+      if (tilted) { throttle = 1; brake = 0; }      // a wall is held on by speed
+      else if (loc.dist > 6) { throttle = car.speed > 20 ? 0 : 0.5; brake = 0; }
     }
 
     // A keyboard has three steering positions. Below the deadband, hands off:
@@ -105,7 +116,7 @@ function autopilot(car, course, T, rl, opts) {
 /**
  * Drive one lap and record it exactly as a browser would.
  *
- * `opts.fps` is the frame rate, `opts.hitchEvery` drops a long frame in every
+ * `opts.tilt` steers along the surface, for a lap with a wall in it. `opts.fps` is the frame rate, `opts.hitchEvery` drops a long frame in every
  * so often (which is how the fixed-step accumulator falls behind the lap clock,
  * and the reason an anchor carries its own time), and `opts.pace` is how hard
  * the driver tries.

@@ -86,8 +86,12 @@ KNOWN = REQUIRED + (
                       # not baked into the track's buffer, so the switcher has
                       # to be able to tear it down. Visual only and never in the
                       # collider, so no lap and no medal moves.
-    "gate",           # "torii" draws each checkpoint as a torii (Suzuka)
+    "gate",           # "torii" draws each checkpoint as a torii (Suzuka);
+                      # "free" leaves them to tracks/free.js
     "prop2",          # second structural colour: trestles, columns
+    "lie",            # how the ground lies along an open daily, by station:
+                      # `DRIVE_LEDGE` in tracks/free.js
+    "slab",           # stretches of one that are an arch or a wall, as stations
     "legs",           # how often a trestle leg pair goes under a floating
                       # road, in units; 0 for none (default 26)
     "caps",           # 0 draws no mushroom over a `bounce` run (default 1). The

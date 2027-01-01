@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
 from conftest import boot_app, close_app                      # noqa: E402
 import garage                                                 # noqa: E402
 import tracks as tracks_mod                                   # noqa: E402
-from tracks import special_dailies                            # noqa: E402
+from tracks import open_dailies, special_dailies                            # noqa: E402
 
 SPECIALS = list(special_dailies.SPECIALS)
 XMAS = date(2026, 12, 25)
@@ -225,11 +225,28 @@ def test_only_a_special_gets_special_scenery():
 
 def test_new_year_follows_christmas_a_week_later(env, monkeypatch):
     A = env
-    monkeypatch.setattr(special_dailies, "SPECIALS", SPECIALS)
+    monkeypatch.setattr(special_dailies, "SPECIALS", SPECIALS[:2])
     with A.app.app_context():
         assert A.maker.schedule_specials(EVE) == ["christmas-2026", "newyear-2027"]
         rows = {r.daily_on: r for r in A.DriveUserTrack.query}
         assert rows[date(2027, 1, 1)].doc["special"] == "newyear-2027"
+
+
+def test_the_open_week_fills_its_days_and_brings_its_pictures(env, monkeypatch, tmp_path):
+    A = env
+    week = SPECIALS[2:]
+    monkeypatch.setattr(special_dailies, "SPECIALS", week)
+    monkeypatch.setattr(A.maker, "_COVER_DIR", str(tmp_path))
+    for s in week:
+        (tmp_path / ("special-%s.png" % s["key"])).write_bytes(s["key"].encode())
+    with A.app.app_context():
+        assert A.maker.schedule_specials(date(2027, 1, 1)) == [s["key"] for s in week]
+        rows = {r.daily_on: r for r in A.DriveUserTrack.query}
+        for s in week:
+            slug = rows[s["day"]].slug
+            assert slug.startswith("daily-")
+            assert (tmp_path / (slug + ".png")).read_bytes() == s["key"].encode()
+            assert (tmp_path / ("special-%s.png" % s["key"])).exists()
 
 
 def _from_checkpoint(k):
@@ -293,3 +310,42 @@ def test_the_drum_throws_a_car_that_lands_past_the_ribbon():
       return top;
     })()""" % (json.dumps(track), json.dumps(at), d[0] / m, d[2] / m))
     assert up > 15
+
+
+OPEN = {"redrock-daily": special_dailies.REDROCK, **open_dailies.ALL}
+
+
+@pytest.mark.slow      # builds the ground twice and drives a lap of it: 9s
+@pytest.mark.parametrize("key", OPEN)
+def test_an_open_daily_can_be_driven_and_its_lap_stands(key):
+    """Open terrain: the road is taken away, so without its ground there is only
+    what is under it. A lap of it has to get round, and then past the anti-cheat."""
+    import botsim, jsrt, runcheck, verify
+    track = tracks_mod.from_document("daily-98", copy.deepcopy(OPEN[key]))
+    assert track["free"]
+    tracks_mod.set_resolver(lambda s: track if s == "daily-98" else None)
+    try:
+        r = jsrt.Runtime()
+        r.load_tuning_and_tracks()
+        r.eval("TRACKS.push(%s); var FIELDS = %s;" % (
+            json.dumps(track), json.dumps([runcheck.input_fields(b) for b in range(256)])))
+        with open(os.path.join(os.path.dirname(__file__), "driver.js")) as f:
+            r.eval(f.read())
+        r.load_racing_line("daily-98")
+        # Nothing far from the lap may stand up out of what is below.
+        spikes = r.eval("""(() => { const t = TRACKS.find(t => t.slug === 'daily-98'), L = t.line.map((e) => e.p);
+          const v = buildTrack(t, T).collider.v, sea = Math.min(...L.map((p) => p[1])) - 5; let bad = 0;
+          for (let i = 0; i < v.length; i += 21) if (!(v[i + 1] < sea)
+            && !L.some((p) => Math.hypot(p[0] - v[i], p[2] - v[i + 2]) < 50)) bad++;
+          return bad; })()""")
+        assert spikes == 0
+        lap = r.call("driveLap('daily-98', {fps: 60, pace: 0.92, maxT: 60, tilt: true})")
+        assert lap["finished"] and not lap["respawns"]
+        frames = runcheck.unpack_ghost(runcheck.pack_ghost(lap["ghost"]))
+        blob = runcheck.pack_verify(runcheck.unpack_inputs(lap["verify"]["i"]), lap["verify"]["a"])
+        ok, why = runcheck.validate(track, lap["time"], lap["splits"], frames)
+        assert ok, why
+        res = verify.check(track, lap["time"], lap["splits"], frames, blob)
+        assert res["ok"], (res["reason"], res["stats"])
+    finally:
+        tracks_mod.set_resolver(None)

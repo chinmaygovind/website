@@ -30,9 +30,10 @@ def _manifest():
 def test_every_slug_is_a_real_track():
     """A misspelled slug is silence on the track it was meant for and a song
     nothing ever asks for - neither of which fails anything at runtime."""
-    from tracks import daily_looks
+    from tracks import daily_looks, special_dailies
     # A daily plays its look's entry, and four looks are only the dailies'.
     pool = {t["slug"] for t in tracks.TRACKS} | {l["slug"] for l in daily_looks.LOOKS}
+    pool |= {s["doc"]["music"] for s in special_dailies.SPECIALS if "music" in s["doc"]}
     named = set(_manifest()["tracks"]) - MENUS
     assert named <= pool, "manifest names tracks that do not exist: %s" % sorted(named - pool)
 
