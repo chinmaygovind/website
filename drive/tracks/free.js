@@ -187,6 +187,7 @@ globalThis.DRIVE_FREE = function (ctx, o) {
       solid.quad(low[l], low[k], top[k], top[l], tone);
       solid.tri(top[l], top[k], c, shade(color, 0.08));
       if (hit) { col.addQuad(low[l], low[k], top[k], top[l], KIND.WALL); }
+      if (hit === 'top') col.add(top[l], top[k], c, KIND.WALL);      // one you could land on
     }
   }
 
@@ -257,7 +258,7 @@ globalThis.DRIVE_LEDGE = function (ctx, o) {
   // the ground falls away under it, as it does under a jump.
   const over = line.map((e, i) => slab[i] && line.some((g, j) => !slab[j] && Math.abs(i - j) > 14
     && Math.hypot(g.p[0] - e.p[0], g.p[2] - e.p[2]) < 40));
-  const F = globalThis.DRIVE_FREE(ctx, { shape, side, banner: 11, floor: WY - 2, ice: o.ice, skip: (i) => over[i], slab: (i) => slab[i] });
+  const F = globalThis.DRIVE_FREE(ctx, { shape: o.shape || shape, side: o.ground ? (s, u, e, al) => o.ground(side(s, u, e, al), u, e, al) : side, banner: 11, floor: WY - 2, ice: o.ice, skip: (i) => over[i], slab: (i) => slab[i] });
   const { S, smooth, noise, hash } = F;
 
   function edge(a, w, h) {
@@ -269,6 +270,7 @@ globalThis.DRIVE_LEDGE = function (ctx, o) {
     return Math.min(h, e * e / (h > 17 ? 9 : bank)) - 75 * smooth(20, 36, e);
   }
   function side(s, u, e, along) {
+    if (o.side) return o.side(s, u, e, along);      // a place with a cross-section of its own
     if (e.e.air) return -70;
     if (e.slab) {                   // still there under each end, so nobody drops through the join
       let m = 0;
@@ -284,13 +286,13 @@ globalThis.DRIVE_LEDGE = function (ctx, o) {
     }
     const p = e.lie[0], q = e.lie[1], t = e.lie[2], a = Math.abs(u), k = u < 0 ? 1 : 3;
     const past = Math.max(s + along - F.L[F.n - 1], -s - along);      // off either end of the lap
-    return -75 * smooth(18, 36, past) + edge(a, p[k], p[k + 1]) * (1 - t) + edge(a, q[k], q[k + 1]) * t;
+    return -75 * smooth(18, 36, past) - (o.sink ? o.sink(s) : 0) + edge(a, p[k], p[k + 1]) * (1 - t) + edge(a, q[k], q[k + 1]) * t;
   }
   function shape(s, u, x, z) {
     const off = smooth(5, 16, Math.abs(u));
     let calm = 1;                   // smooth where a slab joins on
     for (const q of slabs) calm = Math.min(calm, smooth(4, 22, Math.max(F.L[q[0]] - s, s - F.L[q[1]])));
-    return (noise(x / 17, z / 17) - 0.5) * (1.1 + 2.4 * off) * calm;
+    return (noise(x / 17, z / 17) - 0.5) * (1.1 + 2.4 * off) * calm + (o.dig ? o.dig(s, u, x, z) : 0);
   }
 
   /** The slabs, `color` as the ground's. */

@@ -17,7 +17,7 @@
 74353 test_app.py
 71000 test_bounce.py
 59295 test_verify.py
-58000 test_special_daily.py
+120000 test_special_daily.py
 55000 test_closed_lap.py
 53554 test_tracks.py
 43199 test_admin_review.py

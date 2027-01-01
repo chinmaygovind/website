@@ -478,8 +478,8 @@ line aliasing it to the slug, for a browser holding an older `trackmesh.js`. New
 Year 2027 is one: its road spells the year, and the drum it bounces off is a
 `skin` cap drawn and collided by that file.
 
-**An open-terrain daily is ground instead of road** (Redrock, and the six in
-`tracks/open_dailies.py`). Every station is `skin` and the document says `free`,
+**An open-terrain daily is ground instead of road** (Redrock, the six in
+`tracks/open_dailies.py`, and one `tracks/place_<name>.py` each after those). Every station is `skin` and the document says `free`,
 so `buildTrack` collides none of the ribbon, and `DRIVE_LEDGE` in
 `tracks/free.js` builds the ground from `pal.lie` (how far it is level each side,
 then a bank or an edge) and `pal.slab` (arches and walls). The theme file is
@@ -489,7 +489,11 @@ To move one to another day, reorder `SPECIALS`: until a day starts, its row keep
 its number and takes the track and picture the list now gives it.
 Three checkpoints on a lap, as the generated dailies have: nearly every record
 there cuts somewhere, and each checkpoint more forbids it. `_mark` is a
-checkpoint's road without the checkpoint.
+checkpoint's road without the checkpoint. Scenery placed by checkpoint number
+(`F.S(k)`, `F.gates[k]`) moves when one goes, so place it by distance or remap it.
+Water that moves goes in `ctx.flow`, whose corner colors are not colors: see
+`flowing` in `trackmesh.js`. Nothing in it collides.
+`tools/check_open.py` drives one every way before anybody else does.
 An arch needs its crossing 40 units clear of both ends, or the upper ground leaks
 onto the road below. `test_an_open_daily_can_be_driven_and_its_lap_stands` drives
 each one and puts the lap past the anti-cheat.

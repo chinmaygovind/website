@@ -356,8 +356,10 @@ REDROCK = {
 SPECIALS = [{"day": date(2026, 12, 25), "key": "christmas-2026", "doc": CHRISTMAS},
             {"day": date(2027, 1, 1), "key": "newyear-2027", "doc": NEWYEAR}]
 
-# The open-terrain week. The two with a wall in them, and the two that cross over
-# themselves, are kept off neighboring days.
+# Open terrain, every day from Jan 2. The two with a wall in them, the two that
+# cross over themselves and the two on ice are kept off neighboring days.
 SPECIALS += [{"day": date(2027, 1, 2 + n), "key": d["special"], "doc": d} for n, d in enumerate(
     [REDROCK] + [open_dailies.ALL[k + "-daily"]
-                 for k in ("lagoons", "volcano", "clouds", "reef", "glacier", "karst")])]
+                 for k in ("lagoons", "volcano", "clouds", "reef", "glacier", "karst",
+                           "sinkhole", "waterfall", "terraces", "shipwreck", "frozenriver",
+                           "redwoods", "saltmine")])]

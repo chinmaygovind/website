@@ -124,6 +124,13 @@ FRAMES = {
     "special-lagoons-daily": dict(at=0.55, azimuth=2.755, pitch=0.32, pad=0.46),
     "special-karst-daily": dict(at=0.56, azimuth=1.97, pitch=0.34, pad=0.56),
     "special-clouds-daily": dict(at=0.54, azimuth=2.755, pitch=0.36, pad=0.52),
+    "special-sinkhole-daily": dict(at=0.33, azimuth=5.10, pitch=0.34, pad=0.50),
+    "special-waterfall-daily": dict(at=0.33, azimuth=0.40, pitch=0.34, pad=0.50),
+    "special-terraces-daily": dict(at=0.58, azimuth=5.10, pitch=0.34, pad=0.50),
+    "special-shipwreck-daily": dict(at=0.58, azimuth=3.50, pitch=0.34, pad=0.50),
+    "special-frozenriver-daily": dict(at=0.58, azimuth=5.10, pitch=0.34, pad=0.50),
+    "special-redwoods-daily": dict(at=0.33, azimuth=1.97, pitch=0.34, pad=0.50),
+    "special-saltmine-daily": dict(at=0.58, azimuth=3.50, pitch=0.34, pad=0.50),
     # Close and low: under the sea anything further off is murk.
     "special-reef-daily": dict(at=0.50, azimuth=2.30, pitch=0.30, pad=0.30, span=0.07,
                                cars=7, air=0.0),

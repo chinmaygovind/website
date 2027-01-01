@@ -780,6 +780,50 @@ class NullBuf extends MeshBuf {
 }
 
 /**
+ * Falling and running water, moved in the fragment shader: no geometry changes
+ * and nothing here reaches the simulation.
+ *
+ * A corner's color is not a color. For a fall, facing z: red is how far it has
+ * dropped, 64 units at full, green how ragged it is, blue how far down
+ * as a fraction. Green at full is a river running toward +z, and red its tone.
+ */
+function flowing(buf) {
+  const t = { value: 0 };
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true });
+  m.forceSinglePass = true;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFlow = t;
+    sh.vertexShader = 'varying vec3 vFlow;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvFlow = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = `uniform float uFlow; varying vec3 vFlow;
+      float fh(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+      float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f);
+        return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `
+      vec3 deep = vec3(0.10, 0.30, 0.38), pale = vec3(0.30, 0.60, 0.76), white = vec3(0.86, 0.95, 1.0);
+      if (vColor.g > 0.99) {
+        vec2 q = vec2(vFlow.x + 0.8 * sin(vFlow.z * 0.16), vFlow.z * 0.16 - uFlow * 1.5);
+        float a = fn(q * vec2(0.45, 0.7)), b = fn(q * vec2(1.5, 1.3) + 40.0);
+        float line = 1.0 - abs(2.0 * fn(q * vec2(0.8, 0.9) + 90.0) - 1.0);
+        diffuseColor.rgb = mix(mix(deep, pale, clamp(vColor.r * 1.3 + 0.5 * (a - 0.5), 0.0, 1.0)), white,
+                               smoothstep(0.90, 0.98, line) * smoothstep(0.45, 0.75, b) * 0.8);
+      } else {
+        // Time since this water left the lip, so it stretches as it speeds up.
+        float q = uFlow * 1.7 - sqrt(vColor.r * 64.0 + 1.0) * 0.62, v = vColor.b;
+        float x = vFlow.x + vFlow.z * 0.35 + 0.5 * sin(q * 1.3 + vFlow.x * 0.5) * v;
+        float w = 0.5 * fn(vec2(x * 0.8, q * 1.6)) + 0.3 * fn(vec2(x * 2.3 + 17.0, q * 2.7)) + 0.2 * fn(vec2(x * 6.0 + 51.0, q * 4.0));
+        float gap = vColor.g * smoothstep(0.06, 0.45, v);
+        diffuseColor.a = smoothstep(gap - 0.05, gap + 0.05, w + 0.04);
+        if (diffuseColor.a < 0.04) discard;
+        diffuseColor.rgb = mix(pale, white, smoothstep(0.34, 0.84, w + 0.2 * v));
+      }`);
+  };
+  const mesh = buf.toMesh(m);
+  mesh.onBeforeRender = () => { t.value = performance.now() / 1000 % 2000; };
+  return mesh;
+}
+
+/**
  * A MeshBuf for the track itself, which is hundreds of thousands of triangles.
  *
  * Same calls, same bytes out. It writes into typed arrays that double when they
@@ -856,6 +900,7 @@ export function buildTrack(track, T) {
   const bright = new Buf();    // unlit accents: kerbs, gate banners
   const soft = new Buf();      // lit but translucent: cloud
   const glass = new Buf();     // lit and mostly clear: window panes
+  const flow = new Buf();      // water that moves: see `flowing`
   const line = track.line;
   let minY = Infinity, maxY = -Infinity;
   const bbox = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
@@ -1699,7 +1744,7 @@ export function buildTrack(track, T) {
   const sc = sceneryFor(track);
   if (sc && sc.props) {
     sc.props({
-      solid, bright, soft, glass, signs, col, track: scenic, pal, bbox, CELL, terrain,
+      solid, bright, soft, glass, flow, signs, col, track: scenic, pal, bbox, CELL, terrain,
       groundY, minY, maxY,
       cfg: pal.building || pal.furniture || null,
       KIND, shade, hsl, mulberry, inside, plate, sheet, solid_plate,
@@ -1811,6 +1856,7 @@ export function buildTrack(track, T) {
   const matBright = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   group.add(solid.toMesh(mat));
   group.add(bright.toMesh(matBright));
+  if (flow.pos.length) group.add(flowing(flow));
   // Sponsor boards, batched by word: every hoarding reading DRIVE is one mesh
   // sharing one canvas, so the circuit's advertising is a handful of draw calls.
   //
