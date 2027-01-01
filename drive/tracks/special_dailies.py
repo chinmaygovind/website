@@ -360,4 +360,4 @@ SPECIALS = [{"day": date(2026, 12, 25), "key": "christmas-2026", "doc": CHRISTMA
 # themselves, are kept off neighboring days.
 SPECIALS += [{"day": date(2027, 1, 2 + n), "key": d["special"], "doc": d} for n, d in enumerate(
     [REDROCK] + [open_dailies.ALL[k + "-daily"]
-                 for k in ("glacier", "lagoons", "volcano", "clouds", "reef", "karst")])]
+                 for k in ("lagoons", "volcano", "clouds", "reef", "glacier", "karst")])]

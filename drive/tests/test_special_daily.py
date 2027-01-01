@@ -249,6 +249,34 @@ def test_the_open_week_fills_its_days_and_brings_its_pictures(env, monkeypatch, 
             assert (tmp_path / ("special-%s.png" % s["key"])).exists()
 
 
+def test_queued_specials_can_trade_days(env, monkeypatch, tmp_path):
+    A = env
+    a, b, c = SPECIALS[3:6]
+    monkeypatch.setattr(A.maker, "_COVER_DIR", str(tmp_path))
+    for s in (a, b, c):
+        (tmp_path / ("special-%s.png" % s["key"])).write_bytes(s["key"].encode())
+    days = [s["day"] for s in (a, b, c)]
+    with A.app.app_context():
+        monkeypatch.setattr(special_dailies, "SPECIALS", [a, b, c])
+        A.maker.schedule_specials(date(2027, 1, 1))
+        before = {r.daily_on: (r.id, r.slug, r.name) for r in A.DriveUserTrack.query}
+        moved = [dict(s, day=d) for s, d in zip((b, c, a), days)]
+        monkeypatch.setattr(special_dailies, "SPECIALS", moved)
+        for _ in range(2):                            # and a second boot changes nothing
+            assert A.maker.schedule_specials(date(2027, 1, 1)) == []
+            rows = {r.daily_on: r for r in A.DriveUserTrack.query}
+            assert {d: (r.id, r.slug, r.name) for d, r in rows.items()} == before
+            for s in moved:
+                r = rows[s["day"]]
+                assert r.doc["special"] == s["key"]
+                assert (r.doc["slug"], r.doc["name"]) == (r.slug, r.name)
+                assert (tmp_path / (r.slug + ".png")).read_bytes() == s["key"].encode()
+        # A day that has started keeps its road.
+        monkeypatch.setattr(special_dailies, "SPECIALS", [a, b, c])
+        A.maker.schedule_specials(days[0])
+        assert A.DriveUserTrack.query.filter_by(daily_on=days[0]).one().doc["special"] == b["key"]
+
+
 def _from_checkpoint(k):
     """The rest of the course, starting stood still at checkpoint `k`."""
     import math

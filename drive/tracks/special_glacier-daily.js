@@ -5,14 +5,12 @@
   function props(ctx) {
     const { shade } = ctx;
     const line = ctx.track.line;
-    // Bare ice in the hard corners, where the wind has had the snow off it. It
-    // is bluer than the rest and it is as slippery as it looks.
-    let bend = null;
-    const ice = (m, q) => {
-      if (!bend) bend = line.map((e, i) => Math.abs(e.curv || 0) > 1 / 36 && !F.slab[i]);
-      const i = Math.max(0, Math.min(F.n - 1, Math.round(q.s / F.L[F.n - 1] * (F.n - 1))));
-      return bend[i] && Math.abs(q.u) < 12 && F.noise(m[0] / 9, m[2] / 9 + 40) > 0.58;
-    };
+    // Bare ice, where the wind has had the snow off it: the ice road's own paint
+    // (`mudColor` in trackmesh.js), and as slippery. In gates, so it stays put.
+    const BARE = [[2.3, 2.96], [3.12, 3.97], [5.1, 5.97]], WIDE = 9.5;
+    let span = null;
+    const bare = (s) => (span = span || BARE.map((b) => b.map(F.S))).some((b) => s > b[0] && s < b[1]);
+    const ice = (m, q) => bare(q.s) && Math.abs(q.u) < WIDE;
     const F = globalThis.DRIVE_LEDGE(ctx, { ice, steep: 3.2 });
     const { WY, smooth, noise, hash } = F;
     const BLUE = [0x2f8fc4, 0x53aeda, 0x86cbe8, 0xb4e0f0, 0xd6eef6];
@@ -22,11 +20,30 @@
         const d = y / 9 + (noise(m[0] / 7, m[2] / 7) - 0.5) * 2.2;
         return shade(BLUE[Math.max(0, Math.min(4, Math.floor(d)))], j);
       }
-      if (q && ice(m, q)) return shade(0x5cc0dc, j * 1.6);
       return shade(noise(m[0] / 24, m[2] / 24 + 5) > 0.6 ? 0xdcebf4 : 0xf4f8fb, j * 0.6);
     };
     F.sheet(3, 54, 0, 0, true, color);
     F.build(color);
+    const mix = (a, b, k) => [16, 8, 0].reduce((v, sh) =>
+      v | Math.round((a >> sh & 255) + ((b >> sh & 255) - (a >> sh & 255)) * k) << sh, 0);
+    const glaze = (s, u) => {
+      const w = s / 3.5, streak = noise(w / 26, u * 2.6 + 11), deep = Math.max(0, noise(w / 12 + 500, u * 0.8 + 3) - 0.5) * 2;
+      const edge = Math.max(0, (Math.abs(u) - 0.66) / 0.34);
+      return mix(mix(mix(0x5fa9d8, 0xbfe6f8, streak * streak), 0x2f6fa8, deep * 0.8), 0xf4f9fd,
+                 Math.min(1, edge * edge * 1.1 + Math.min(0.3, Math.max(0, noise(w / 5 + 70, u * 1.7) - 0.78) * 2.2)));
+    };
+    for (let i = 1; i < F.n - 2; i++) {
+      if (!bare(F.L[i]) || line[i].air || line[i + 1].air || F.slab[i] || F.slab[i + 1]) continue;
+      const N = 14, P = (e, u) => {
+        const x = e.p[0] + e.lat[0] * u, z = e.p[2] + e.lat[2] * u;
+        return [x, F.height(x, z, 40) + 0.09, z];
+      };
+      for (let k = 0; k < N; k++) {
+        const a = (k / N * 2 - 1) * WIDE, b = ((k + 1) / N * 2 - 1) * WIDE;
+        F.quad2(ctx.solid, P(line[i], a), P(line[i], b), P(line[i + 1], b), P(line[i + 1], a),
+                glaze(F.L[i], (a + b) / 2 / WIDE));
+      }
+    }
     // Bergs with flat tops, and beyond them the mountains.
     F.far(22, 620, (x, z, d) => {
       const n = noise(x / 74 + 3, z / 74), peak = noise(x / 170 + 9, z / 170) * 0.7 + noise(x / 52, z / 52) * 0.3;

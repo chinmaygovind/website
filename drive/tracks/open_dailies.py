@@ -9,7 +9,10 @@ bank that high to ride up; `E` is the edge.
 `special_dailies.SPECIALS` puts each on its day.
 """
 
+import glob
+import importlib
 import math
+import os
 
 E = -1
 BOTH = (12, E, 12, E)
@@ -252,7 +255,7 @@ REEF = _doc("reef-daily", "Reef Daily", _pal(
     _cp(),
     _go(10), _jump(3, 14, 40, 5), _go(40),
     # The canyon, and straight out of it onto the knife.
-    _turn(-140, 17, 0, (12, E, 12, E)),
+    _turn(-140, 21, 0, (12, E, 12, E)),
     _cp(),
     _turn(74, 21, -2, SLOT, 14), _turn(-92, 19, -2, SLOT, 14), _turn(66, 22, -2, SLOT, 14),
     _cp(),
@@ -266,3 +269,8 @@ REEF = _doc("reef-daily", "Reef Daily", _pal(
 ])
 
 ALL = {d["special"]: d for d in (GLACIER, VOLCANO, LAGOONS, KARST, CLOUDS, REEF)}
+
+# One file each from here on: `place_<name>.py` holds a `DOC`.
+for _f in sorted(glob.glob(os.path.join(os.path.dirname(__file__), "place_*.py"))):
+    _d = importlib.import_module("tracks." + os.path.basename(_f)[:-3]).DOC
+    ALL[_d["special"]] = _d

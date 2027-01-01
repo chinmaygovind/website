@@ -485,6 +485,8 @@ so `buildTrack` collides none of the ribbon, and `DRIVE_LEDGE` in
 then a bank or an edge) and `pal.slab` (arches and walls). The theme file is
 colors, landmarks and the horizon. Its picture ships as
 `static/img/tracks/special-<key>.png` and follows the row when it is numbered.
+To move one to another day, reorder `SPECIALS`: until a day starts, its row keeps
+its number and takes the track and picture the list now gives it.
 An arch needs its crossing 40 units clear of both ends, or the upper ground leaks
 onto the road below. `test_an_open_daily_can_be_driven_and_its_lap_stands` drives
 each one and puts the lap past the anti-cheat.

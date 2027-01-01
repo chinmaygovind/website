@@ -1436,7 +1436,9 @@ def schedule_specials(today=None):
     special whose day is already over is left alone for good.
 
     Until its day starts, a changed document in the repository replaces the
-    stored one. After that the road is fixed.
+    stored one. After that the road is fixed. Specials can trade days among
+    themselves the same way: a day keeps its row and its number, and takes the
+    document and the picture of whichever special the list now puts there.
 
     Returns the keys scheduled by this call.
     """
@@ -1444,13 +1446,15 @@ def schedule_specials(today=None):
     from tracks.special_dailies import SPECIALS
     from models import DriveDailyTime, DriveDailyLap, User
     today = today or daily_date()
-    done = []
+    done, keys = [], {sp["key"] for sp in SPECIALS}
     for sp in SPECIALS:
         if sp["day"] < today:
             continue
-        have = next((r for r in DriveUserTrack.query.filter(
-            DriveUserTrack.doc_json.like('%"special":"' + sp["key"] + '"%')).all()
-            if r.doc.get("special") == sp["key"]), None)
+        have = DriveUserTrack.query.filter_by(daily_on=sp["day"]).first()
+        if have is None or have.doc.get("special") not in keys:
+            have = next((r for r in DriveUserTrack.query.filter(
+                DriveUserTrack.doc_json.like('%"special":"' + sp["key"] + '"%')).all()
+                if r.doc.get("special") == sp["key"]), None)
         if have is not None and (sp["day"] == today or have.status != "live"):
             continue
         author = User.query.filter(db.func.lower(User.username) == "chinmay").first()
@@ -1470,6 +1474,10 @@ def schedule_specials(today=None):
                 setattr(have, k, v)
             db.session.commit()
             _forget_track(slug)
+            src = os.path.join(_COVER_DIR, "special-%s.png" % sp["key"])
+            if os.path.exists(src):
+                shutil.copyfile(src, os.path.join(_COVER_DIR, slug + ".png"))
+                _COVERS.pop(slug, None)
             continue
         if (DriveDailyTime.query.filter_by(day=sp["day"]).first()
                 or DriveDailyLap.query.filter_by(day=sp["day"]).first()):
