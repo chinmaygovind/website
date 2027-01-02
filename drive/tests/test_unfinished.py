@@ -128,3 +128,16 @@ def test_a_run_is_handed_over_once_and_only_if_it_never_finished():
     assert n("keepUnfinished(mk({ tainted: 'practice' }), {})") == 0
     assert n("S.track.slug = 'sunrise'; keepUnfinished(mk(), {})") == 0
     assert n("S.track.slug = 'daily-2'; solo = false; keepUnfinished(mk(), {})") == 0
+
+
+def test_a_cut_past_a_later_road_does_not_park_the_swarm_camera():
+    quickjs = pytest.importorskip("quickjs")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, "static", "js", "game.js")) as f:
+        fn = re.search(r"\nfunction progressOf\(.*?\n}\n", f.read(), re.S).group(0)
+    ctx = quickjs.Context()
+    ctx.eval("""var THREE = { Vector3: function () { this.set = x => { this.x = x; }; } };
+      var S = { course: { hint: 0, resetHint() {}, locate: p => ({ s: p.x }) } };
+      """ + fn)
+    got = ctx.eval("progressOf({ frames: [[10], [288], [766], [454], [450], [900]] }).join()")
+    assert got == "10,288,450,450,450,900"

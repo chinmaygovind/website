@@ -737,19 +737,22 @@ function roadOver(s) {
   return false;
 }
 
-/** Distance along the ribbon for every frame of a recording, never going back. */
+/**
+ * Distance along the ribbon for every frame of a recording, never going back.
+ * A cut can fly past a later bit of road on its way to an earlier one; only the
+ * distance it never comes back from counts, or the camera waits there for it.
+ */
 function progressOf(g) {
   const hint = S.course.hint;
   S.course.resetHint(0);
   const pos = new THREE.Vector3();
-  let best = 0;
   // ponytail: one pass along the ribbon, so a closed lap stops at the line;
   // dailies are point-to-point. Unwrap the way `replayGates` does if that changes.
   const out = g.frames.map(f => {
     pos.set(f[0], f[1], f[2]);
-    best = Math.max(best, S.course.locate(pos).s);
-    return best;
+    return S.course.locate(pos).s;
   });
+  for (let i = out.length - 2; i >= 0; i--) out[i] = Math.min(out[i], out[i + 1]);
   S.course.resetHint(hint);
   return out;
 }
