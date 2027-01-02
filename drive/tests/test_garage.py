@@ -359,7 +359,7 @@ def test_every_gate_names_a_real_slot_and_a_real_value():
     offered = {"finish": garage.FINISHES, "livery": garage.LIVERIES,
                "rim_style": garage.RIM_STYLES, "badge": garage.BADGES,
                "model": garage.MODELS, "lights": garage.LIGHTS,
-               "trail": garage.TRAILS}
+               "trail": garage.TRAILS, "hat": garage.HATS}
     for gid, g in garage.GATES.items():
         assert g["slot"] in garage.DEFAULTS, gid
         assert g["value"] in offered[g["slot"]], gid

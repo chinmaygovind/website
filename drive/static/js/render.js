@@ -33,6 +33,7 @@ const BADGE_COLOR = {
   ribbon: 0xd8dee8,        // road grey
   shield: 0xc9ced6,        // silver
   newyear: 0xffbe28,       // the 2027, lit gold
+  hundred: 0xffffff,       // the 100 itself; its ring is a rainbow until a color is picked
   // The one badge that is two colours. Its dark squares take the colour - so a
   // picked colour gives you red-and-white checkers - and the light ones are always
   // white, because a chequered flag with two custom colours is not one.
@@ -95,6 +96,8 @@ function liveryOf(spec) {
     lights: spec.lights || 'off',
     // What it leaves in the air behind it: 'none' or 'confetti'.
     trail: spec.trail || 'none',
+    // What stands on the roof: 'none', 'party' or 'imperial' (`roofHat`).
+    hat: spec.hat || 'none',
   };
 }
 
@@ -482,7 +485,7 @@ function loftDecals(buf, K, LIFT) {
 function decalMesh(L, K = CLASSIC_PANEL) {
   const striped = L.livery && L.livery !== 'none';
   // The 2027 is lit and has a height, so it is not a decal: see `raisedYear`.
-  const badged = L.badge && L.badge !== 'none' && L.badge !== 'newyear';
+  const badged = L.badge && L.badge !== 'none' && L.badge !== 'newyear' && L.badge !== 'hundred';
   if (!striped && !badged) return null;
   const buf = new MeshBuf();
   const S = linear(L.stripe.getHex()), B = linear(L.body.getHex());
@@ -1957,6 +1960,159 @@ function raisedYear(K, color) {
   return { year, glow };
 }
 
+const HUNDRED = { 1: '.#.##..#..#.###', 0: '####.##.##.####' };
+
+/** The 100 badge: the number in a portal, standing a little proud of the bonnet.
+ *  `picked` colors the ring, which is a rainbow otherwise. */
+function raisedHundred(K, picked) {
+  const buf = new MeshBuf(), k = K.bk, tall = 0.07 * Math.max(k, 0.55);
+  const y = K.loft ? loftDecals(buf, K, 0.01).badgeY : () => K.deck + 0.02;
+  const P = (u, v, up) => {
+    if (K.bface) return [-u, K.bface[1] + v, K.bface[0] - up];
+    const z = K.bz + v;
+    return [-u, y(z) + up, z];
+  };
+  // Round the color wheel once: 255 at a channel's own third, 51 opposite.
+  const wheel = (f) => [0, 1 / 3, 2 / 3].reduce((c, at) => {
+    const d = Math.abs(((f - at + 1.5) % 1) - 0.5);
+    return c * 256 + Math.round(51 + 204 * Math.min(1, Math.max(0, 2 - 6 * d)));
+  }, 0);
+  const N = 42, RX = 0.74 * k, RY = 0.43 * k;
+  const at = (t, r, up) => P(Math.cos(t / N * TAU) * RX * r, Math.sin(t / N * TAU) * RY * r, up);
+  for (let e = 0; e < N; e++) {
+    const c = linear(picked ? picked.getHex() : wheel(e / N)), side = mixTo(c, 0.6);
+    buf.quad(at(e, 1, tall), at(e + 1, 1, tall), at(e + 1, 0.83, tall), at(e, 0.83, tall), c);
+    for (const r of [1, 0.83]) buf.quad(at(e, r, 0), at(e + 1, r, 0), at(e + 1, r, tall), at(e, r, tall), side);
+    buf.tri(P(0, 0, tall * 0.25), at(e, 0.84, tall * 0.25), at(e + 1, 0.84, tall * 0.25), linear(0x1a0f3c));
+  }
+  const w = 0.076 * k, h = 0.095 * k, hi = tall * 0.95;
+  [...'100'].forEach((d, n) => {
+    for (let i = 0; i < 15; i++) {
+      if (HUNDRED[d][i] !== '#') continue;
+      const u = (n * 4 + i % 3 - 5.5) * w, v = (1.5 - Math.floor(i / 3)) * h;
+      const q = [[u, v], [u + w, v], [u + w, v + h], [u, v + h]];
+      buf.quad(...q.map(([a, b]) => P(a, b, hi)), 0xffffff);
+      for (let e = 0; e < 4; e++) {
+        const [a, b] = q[e], [c, f] = q[(e + 1) % 4];
+        buf.quad(P(a, b, 0), P(c, f, 0), P(c, f, hi), P(a, b, hi), 0x8a86a0);
+      }
+    }
+  });
+  return buf;
+}
+
+/**
+ * Daily #100's two hats, stood on the highest part of the body over the driver,
+ * and how high they reach. Nothing is placed per body: the seat is measured off
+ * the shell, so a new body can wear one the day it is added.
+ */
+function roofHat(shell, kind, eye) {
+  const near = eye ? Math.min(eye[1] + 0.1, 0.5) : 0.37;
+  const over = skin(shell).filter((p) => Math.abs(p[0]) < 0.25 && Math.abs(p[2] - near) < 0.45);
+  const Y = over.length ? Math.max(...over.map((p) => p[1])) : 1;
+  const flat = over.filter((p) => p[1] > Y - 0.03).map((p) => p[2]);
+  const Z = flat.length ? (Math.min(...flat) + Math.max(...flat)) / 2 : near;
+  const S = 0.72, buf = new MeshBuf();
+  let top = 0;
+  const at = (x, y, z) => { top = Math.max(top, Y + y * S); return [x * S, Y - 0.02 + y * S, Z + z * S]; };
+  const round = (t, r, y) => at(Math.cos(t) * r, y, Math.sin(t) * r);
+  /** A surface of revolution through `[radius, height]` pairs. */
+  const lathe = (prof, n, color) => {
+    for (let k = 0; k + 1 < prof.length; k++) {
+      for (let j = 0; j < n; j++) {
+        const a = j / n * TAU, b = (j + 1) / n * TAU, [r0, y0] = prof[k], [r1, y1] = prof[k + 1];
+        buf.quad(round(a, r0, y0), round(a, r1, y1), round(b, r1, y1), round(b, r0, y0),
+                 typeof color === 'function' ? color(k, j) : color);
+      }
+    }
+  };
+  /** A bead: `n` 4 is a cut gem, more is rounder. */
+  const bead = (x, y, z, r, color, n = 6) => {
+    const rows = n === 4 ? [[0, -1], [1, 0], [0, 1]] : [[0, -1], [0.87, -0.5], [0.87, 0.5], [0, 1]];
+    for (let k = 0; k + 1 < rows.length; k++) {
+      for (let j = 0; j < n; j++) {
+        const p = (i, [q, h]) => at(x + Math.cos(i / n * TAU) * q * r, y + h * r, z + Math.sin(i / n * TAU) * q * r);
+        buf.quad(p(j, rows[k]), p(j, rows[k + 1]), p(j + 1, rows[k + 1]), p(j + 1, rows[k]), color);
+      }
+    }
+  };
+  const block = (x, y, z, hx, hy, hz, color) => {
+    const c = at(x, y, z);
+    at(x, y + hy, z);
+    buf.box(c[0], c[1], c[2], hx * S, hy * S, hz * S, color);
+  };
+  const ring = (n, r, y, size, color, sides) => {
+    for (let i = 0; i < n; i++) {
+      const t = i / n * TAU - Math.PI / 2;
+      bead(Math.cos(t) * r, y, Math.sin(t) * r, size, typeof color === 'function' ? color(i) : color, sides);
+    }
+  };
+  const gold = linear(0xffc22e), deep = linear(0xd8921a), pearl = 0xf2f2f2;
+  if (kind === 'party') {
+    const R = 0.52, H = 1.3;
+    lathe([[R, 0], [0, H]], 24, linear(0x6a35e0));
+    ring(18, R, 0.05, 0.095, gold);
+    // The 100, on the slope in front.
+    const w = 0.05, h = 0.085, lean = R / H;
+    [...'100'].forEach((d, n) => {
+      for (let i = 0; i < 15; i++) {
+        if (HUNDRED[d][i] !== '#') continue;
+        const x = -(n * 4 + i % 3 - 5) * w, y = 0.53 - Math.floor(i / 3) * h;
+        block(x, y, -(R - y * lean) - 0.005, w / 2, h / 2, 0.045, gold);
+      }
+    });
+    // The star on top, front and back with an edge between.
+    const P = (i, z) => {
+      const t = i / 10 * TAU + Math.PI / 2, r = i % 2 ? 0.1 : 0.24;
+      return at(Math.cos(t) * r, 1.4 + Math.sin(t) * r, z);
+    };
+    for (let i = 0; i < 10; i++) {
+      for (const z of [-0.04, 0.04]) buf.tri(at(0, 1.4, z * 1.8), P(i, z), P(i + 1, z), i % 2 ? gold : deep);
+      buf.quad(P(i, -0.04), P(i + 1, -0.04), P(i + 1, 0.04), P(i, 0.04), deep);
+    }
+    return { buf, top };
+  }
+  // The imperial crown: ermine, a jeweled band, velvet, two arches, an orb and cross.
+  const R = 0.56, gems = [0xe0183c, 0x1f6bff, 0x12b35a].map(linear);
+  ring(24, R, 0.06, 0.1, pearl);
+  for (let i = 0; i < 12; i++) {
+    const t = (i + 0.5) / 12 * TAU;
+    bead(Math.cos(t) * (R + 0.085), 0.08, Math.sin(t) * (R + 0.085), 0.03, 0x08080a);
+  }
+  lathe([[R, 0.1], [R + 0.04, 0.12], [R + 0.04, 0.16], [R, 0.18], [R, 0.34], [R + 0.035, 0.36],
+         [R + 0.035, 0.39], [R - 0.03, 0.41]], 32, (k) => (k === 3 ? deep : gold));
+  ring(12, R + 0.03, 0.26, 0.075, (i) => gems[i % 3], 4);
+  lathe([0, 1, 2, 3, 4, 5].map((i) => [Math.cos(i / 5 * Math.PI / 2) * 0.5, 0.36 + Math.sin(i / 5 * Math.PI / 2) * 0.46]),
+        20, linear(0x8a1234));
+  for (let i = 0; i < 8; i++) {          // the small points between the arches
+    const t = i / 8 * TAU, d = Math.PI / 8 * 0.95;
+    buf.tri(round(t - d, R, 0.38), round(t, R * 1.06, 0.6), round(t + d, R, 0.38), i % 2 ? gold : deep);
+    bead(Math.cos(t) * R * 1.06, 0.62, Math.sin(t) * R * 1.06, 0.05, pearl);
+  }
+  for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+    const c = Math.cos(turn), s = Math.sin(turn), N = 14;
+    const q = (i, r, side) => {
+      const t = i / N * Math.PI, x = Math.cos(t) * r;
+      return at(x * c - side * s, 0.38 + Math.sin(t) * r * 1.05, x * s + side * c);
+    };
+    for (let i = 0; i < N; i++) {
+      for (const [r0, s0, r1, s1, col] of [[R + 0.03, -0.05, R + 0.03, 0.05, gold], [R - 0.04, -0.05, R - 0.04, 0.05, deep],
+                                           [R + 0.03, -0.05, R - 0.04, -0.05, gold], [R + 0.03, 0.05, R - 0.04, 0.05, gold]]) {
+        buf.quad(q(i, r0, s0), q(i + 1, r0, s0), q(i + 1, r1, s1), q(i, r1, s1), col);
+      }
+      if (i > 1 && i < N - 1) {
+        const t = i / N * Math.PI, x = Math.cos(t) * (R + 0.06);
+        bead(x * c, 0.38 + Math.sin(t) * (R + 0.06) * 1.05, x * s, 0.045, pearl);
+      }
+    }
+  }
+  bead(0, 1.1, 0, 0.13, gold, 8);
+  block(0, 1.34, 0, 0.032, 0.15, 0.032, gold);
+  block(0, 1.37, 0, 0.11, 0.032, 0.032, gold);
+  bead(0, 1.37, -0.04, 0.05, gems[0], 4);
+  return { buf, top };
+}
+
 /** Two sparklers stood on the tail, and four bursts for them to flicker through. */
 function sparklers(shell) {
   const pts = skin(shell), rnd = mulberry(2027);
@@ -2386,6 +2542,11 @@ export class CarView {
     if (L.badge === 'newyear' || L.trail === 'confetti' || L.lights === 'sparklers') this._dressUp(L, M);
     if (L.lights !== 'off' && L.lights !== 'sparklers') this._hangLights(L, M);
     this._plateY = M ? M.plate : 2.5;
+    if (L.badge === 'hundred') {
+      const paint = this._unlit({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+      this.body.add(raisedHundred(M ? M.panel : CLASSIC_PANEL, L.badgeColor).toMesh(paint));
+    }
+    if (L.hat !== 'none') this._wearHat(L.hat, M);
     this._bubbleR = M ? M.bubble : 1.85;
     this._bubbleY = M ? M.bubbleY : 0.55;
 
@@ -2561,6 +2722,18 @@ export class CarView {
       { transparent: this._solid < 1, opacity: this._solid }, opt));
     this._mats.push(m);
     return m;
+  }
+
+  /** One mesh and one material, whichever hat it is. */
+  _wearHat(kind, M) {
+    const { buf, top } = roofHat(this._shell || classicShell(), kind, M && M.eye);
+    const m = new THREE.MeshPhongMaterial({
+      color: 0xffffff, vertexColors: true, flatShading: true, side: THREE.DoubleSide,
+      shininess: 60, specular: kind === 'imperial' ? 0x8a7440 : 0x1c1c1c,
+      transparent: this._solid < 1, opacity: this._solid });
+    this._mats.push(m);
+    this.body.add(buf.toMesh(m));
+    this._plateY = Math.max(this._plateY, top + 0.5);     // the name clears it
   }
 
   /** The New Year's three: the badge, the sparklers and the trail. */

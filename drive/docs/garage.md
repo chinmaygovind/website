@@ -302,6 +302,10 @@ New Year's prizes are elsewhere: the `newyear` badge (finishing it), and the **T
 one slot, `trail`, which is `none` or `confetti` (winning it). The confetti is one mesh in
 the *world*, not on the car, so it bends round a corner.
 
+**Hats** are a slot of their own, `hat`: `none`, `party` (top five on Daily #100) or `imperial`
+(top two). `roofHat` in render.js measures the seat off the shell, so a new body wears one the
+day it is added. One mesh, and the name over the car moves up to clear it.
+
 ## The badge case
 
 Eight badges, each a shape on the bonnet, each free (they go into the same

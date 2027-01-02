@@ -135,6 +135,32 @@ def test_new_year_prizes_go_by_place_and_leave_christmas_alone(env, monkeypatch)
         assert worn(7) == ["newyear", "off", "none"]
 
 
+def test_the_hundredth_gives_a_badge_to_all_a_hat_to_five_and_a_crown_to_two(env, monkeypatch):
+    A, day = env, garage.HUNDRED_DAY
+    # New Year's was #97.
+    assert (day - garage.NEW_YEAR_DAY).days == 100 - 97
+    with A.app.app_context():
+        for n in "cdef":
+            A.db.session.add(A.User(username=n * 3, email=n + "@example.com"))
+        A.db.session.commit()
+        for uid in range(1, 8):
+            A.db.session.add(A.DriveDailyTime(day=day, user_id=uid, track="daily-100",
+                                              time_ms=80000 + uid))
+        A.db.session.commit()
+        won = lambda uid: {g for g in garage.earned(A.db.session.get(A.User, uid))   # noqa: E731
+                           if g.startswith(("d100_", "ny_"))}
+        monkeypatch.setattr(garage, "_today", lambda: day)
+        assert won(1) == won(7) == {"d100_badge"}
+        monkeypatch.setattr(garage, "_today", lambda: date(2027, 1, 5))
+        five = {"d100_badge", "d100_hat"}
+        two = five | {"d100_crown"}
+        assert [won(u) for u in range(1, 8)] == [two, two, five, five, five,
+                                                 {"d100_badge"}, {"d100_badge"}]
+        hat = lambda uid, h: garage.resolve({"hat": h}, "x", won(uid))["hat"]   # noqa: E731
+        assert [hat(2, "imperial"), hat(2, "party"), hat(3, "imperial"), hat(3, "party"),
+                hat(6, "party")] == ["imperial", "party", "none", "party", "none"]
+
+
 @pytest.mark.parametrize("day,up", [(date(2026, 12, 31), False), (date(2027, 1, 1), True),
                                     (date(2027, 1, 2), False)])
 def test_the_banner_is_up_for_new_years_day_only(env, monkeypatch, day, up):

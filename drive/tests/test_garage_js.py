@@ -669,7 +669,7 @@ def test_every_badge_in_the_vocabulary_has_a_colour_and_a_shape(rt):
         if badge == "none":
             continue
         assert rt.call(f"BADGE_COLOR['{badge}'] !== undefined") is True, badge
-        if badge == "newyear":      # blocks, not a decal: see the New Year's test
+        if badge in ("newyear", "hundred"):      # blocks, not decals: tested on their own
             continue
         n = rt.call(f"decalMesh(liveryOf({{badge: '{badge}'}})).pos.length")
         assert n and n % 9 == 0, f"{badge} draws {n} floats"
@@ -1023,6 +1023,31 @@ def test_the_new_year_prizes_sit_on_every_body(rt, model):
                  "badge: 'newyear', lights: 'sparklers', trail: 'confetti'"):
         got = rt.call("census({body: '#e8453c', model: '%s', %s})" % (model, kind))
         assert got["untracked"] == 0
+
+
+@pytest.mark.parametrize("model", __import__("garage").MODELS)
+def test_the_hundred_prizes_sit_on_every_body(rt, model):
+    """Daily #100's badge lies on the nose, its hats stand on the roof, and
+    `setGhostly` reaches every material."""
+    rt.ctx.eval("""var _m = CAR_BODIES[%r], _v = (function () {
+        const v = new CarView(new THREE.Scene(), {model: %r});
+        return v._shell || classicShell(); })();
+      var _roof = Math.max.apply(null, skin(_v).map((p) => p[1]));
+      var _b = raisedHundred((_m || {panel: CLASSIC_PANEL}).panel, null).pos;""" % (model, model))
+    roof, badge = rt.call("_roof"), rt.call("_b")
+    assert all(abs(v) < 4.5 for v in badge) and max(badge[2::3]) < 0
+    for hat in ("party", "imperial"):
+        pos = rt.call("roofHat(_v, '%s', _m && _m.eye).buf.pos" % hat)
+        assert all(v == v for v in pos)
+        assert max(abs(x) for x in pos[0::3]) < 0.7
+        assert min(pos[1::3]) > 0.5 and roof < max(pos[1::3]) < roof + 1.4
+        got = rt.call("census({body: '#e8453c', model: '%s', hat: '%s', badge: 'hundred'})" % (model, hat))
+        assert got["untracked"] == 0
+        assert got["meshes"] == rt.call("census({body: '#e8453c', model: '%s'})" % model)["meshes"] + 2
+
+
+def test_a_car_with_no_hat_is_the_car_it_was(rt):
+    assert rt.call("census({body: '#e8453c', hat: 'none'})") == rt.call("census({body: '#e8453c'})")
 
 
 def test_a_car_with_its_lights_off_is_the_car_it_was(rt):

@@ -1130,7 +1130,7 @@ def test_every_value_in_the_vocabulary_has_a_word_for_it():
     block = src[src.index("const TITLE = {"):]
     block = block[:block.index("};")]
     words = set(re.findall(r"(\w+):", block))
-    for group in ("FINISHES", "LIVERIES", "RIM_STYLES", "BADGES", "MODELS", "LIGHTS", "TRAILS"):
+    for group in ("FINISHES", "LIVERIES", "RIM_STYLES", "BADGES", "MODELS", "LIGHTS", "TRAILS", "HATS"):
         for value in getattr(garage, group):
             assert value in words, "%s has no word in TITLE (%s)" % (value, group)
 
@@ -1146,7 +1146,8 @@ def test_no_word_is_left_over_for_something_nobody_offers():
     block = block[:block.index("};")]
     words = set(re.findall(r"(\w+):", block))
     known = set(garage.FINISHES) | set(garage.LIVERIES) | set(garage.RIM_STYLES) \
-        | set(garage.BADGES) | set(garage.MODELS) | set(garage.LIGHTS) | set(garage.TRAILS)
+        | set(garage.BADGES) | set(garage.MODELS) | set(garage.LIGHTS) | set(garage.TRAILS) \
+        | set(garage.HATS)
     assert not (words - known), "TITLE has words for %s" % sorted(words - known)
 
 

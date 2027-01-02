@@ -22,8 +22,9 @@ rather than a choice between them. A fully loaded car went from 20 meshes to 19.
 | `ribbon` | 100 km driven | a road's markings opening out toward you, grey |
 | `shield` | a gold on any 3 tracks | a crest, chief and field split by a gap, steel |
 | `newyear` | finish the New Year 2027 daily on its day | **2027**, raised and glowing, gold |
+| `hundred` | finish Daily #100 on its day | **100** in a rainbow portal, raised; a picked colour is the ring's |
 
-**`newyear` is the one badge that is not a decal.** It lies on the bonnet like the rest, but in
+**`newyear` is not a decal, and nor is `hundred` (`raisedHundred`).** It lies on the bonnet like the rest, but in
 blocks that stand a little proud of it and glow (`raisedYear` in render.js), so it has two
 meshes of its own and is not in `badgeShape`.
 

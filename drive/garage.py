@@ -229,13 +229,15 @@ RIM_STYLES = ("stock", "spoke5", "spoke6", "mesh", "dish", "forged")
 MODELS = ("classic", "kart", "van", "pickup", "beetle", "gt", "sixties", "bubble", "rally",
           "muscle", "monster", "proto", "bigrig", "f1")
 BADGES = ("none", "laurel", "checkers", "chevrons", "crown", "podium",
-          "sunburst", "ribbon", "shield", "newyear")
+          "sunburst", "ribbon", "shield", "newyear", "hundred")
 # Decorations, one at a time: strings of Christmas lights (`lightString` in
 # render.js) or sparklers. Each is earned on one day and kept for good, and `off`
 # is how they are taken down. See `XMAS_DAY`.
 LIGHTS = ("off", "white", "color", "golden", "sparklers")
 # What the car leaves in the air behind it.
 TRAILS = ("none", "confetti")
+# What stands on the roof (`roofHat` in render.js). Both are Daily #100's prizes.
+HATS = ("none", "party", "imperial")
 
 DEFAULTS = {
     "body": None,          # None -> color_for(username)
@@ -263,6 +265,7 @@ DEFAULTS = {
     "model": "classic",
     "lights": "off",
     "trail": "none",
+    "hat": "none",
 }
 
 FREE_HEX = ("trim", "roof", "rim", "glass", "stripe", "badge_color")
@@ -313,6 +316,8 @@ def validate(raw):
         out["lights"] = raw["lights"]
     if raw.get("trail") in TRAILS:
         out["trail"] = raw["trail"]
+    if raw.get("hat") in HATS:
+        out["hat"] = raw["hat"]
     return out
 
 
@@ -451,6 +456,16 @@ GATES = {
     "ny_confetti": {"slot": "trail", "value": "confetti",
                     "text": "Win the New Year 2027 daily",
                     "done": "winning the New Year 2027 daily"},
+    # Daily #100. The crown is for the top two, who have the hat as well.
+    "d100_badge": {"slot": "badge", "value": "hundred",
+                   "text": "Finish Daily #100 on its day",
+                   "done": "finishing Daily #100"},
+    "d100_hat": {"slot": "hat", "value": "party",
+                 "text": "Finish top 5 on Daily #100",
+                 "done": "a top 5 finish on Daily #100"},
+    "d100_crown": {"slot": "hat", "value": "imperial",
+                   "text": "Finish top 2 on Daily #100",
+                   "done": "a top 2 finish on Daily #100"},
 }
 
 # The gates whose condition can stop being true, and which are therefore written
@@ -673,6 +688,7 @@ def time_trial_leaders():
 # `KEPT`: the answer is frozen by the table it comes from.
 XMAS_DAY = date(2026, 12, 25)
 NEW_YEAR_DAY = date(2027, 1, 1)
+HUNDRED_DAY = date(2027, 1, 4)                # Daily #100
 _DAILY_TZ = ZoneInfo("America/New_York")      # `app.DAILY_TZ`
 
 
@@ -684,10 +700,10 @@ def _today():
 PRIZE_TOP = 5
 
 
-def daily_prizes(user, day):
-    """`(finished, top five, won)` for this account on `day`'s daily.
+def daily_prizes(user, day, best=1):
+    """`(finished, top five, top `best`)` for this account on `day`'s daily.
 
-    The last two are false until the day is over: whoever leads at noon has not
+    `best` is 1 for a prize only the winner gets. The last two are false until the day is over: whoever leads at noon has not
     won it. A place is one more than the number of faster people, so a tie
     shares it - and two people tied for fifth both get the prize.
     """
@@ -704,7 +720,7 @@ def daily_prizes(user, day):
               .filter(DriveDailyTime.day == day,
                       DriveDailyTime.time_ms < mine.time_ms,
                       User.is_bot.isnot(True)).count())
-    return True, faster < PRIZE_TOP, faster == 0
+    return True, faster < PRIZE_TOP, faster < best
 
 
 def _counts(user, holders, leaders):
@@ -731,6 +747,7 @@ def _counts(user, holders, leaders):
     records = max(ever, held)
     lit, top, won = daily_prizes(user, XMAS_DAY)
     ny_lit, ny_top, ny_won = daily_prizes(user, NEW_YEAR_DAY)
+    d100_in, d100_top, d100_best = daily_prizes(user, HUNDRED_DAY, best=2)
     return {
         "shield":    (min(golds, 3), 3),
         "pinstripe": (min(golds, n), n),
@@ -779,6 +796,9 @@ def _counts(user, holders, leaders):
         "ny_badge": (int(ny_lit), 1),
         "ny_sparklers": (int(ny_top), 1),
         "ny_confetti": (int(ny_won), 1),
+        "d100_badge": (int(d100_in), 1),
+        "d100_hat": (int(d100_top), 1),
+        "d100_crown": (int(d100_best), 1),
     }
 
 
@@ -866,6 +886,7 @@ def payload(user, livery, got, prog=None):
         "models": list(MODELS),
         "lights": list(LIGHTS),
         "trails": list(TRAILS),
+        "hats": list(HATS),
         "defaults": dict(DEFAULTS),
         "record_green": RECORD_GREEN,
         # Every gate, whether it is open, the words for it, and how far along it
@@ -1052,7 +1073,8 @@ def bot_livery(seed, body):
 # The names are the garage's (`TITLE` in garage.js); a test keeps the two equal.
 UNLOCK_KIND = {"model": "New car", "badge": "New badge", "livery": "New livery",
                "rim_style": "New rims", "finish": "New finish",
-               "lights": "New decoration", "trail": "New trail"}
+               "lights": "New decoration", "trail": "New trail",
+               "hat": "New hat"}
 UNLOCK_NAME = {
     "pinstripe": "Pinstripe", "forged": "Split 5", "laurel": "Laurel",
     "checkers": "Checkers", "podium": "Podium", "chevrons": "Chevrons",
@@ -1065,6 +1087,7 @@ UNLOCK_NAME = {
     "lights_golden": "Gold lights",
     "ny_badge": "2027", "ny_sparklers": "Sparklers",
     "ny_confetti": "Confetti",
+    "d100_badge": "100", "d100_hat": "Party hat", "d100_crown": "Imperial crown",
 }
 
 
