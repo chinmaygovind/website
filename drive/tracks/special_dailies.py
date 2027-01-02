@@ -8,7 +8,7 @@ way: same board, same points, same numbering.
 """
 
 import math
-from datetime import date
+from datetime import date, timedelta
 
 from tracks import open_dailies
 
@@ -356,9 +356,9 @@ REDROCK = {
 SPECIALS = [{"day": date(2026, 12, 25), "key": "christmas-2026", "doc": CHRISTMAS},
             {"day": date(2027, 1, 1), "key": "newyear-2027", "doc": NEWYEAR}]
 
-# Open terrain, every day from Jan 2. The two with a wall in them, the two that
-# cross over themselves and the two on ice are kept off neighboring days.
-SPECIALS += [{"day": date(2027, 1, 2 + n), "key": d["special"], "doc": d} for n, d in enumerate(
+# Open terrain, one day in four from Jan 2, with generated dailies between. Move the
+# rows on the box before shipping a change to these days (docs/track-maker.md).
+SPECIALS += [{"day": date(2027, 1, 2) + timedelta(days=4 * n), "key": d["special"], "doc": d} for n, d in enumerate(
     [REDROCK] + [open_dailies.ALL[k + "-daily"]
                  for k in ("lagoons", "volcano", "clouds", "reef", "glacier", "karst",
                            "sinkhole", "waterfall", "terraces", "shipwreck", "frozenriver",

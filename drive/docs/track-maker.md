@@ -485,7 +485,10 @@ so `buildTrack` collides none of the ribbon, and `DRIVE_LEDGE` in
 then a bank or an edge) and `pal.slab` (arches and walls). The theme file is
 colors, landmarks and the horizon. Its picture ships as
 `static/img/tracks/special-<key>.png` and follows the row when it is numbered.
-To move one to another day, reorder `SPECIALS`: until a day starts, its row keeps
+One runs every fourth day, with generated dailies between. **A day nothing special
+holds is not moved by `SPECIALS`**, so to spread them out put the rows on their new
+days first and ship the matching list after; then the boot finds nothing to do.
+To swap two of them, reorder `SPECIALS`: until a day starts, its row keeps
 its number and takes the track and picture the list now gives it.
 Three checkpoints on a lap, as the generated dailies have: nearly every record
 there cuts somewhere, and each checkpoint more forbids it. `_mark` is a
